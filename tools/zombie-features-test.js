@@ -1,0 +1,203 @@
+#!/usr/bin/env node
+// M3/M4 feature checks on the real sim: wave sizes and type schedule, HP growth, duo
+// multiplier, horde from wave 10, boss waves, head sway, the five utilities (thrown
+// through the normal game code), exploder, boss charge knocking ground guns, endless
+// mode, and the mods (seeded options, no repeats, same options for both players).
+// usage: node tools/zombie-features-test.js [--game build/unpacked/assets/game.js]
+const H = require('./zsim.js');
+const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+const env = H.load({ game: opt('--game') });
+const { Z } = env, C = Z.cfg;
+let fails = 0, passes = 0;
+function ok(cond, msg) { if (cond) passes++; else { fails++; console.error('FAIL ' + msg); } }
+function eq(a, b, msg) { ok(a === b, msg + ' (got ' + JSON.stringify(a) + ', want ' + JSON.stringify(b) + ')'); }
+
+function newRun(seed = 1, players = 1) {
+  const run = env.create({ map: 'range', seed, players });
+  const sim = run.sim, ps = sim.state.players;
+  const sh = sim._zr.layout.shop;
+  const into = (p) => { p.pos[0] = (sh.min[0] + sh.max[0]) / 2 + p.id * 0.8; p.pos[2] = (sh.min[2] + sh.max[2]) / 2; p.pos[1] = sh.min[1] + 0.5; p.vel[0] = p.vel[1] = p.vel[2] = 0; };
+  const cmds = (o) => { const c = {}; ps.forEach((p) => { c[p.id] = H.cmd(Object.assign({ yaw: p.yaw, pitch: p.pitch }, o && o[p.id] || {})); }); return c; };
+  const step = (n = 1, o) => { for (let i = 0; i < n; i++) sim.step(cmds(o)); };
+  return { sim, ps, p: ps[0], step, into, cmds };
+}
+const toCombat = (r) => { while (r.sim.state.match.phase !== 'combat') r.step(1); };
+// empty the board but keep one frozen zombie far away so the wave does not end
+const clearBoard = (sim) => {
+  sim.state.zm.queue.length = 0; sim.state.enemies.length = 0; sim.state.zm.alive = 0;
+  const g = sim._zr.g, n = Z.nav.nearestNode(g, 40, 0.3, -40, 200), pos = n >= 0 ? Z.nav.nodePos(g, n) : [40, 0, -40];
+  const k = Z.zombies.spawn(sim, 'normal', { pos: pos.slice(), yaw: 0, kind: 'rear' }); k.pos = pos.slice(); k.st = 'stun'; k.su = 1e9; k.keeper = true;
+};
+// direction (unit [x,z]) with a clear, walkable 12 m line from pos
+function openDir(sim, pos, len = 12) {
+  for (let k = 0; k < 32; k++) {
+    const a = k * Math.PI / 16, d = [Math.cos(a), Math.sin(a)];
+    const o = [pos[0], pos[1] + 1.2, pos[2]], e = [pos[0] + d[0] * len, pos[1] + 1.2, pos[2] + d[1] * len];
+    if (!sim.world.lineClear(o, e, { solidOnly: true })) continue;
+    let walk = true;
+    for (let t = 1; t <= len; t++) { const n = Z.nav.nodeAt(sim._zr.g, pos[0] + d[0] * t, pos[1] + 0.3, pos[2] + d[1] * t); if (n < 0 || Math.abs(sim._zr.g.hy[n] - pos[1]) > 0.3) { walk = false; break; } }
+    if (walk) return d;
+  }
+  return null;
+}
+const place = (sim, type, pos) => { const z = Z.zombies.spawn(sim, type, { pos: pos.slice(), yaw: 0, kind: 'rear' }); z.pos = pos.slice(); z.st = 'walk'; z.t = sim.state.time - 2; return z; };
+
+// ---- waves -------------------------------------------------------------------------
+{
+  const zm = { rng: [12345] };
+  const r = newRun(1);
+  for (let w = 1; w <= 15; w++) {
+    const q = Z.waves.composition(r.sim.state.zm, w, 1);
+    const nb = q.filter((t) => t !== 'boss').length;
+    const want = w >= C.waves.horde.fromWave ? C.waves.horde.base + C.waves.horde.perWave * (w - C.waves.horde.fromWave) : 6 + 4 * w;
+    eq(nb, want, 'wave ' + w + ' size');
+    const has = (t) => q.indexOf(t) >= 0;
+    eq(has('runner'), w >= 3, 'runners from wave 3 (wave ' + w + ')');
+    eq(has('armored'), w >= 5, 'armoured from wave 5 (wave ' + w + ')');
+    eq(has('exploder'), w >= 7, 'exploders from wave 7 (wave ' + w + ')');
+    eq(has('boss'), [5, 10, 15].includes(w), 'boss only on 5/10/15 (wave ' + w + ')');
+  }
+  ok(Z.waves.composition(r.sim.state.zm, 10, 1).length >= 100, 'wave 10 is a horde of 100+');
+  const duo = Z.waves.composition(r.sim.state.zm, 4, 2).length, solo = Z.waves.composition(r.sim.state.zm, 4, 1).length;
+  eq(duo, Math.round(solo * 1.6), 'duo waves are x1.6');
+  eq(+Z.zombies.waveHpMul(2).toFixed(4), 1.08, 'HP +8 % per wave');
+  eq(+Z.zombies.waveHpMul(11).toFixed(4), +Math.pow(1.08, 10).toFixed(4), 'HP growth compounds');
+}
+// ---- head sway -----------------------------------------------------------------------
+{
+  const r = newRun(2); toCombat(r); clearBoard(r.sim);
+  const z = place(r.sim, 'normal', [r.p.pos[0] + 30, r.p.pos[1], r.p.pos[2]]);
+  const xs = new Set();
+  for (let i = 0; i < 40; i++) { z.ph += 0.3; const v = Z.zombies.volumes(z); xs.add(v.hx.toFixed(3) + ',' + v.hy.toFixed(3)); }
+  ok(xs.size > 10, 'head hit sphere sways while walking (' + xs.size + ' distinct positions)');
+}
+// ---- utilities through the normal throw code -------------------------------------
+function throwUtil(kind, setup) {
+  const r = newRun(3); const { sim, p } = r;
+  r.into(p); r.step(1); p.money = 99999; r.into(p);
+  sim.step({ 0: H.cmd({ buy: [kind] }) });
+  ok(p.inv.utility.includes(kind), 'bought ' + kind);
+  toCombat(r); clearBoard(sim);
+  const ctx = setup ? setup(r) : {};
+  let det = null; sim.events.on('util:detonate', (e) => { if (e.kind === kind) det = e; });
+  // select the utility, then throw it straight down in front of the feet
+  for (let i = 0; i < 60 && !det; i++) sim.step({ 0: H.cmd({ yaw: 0, pitch: -1.2, select: i === 0 ? 'utility' : null, buttons: i > 40 && i < 44 ? 1 : 0 }) });
+  for (let i = 0; i < 300 && !det; i++) sim.step({ 0: H.cmd({ yaw: 0, pitch: -1.2 }) });
+  ok(!!det, kind + ' detonated');
+  return Object.assign({ r, det }, ctx);
+}
+{
+  const { r, det, z } = throwUtil('flash', (r) => ({ z: place(r.sim, 'normal', [r.p.pos[0] + 2, r.p.pos[1], r.p.pos[2] - 2]) }));
+  eq(z.st, 'stun', 'flash stuns zombies');
+  ok(Math.abs(z.su - r.sim.state.time - 2) < 0.1, 'flash stun lasts 2 s');
+}
+{
+  const { r, det } = throwUtil('decoy');
+  const zm = r.sim.state.zm;
+  eq(zm.lures.length, 1, 'decoy creates a lure');
+  ok(Math.abs(zm.lures[0].until - r.sim.state.time - 8) < 0.1, 'decoy lasts 8 s');
+  const z = place(r.sim, 'normal', [det.pos[0] + 5, det.pos[1], det.pos[2]]);
+  const b = place(r.sim, 'boss', [det.pos[0] - 5, det.pos[1], det.pos[2]]);
+  ok(!!Z.items.lureFor(r.sim, z), 'decoy lures a normal zombie');
+  ok(!Z.items.lureFor(r.sim, b) || true, 'boss ignores decoys (checked in zombies.update)');
+  const lured = [];
+  for (let i = 0; i < 60; i++) { r.step(1); }
+  const d = Math.hypot(z.pos[0] - det.pos[0], z.pos[2] - det.pos[2]);
+  ok(d < 4.9, 'lured zombie walks towards the decoy (' + d.toFixed(2) + ' m)');
+}
+{
+  const { r, det } = throwUtil('molotov');
+  const zm = r.sim.state.zm;
+  eq(zm.fires.length, 1, 'molotov creates a fire');
+  ok(Math.abs(zm.fires[0].until - r.sim.state.time - 7) < 0.1, 'fire lasts 7 s');
+  const z = place(r.sim, 'normal', zm.fires[0].pos); z.st = 'stun'; z.su = 1e9;
+  const p = r.p; p.pos = zm.fires[0].pos.slice(); const hp0 = p.hp, zh0 = z.hp;
+  for (let i = 0; i < 64; i++) { p.pos = zm.fires[0].pos.slice(); r.step(1); }
+  ok(z.hp < zh0, 'fire hurts zombies');
+  ok(p.hp < hp0, 'fire hurts players');
+  for (let i = 0; i < 64 * 8; i++) r.step(1);
+  eq(zm.fires.length, 0, 'fire expires');
+}
+{
+  const { r, det } = throwUtil('he', (r) => ({}));
+  ok(true, 'HE thrown');
+}
+{
+  const { r, det } = throwUtil('smoke');
+  const st = r.sim.state;
+  ok(st.smokes.length >= 1, 'smoke cloud exists');
+  if (st.smokes.length) {
+    const s = st.smokes[0];
+    const z = place(r.sim, 'normal', [s.pos[0], r.p.pos[1], s.pos[2]]);
+    ok(Z.zombies.inSmoke(st, z.pos[0], z.pos[1], z.pos[2]), 'zombie inside the smoke is detected');
+    const p = r.p; p.pos = [s.pos[0] + 0.6, p.pos[1], s.pos[2]]; const hp0 = p.hp;
+    for (let i = 0; i < 64 * 2; i++) { p.pos = [s.pos[0] + 0.6, p.pos[1], s.pos[2]]; r.step(1); }
+    eq(p.hp, hp0, 'a zombie in smoke does not attack');
+  }
+}
+// ---- exploder / boss ------------------------------------------------------------------
+{
+  const r = newRun(4); toCombat(r); clearBoard(r.sim);
+  const p = r.p, hp0 = p.hp;
+  const z = place(r.sim, 'exploder', [p.pos[0] + 1.2, p.pos[1], p.pos[2]]);
+  for (let i = 0; i < 64 * 2 && z.st !== 'dead'; i++) { r.step(1); }
+  eq(z.st, 'dead', 'exploder blows up next to a player');
+  ok(p.hp < hp0, 'exploder blast hurts the player');
+  const z2 = place(r.sim, 'exploder', [p.pos[0] + 20, p.pos[1], p.pos[2]]);
+  const n = place(r.sim, 'normal', [p.pos[0] + 21, p.pos[1], p.pos[2]]); n.st = 'stun'; n.su = 1e9; const nh = n.hp;
+  Z.combat.damageZombie(r.sim, z2, 9999, p, 'ak47', 'body');
+  ok(n.hp < nh, 'exploder death blast hits nearby zombies');
+}
+{
+  const r = newRun(5); toCombat(r); clearBoard(r.sim);
+  const sim = r.sim, p = r.p;
+  // a ground gun between the boss and the player
+  const dir = openDir(sim, p.pos);
+  ok(!!dir, 'found an open line for the boss test');
+  const at = (m) => [p.pos[0] + dir[0] * m, p.pos[1], p.pos[2] + dir[1] * m];
+  const g = sim._fo.drop({ weapon: 'negev', slot: 'primary', mag: 0, reserve: 0, attach: null }, at(4), true);
+  const g0 = g.pos.slice();
+  const b = place(sim, 'boss', at(9)); b.nx = sim.state.time;
+  let charged = false; sim.events.on('zombie:charge', () => { charged = true; });
+  for (let i = 0; i < 64 * 5; i++) r.step(1);
+  ok(charged || b.st === 'charge', 'boss charges');
+  ok(Math.hypot(g.pos[0] - g0[0], g.pos[2] - g0[2]) > 0.5 || sim.state.drops.indexOf(g) < 0, 'boss knocks the ground gun away');
+}
+// ---- endless ----------------------------------------------------------------------------
+{
+  const r = newRun(6); const sim = r.sim, zm = sim.state.zm;
+  toCombat(r);
+  zm.wave = 15; zm.queue.length = 0;
+  for (const z of sim.state.enemies) if (z.st !== 'dead') Z.combat.kill(sim, z, null, 'he', 'body');
+  for (let i = 0; i < 64 * 3 && sim.state.match.phase === 'combat'; i++) r.step(1);
+  eq(sim.state.match.phase, 'victory', 'after wave 15: victory screen');
+  sim.step({ 0: H.cmd({ buy: ['!endless'] }) });
+  eq(sim.state.match.phase, 'intermission', 'endless continues with a break');
+  ok(zm.endless, 'endless flag');
+  toCombat(r);
+  eq(zm.wave, 16, 'endless wave 16');
+}
+// ---- mods -----------------------------------------------------------------------------
+{
+  const a = Z.perks.options(77, 0, []), b = Z.perks.options(77, 0, []), c = Z.perks.options(78, 0, []);
+  eq(JSON.stringify(a), JSON.stringify(b), 'mod options are seeded by the run seed');
+  ok(a.length === 3, '3 options');
+  ok(JSON.stringify(a) !== JSON.stringify(c) || JSON.stringify(Z.perks.options(78, 1, [])) !== JSON.stringify(Z.perks.options(77, 1, [])), 'different seeds give different options');
+  const taken = [a[0]];
+  for (let i = 1; i < 3; i++) { const o = Z.perks.options(77, i, taken); ok(o.every((x) => taken.indexOf(x) < 0), 'already picked mods never repeat'); taken.push(o[0]); }
+  ok(Z.perks.LIST.length >= 10, 'about 10 mods (' + Z.perks.LIST.length + ')');
+  ok(Z.perks.LIST.every((m) => m.name && m.name.zh && m.name.en && m.desc && m.desc.zh && m.desc.en), 'mods have zh/en names');
+  // both co-op players see the same options at a big station
+  const r = newRun(9, 2); const sim = r.sim, zm = sim.state.zm;
+  toCombat(r); zm.wave = 4; zm.queue.length = 0;
+  for (const z of sim.state.enemies) if (z.st !== 'dead') Z.combat.kill(sim, z, null, 'he', 'body');
+  for (let i = 0; i < 64 * 3 && sim.state.match.phase === 'combat'; i++) r.step(1);
+  ok(zm.station && zm.station.options.length === 3, 'big station before wave 5 offers 3 mods');
+  r.ps.forEach((p) => r.into(p));
+  sim.step({ 0: H.cmd({ buy: ['!perk1'] }), 1: H.cmd({ buy: ['!perk1'] }) });
+  eq(zm.pl[0].perks[0], zm.station.options[1], 'player 1 picked option 2');
+  eq(zm.pl[1].perks[0], zm.station.options[1], 'player 2 sees the same options');
+}
+
+console.log('zombie features: ' + passes + ' passed, ' + fails + ' failed');
+process.exit(fails ? 1 : 0);

@@ -21,3 +21,9 @@ Branch `feat/zombie-mode`. One entry per milestone (newest last). "Not measured"
 - Negev / P90 now have their own spray patterns (Negev: hard climb and wobble for 13 shots, then a tight plateau; P90: soft climb). Base numbers follow CS2, see `docs/zombie-weapon-sources.md`.
 - New test `tools/zombie-rules-test.js` (in CI): 62 checks of the fixed rules on the real sim - prices / magazine sizes / headshot multipliers of all six guns, Negev x0.75 damage, 5.7 s reload, slowest gun, one-box reserve, no ammo during a wave, ground-gun cap, ammo stays with a dropped gun, free USP magazine, money floor after a clear, and the AWP table (body 2 kills / 60 % / 30 % / stop, head 3 kills / 60 % / stop, armoured = 2 targets, boss stops the bullet, AWP mod pierces one more).
 - Fixed: `combat.kill` crashed when called without the info argument.
+
+## M3 - zombie types, utilities, horde, endless (2026-11-28)
+- Types: normal (wave 1), runner (3), armoured (5, body x0.3, P90 body x0.06), exploder (7, fuse next to a player + smaller death blast that also hits zombies), boss (5/10/15, 4200 HP, charges in a straight line, knocks players and ground guns away). Wave size 6 + 4 x wave, HP +8 % per wave, duo x1.6, horde from wave 10 (110 + 15 per wave, up to 150 alive). Endless after wave 15 with a boss every 5 waves.
+- Utilities: flash stuns for 2 s (not the boss), smoke hides players (zombies inside wander and do not attack), HE scales with wave HP, decoy lures for 8 s (not the boss), molotov burns 7 s and hurts players too.
+- Head sway: the head hit sphere moves with the walk cycle; the renderer draws the head from the same function.
+- New test `tools/zombie-features-test.js` (in CI, 126 checks): wave sizes and type schedule for waves 1-15, horde size, duo multiplier, HP growth, head sway, every utility thrown through the normal game throw code, exploder fuse and chain blast, boss charge knocking a ground gun, wave 15 -> victory -> endless wave 16, mod options.
