@@ -19,6 +19,7 @@
     "brain.js",
     "trainmap.js",
     "train.js",
+    "daily.js",
     "mode.js"
   ],
   "client": [
@@ -31,6 +32,7 @@
     "client/guns.js",
     "client/bot.js",
     "client/net.js",
+    "client/daily.js",
     "client/main.js"
   ]
 }

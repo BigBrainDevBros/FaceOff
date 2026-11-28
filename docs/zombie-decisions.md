@@ -81,3 +81,9 @@ All values below are in the "tunable" list of the design document (zombie HP / c
 - "队友弹药免费": the sim keeps the reserve of every gun an AI teammate carries full (`players.botFreeAmmo`). It still pays for guns.
 - Solo + AI teammate gets the duo wave size (x1.6) and no self-revive in the shop (solo only); the teammate revives instead. Mid player + mid teammate on the train reached waves 11-13 (4 seeds) versus a solo mid median of 10.
 - Online duo (experimental): the base online rooms run both sides on the same deterministic sim, so zombie mode only needs to be selectable there. A "僵尸合作（实验）" mode button is added to the room page, but only after the zombie runtime has been loaded in that browser, so the 1v1 room stays as it was for everyone who never opens zombie mode. Both players open the zombie lobby -> Online duo first. Limits: 1v1 maps only (the room lists 1v1 maps), no train. A real two-machine test was not possible here (the relay host is blocked in the test box): 未实测.
+
+## Daily challenge (M9)
+- Same run for everybody on the same UTC day: train map, seed from the date, one modifier of the day out of five (plain, tin day: HP +25 % and rewards +20 %, sprint day: speed +12 %, lean day: rewards -20 % and twice the ammo drops, blood moon: speed +8 % and HP -15 %). UTC so that players in different time zones share the day; the page says "UTC".
+- Solo only, no AI teammate (the teammate would make results incomparable).
+- Results are kept locally (best wave per day, tries, last 60 days); the end screen offers a copyable result line. No server, no leaderboard (the project has none).
+- Panel titles were drawn black on dark blue (a base style wins over `.zb-panel h2`); fixed with explicit fill colour.

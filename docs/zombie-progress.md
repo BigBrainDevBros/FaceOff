@@ -64,3 +64,7 @@ Branch `feat/zombie-mode`. One entry per milestone (newest last). "Not measured"
 - Features test, new section (170 checks now): teammate buys a gun, its reserve stays full, it walks over to the player, it revives a downed player (40 HP) and the run continues.
 - Browser check: lobby -> Solo + AI teammate starts with "队友（人机）" in the team; lobby -> Online duo shows the steps and opens the online room page; the room gets the zombie co-op mode button.
 - `client/net.js`: online duo through the existing rooms. 未实测 over a real connection.
+
+## M9 - daily challenge and determinism (2026-11-28)
+- `src/zombie/daily.js` (rules from the date, applied to the run) and `client/daily.js` (page in the zombie lobby, start, local results, share text). Browser check: page shows today's rule (2026-11-28: 铁皮日 / tin day), the run starts on the train with the day's seed and multipliers.
+- `tools/zombie-determinism-test.js` (in CI, 13 checks, about 3 s): daily rules depend only on the UTC date and rotate; 1-player and 2-player runs of 240 s replayed from recorded commands (through JSON, as online play sends them) give identical state hashes at every 10 s checkpoint, a second scripted run too, and the modifier changes the run.

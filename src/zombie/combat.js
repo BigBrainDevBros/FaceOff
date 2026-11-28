@@ -187,6 +187,7 @@
       by.stats.kills++; if (hs) by.stats.headshots++;
       var r = Z.cfg.rewards.kill[z.type] || 30;
       if (weapon === "knife") r *= Z.cfg.rewards.knifeKillMultiplier;
+      if (zm.rewardMul && zm.rewardMul !== 1) r = Math.round(r * zm.rewardMul);
       if (hs && hasPerk(st, by.id, "bounty")) r += 20;
       addMoney(sim, by, r, "zkill", { zombie: z.id, type: z.type, weapon: weapon, headshot: hs });
       if (weapon === "knife" && hasPerk(st, by.id, "vamp") && by.alive) by.hp = Math.min(100, by.hp + 20);
@@ -195,7 +196,7 @@
     if (z.type === "exploder" && !info.noBlast) Z.zombies.explode(sim, z, c.deathBlast, "death");
     // ammo drop
     var ad = Z.cfg.rewards.ammoDrop;
-    if (z.type !== "boss" && lib.rnd(zm.rng) < ad.chance) {
+    if (z.type !== "boss" && lib.rnd(zm.rng) < ad.chance * (zm.dropMul || 1)) {
       var pk = { id: zm.nextId++, kind: "ammo", pos: [lib.r3(z.pos[0]), lib.r3(z.pos[1]), lib.r3(z.pos[2])], until: st.time + ad.life };
       zm.pickups.push(pk);
       sim._fo.emit("zombie:pickupSpawn", { id: pk.id, kind: pk.kind, pos: pk.pos.slice() });
