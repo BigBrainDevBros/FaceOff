@@ -100,6 +100,11 @@
     return false;
   }
 
+  // no attacks through walls, railings or floors
+  function canReach(sim, z, p) {
+    return sim.world.lineClear([z.pos[0], z.pos[1] + 1.1, z.pos[2]], [p.pos[0], p.pos[1] + 1.1, p.pos[2]], { solidOnly: true });
+  }
+
   function dmgPlayer(sim, p, amount, from, weapon) {
     if (!p.alive || amount <= 0) return;
     Z.coop.damagePlayer(sim, p, amount, from, weapon || "zombie");
@@ -184,19 +189,19 @@
       if (z.st === "atk") {
         if (age >= 0.45 && !z.hd) {
           z.hd = 1;
-          if (tgt && td < reach + 0.35) dmgPlayer(sim, tgt, Math.round(c.damage * waveDmgMul(zm.wave)), z.pos, "zombie");
+          if (tgt && td < reach + 0.35 && canReach(sim, z, tgt)) dmgPlayer(sim, tgt, Math.round(c.damage * waveDmgMul(zm.wave)), z.pos, "zombie");
         }
         if (age >= c.attackRate) { z.st = "walk"; z.t = time; z.hd = 0; }
         continue;
       }
-      if (tgt && td < reach && c.damage > 0 && !inSmoke(st, z.pos[0], z.pos[1], z.pos[2])) {
+      if (tgt && td < reach && c.damage > 0 && !inSmoke(st, z.pos[0], z.pos[1], z.pos[2]) && canReach(sim, z, tgt)) {
         z.st = "atk"; z.t = time; z.hd = 0; z.yaw = Math.atan2(-(tgt.pos[0] - z.pos[0]), -(tgt.pos[2] - z.pos[2]));
         sim._fo.emit("zombie:attack", { id: z.id, target: tgt.id });
         continue;
       }
       // movement
       var speed = c.speed * (zm.speedMul || 1), mx = 0, mz = 0;
-      var node = Z.nav.nearestNode(g, z.pos[0], z.pos[1] + 0.3, z.pos[2], 2);
+      var node = Z.nav.nearestWalkable(g, z.pos[0], z.pos[1], z.pos[2], 2);
       var lure = z.type !== "boss" ? Z.items.lureFor(sim, z) : null;
       var f = lure ? lure.field : R.field;
       if (lure && lure.at) {
@@ -229,14 +234,46 @@
         }
         z.ph = (z.ph + speed * dt * (z.type === "runner" ? 3.2 : 2.4)) % 62.83;
       }
+      unstick(sim, z, f, mx || mz);
     }
     separate(sim);
+  }
+
+  // Failsafe against zombies wedged on geometry the nav grid does not describe well
+  // (crate edges, door frames). Progress is measured every second; after 4 s without
+  // getting closer along the flow field the zombie is snapped to the best walkable node
+  // nearby, after 12 s it climbs back in through the nearest active entry.
+  function unstick(sim, z, f, moving) {
+    var st = sim.state, g = sim._zr.g;
+    if (!moving || z.st !== "walk") { z.sk = 0; return; }
+    if (st.tick % 64 !== z.id % 64) return;
+    var here = z.pos[0] * 31 + z.pos[2] * 17;
+    if (z.lp != null && Math.abs(here - z.lp) > 0.4) { z.sk = 0; z.lp = here; return; }
+    z.lp = here; z.sk = (z.sk || 0) + 1;
+    if (z.sk === 4 && f) {
+      var best = -1, bd = Infinity;
+      for (var dz = -6; dz <= 6; dz++) for (var dx = -6; dx <= 6; dx++) {
+        var n = Z.nav.walkable(g, z.pos[0] + dx * g.cell, z.pos[1], z.pos[2] + dz * g.cell);
+        if (n >= 0 && f[n] < bd) { bd = f[n]; best = n; }
+      }
+      if (best >= 0) { var np = Z.nav.nodePos(g, best); z.pos[0] = np[0]; z.pos[1] = np[1]; z.pos[2] = np[2]; }
+    } else if (z.sk >= 12) {
+      var ent = Z.waves.activeEntries(sim), pick = null, pd = Infinity, pl = alivePlayers(st)[0];
+      for (var i = 0; i < ent.length; i++) {
+        var e = ent[i], d = pl ? Math.hypot(e.pos[0] - pl.pos[0], e.pos[2] - pl.pos[2]) : i;
+        if (d < pd) { pd = d; pick = e; }
+      }
+      if (pick) {
+        z.pos = [pick.pos[0], pick.pos[1], pick.pos[2]]; z.st = "in"; z.t = st.time; z.ent = pick.kind || "rear"; z.sk = 0; z.lp = null;
+        sim._fo.emit("zombie:respawn", { id: z.id, entry: pick.id });
+      }
+    }
   }
 
   // push overlapping zombies apart and push players out of zombies (spatial hash, 1 m cells)
   var HASH = new Map();
   function separate(sim) {
-    var st = sim.state, en = st.enemies;
+    var st = sim.state, en = st.enemies, G = sim._zr.g;
     HASH.clear();
     for (var i = 0; i < en.length; i++) {
       var z = en[i];
@@ -263,8 +300,10 @@
           var d = Math.sqrt(d2) || 0.001, push = (rr - d) * 0.5;
           if (d < 0.002) { dx = ((z.id * 7) % 3) - 1 || 0.5; dz = ((o.id * 5) % 3) - 1 || -0.5; d = Math.hypot(dx, dz); }
           var wz = z.type === "boss" ? 0.1 : o.type === "boss" ? 0.9 : 0.5;
-          z.pos[0] -= dx / d * push * 2 * wz; z.pos[2] -= dz / d * push * 2 * wz;
-          o.pos[0] += dx / d * push * 2 * (1 - wz); o.pos[2] += dz / d * push * 2 * (1 - wz);
+          var ax = z.pos[0] - dx / d * push * 2 * wz, az = z.pos[2] - dz / d * push * 2 * wz;
+          var bx = o.pos[0] + dx / d * push * 2 * (1 - wz), bz = o.pos[2] + dz / d * push * 2 * (1 - wz);
+          if (Z.nav.walkable(G, ax, z.pos[1], az) >= 0) { z.pos[0] = ax; z.pos[2] = az; }
+          if (Z.nav.walkable(G, bx, o.pos[1], bz) >= 0) { o.pos[0] = bx; o.pos[2] = bz; }
         }
       }
     }

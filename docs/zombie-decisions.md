@@ -36,3 +36,10 @@ Per the task rules, details the spec leaves open are decided here ("simplest, mo
 - Zombie mode does not emit the base `match:end` event. All its listeners (1v1 end screen, account stats, announcer) assume an opponent; the zombie client shows its own end screen on `zombie:end`.
 - The zombie shop sets the base `hud.buyOpen` flag while open, the same flag the 1v1 buy menu uses, so releasing the mouse for the shop does not open the pause page.
 - All zombie CSS classes are prefixed `zb-` (the base stylesheet already styles `.go`, `.k`, ...).
+
+## Balance groundwork (M5, part 1)
+- Players are healed to 100 HP when a wave is cleared. The design document does not say; without it a bad wave 2 decides the whole run, which is not fun.
+- Zombies cannot hit through walls, railings or floors (attack needs a clear line at chest height).
+- Stuck zombies: the nav grid misses some crate edges and door frames. A zombie that makes no progress for 4 s is snapped to the best walkable cell nearby; after 12 s it climbs in again at the entry nearest to the players. Separation pushes only onto walkable cells.
+- Early waves trickle in: at most 10 + 3 x (wave - 1) zombies alive (cap 45), spawn rate 1.8/s (was 45 alive and 2.5/s from wave 1).
+- Order change: the balance targets are tuned on the train map (the main map, built in M6). The 1v1 range is a cramped arena and not representative. M5 delivers the balance tool and the scripted player; the tuning rounds run after M6 on the train.

@@ -107,6 +107,7 @@
     var bonus = rw.clearBonus.base + rw.clearBonus.perWave * zm.wave;
     for (var i = 0; i < st.players.length; i++) {
       var p = st.players[i], ps = zm.pl[p.id], b = bonus;
+      if (p.alive) p.hp = 100; // full heal at every station (decision log: zombie-decisions.md)
       if (ps.perks.indexOf("payday") >= 0) b = Math.round(b * 1.6);
       Z.combat.addMoney(sim, p, b, "zclear", { wave: zm.wave });
       if (p.money < rw.minMoneyAfterClear) Z.combat.addMoney(sim, p, rw.minMoneyAfterClear - p.money, "zfloor", { wave: zm.wave });
@@ -148,7 +149,7 @@
   function spawnTick(sim) {
     var st = sim.state, zm = st.zm, w = W(), horde = zm.wave >= w.horde.fromWave;
     if (!zm.queue.length) return;
-    var maxAlive = horde ? w.horde.maxAlive : w.maxAlive, rate = horde ? w.horde.spawnPerSecond : w.spawnPerSecond;
+    var maxAlive = horde ? w.horde.maxAlive : Math.min(w.maxAlive, (w.maxAliveBase || w.maxAlive) + (w.maxAlivePerWave || 0) * (zm.wave - 1)), rate = horde ? w.horde.spawnPerSecond : w.spawnPerSecond;
     zm.spawnAcc = Math.min(4, zm.spawnAcc + rate * sim.dt);
     var entries = activeEntries(sim);
     if (!entries.length) return;

@@ -113,6 +113,17 @@
     }
     return -1;
   }
+  // like nearestNode, but only nodes within 0.6 m of height y (the layer the walker is standing on)
+  function nearestWalkable(g, x, y, z, r) {
+    r = r || 3;
+    for (var d = 0; d <= r; d++) for (var dz = -d; dz <= d; dz++) for (var dx = -d; dx <= d; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== d) continue;
+      var n = nodeAt(g, x + dx * g.cell, y + 0.3, z + dz * g.cell);
+      if (n >= 0 && Math.abs(g.hy[n] - y) < 0.6) return n;
+    }
+    return -1;
+  }
+  function walkable(g, x, y, z) { var n = nodeAt(g, x, y + 0.3, z); return n >= 0 && Math.abs(g.hy[n] - y) < 0.6 ? n : -1; }
   function nodePos(g, n, out) {
     var col = (n / ML) | 0, ix = col % g.nx, iz = (col / g.nx) | 0;
     out = out || [0, 0, 0];
@@ -174,6 +185,6 @@
     return out;
   }
 
-  Z.nav = { build: build, nodeAt: nodeAt, nearestNode: nearestNode, nodePos: nodePos, field: field, downhill: downhill,
+  Z.nav = { build: build, nodeAt: nodeAt, nearestNode: nearestNode, nearestWalkable: nearestWalkable, walkable: walkable, nodePos: nodePos, field: field, downhill: downhill,
     CELL: CELL, ML: ML, clearCache: function (id) { if (id) delete cache[id]; else cache = Object.create(null); } };
 })(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});

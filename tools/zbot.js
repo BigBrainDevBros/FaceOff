@@ -31,6 +31,67 @@ function makeBot({ id = 0, seed = 1, skill = 'mid', perkPolicy = 'random', buyPl
     return best ? { z: best, d: bd } : null;
   }
 
+  // walk to the shop along a flow field built once from the shop area's nav nodes
+  let shopField = null;
+  function toShop(sim, p) {
+    const Z = sim.zombie, g = sim._zr.g, sh = sim._zr.layout.shop;
+    if (!shopField) {
+      const src = [];
+      for (let x = sh.min[0] + 0.25; x < sh.max[0]; x += 0.5) for (let z = sh.min[2] + 0.25; z < sh.max[2]; z += 0.5) {
+        const n = Z.nav.nodeAt(g, x, sh.min[1] + 0.8, z);
+        if (n >= 0 && g.hy[n] >= sh.min[1] - 0.2 && g.hy[n] <= sh.max[1]) src.push(n);
+      }
+      shopField = Z.nav.field(g, src);
+    }
+    const n = Z.nav.nearestWalkable(g, p.pos[0], p.pos[1], p.pos[2], 3);
+    if (n < 0) return null;
+    const out = Z.nav.downhill(g, shopField, n, [0, 0]);
+    if (out) return out;
+    const sx = (sh.min[0] + sh.max[0]) / 2 - p.pos[0], sz = (sh.min[2] + sh.max[2]) / 2 - p.pos[2], l = Math.hypot(sx, sz) || 1;
+    return [sx / l, sz / l];
+  }
+  // walkable cells within 2 m (cached per cell): prefers open ground over dead ends
+  const openCache = new Map();
+  function open(sim, x, y, z) {
+    const Z = sim.zombie, g = sim._zr.g, n = Z.nav.walkable(g, x, y, z);
+    if (n < 0) return 0;
+    if (openCache.has(n)) return openCache.get(n);
+    let c = 0;
+    for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) if (Z.nav.walkable(g, x + dx * 0.5, y, z + dz * 0.5) >= 0) c++;
+    openCache.set(n, c);
+    return c;
+  }
+  function crowd(sim, p, r) {
+    let n = 0;
+    for (const z of sim.state.enemies) if (z.st !== 'dead' && z.st !== 'in' && Math.hypot(z.pos[0] - p.pos[0], z.pos[2] - p.pos[2]) < r) n++;
+    return n;
+  }
+  function fleeDir(sim, p, banned) {
+    const Z = sim.zombie, g = sim._zr.g, zs = sim.state.enemies.filter((z) => z.st !== 'dead' && Math.hypot(z.pos[0] - p.pos[0], z.pos[2] - p.pos[2]) < 16);
+    let best = null, bs = -1e9;
+    for (let k = 0; k < 16; k++) {
+      const a = k * Math.PI / 8, dx = Math.cos(a), dz = Math.sin(a);
+      if (banned && dx * banned[0] + dz * banned[1] > 0.7) continue;
+      let reach = 0;
+      for (let s = 0.5; s <= 7; s += 0.5) {
+        if (Z.nav.walkable(g, p.pos[0] + dx * s, p.pos[1], p.pos[2] + dz * s) < 0) break;
+        reach = s;
+      }
+      if (reach < 1) continue;
+      const cx = p.pos[0] + dx * Math.min(reach, 2), cz = p.pos[2] + dz * Math.min(reach, 2);
+      let md = 99, sum = 0, block = 0;
+      for (const z of zs) {
+        const dd = Math.hypot(z.pos[0] - cx, z.pos[2] - cz); md = Math.min(md, dd); sum += 1 / Math.max(0.5, dd);
+        // zombies standing in this corridor within the reach
+        const along = (z.pos[0] - p.pos[0]) * dx + (z.pos[2] - p.pos[2]) * dz, side = Math.abs((z.pos[0] - p.pos[0]) * dz - (z.pos[2] - p.pos[2]) * dx);
+        if (along > 0 && along < reach + 1 && side < 1.1) block++;
+      }
+      const score = md * 2 - sum * 1.5 + Math.min(reach, 5) * 0.9 + open(sim, cx, p.pos[1], cz) * 0.15 - block * 3;
+      if (score > bs) { bs = score; best = [dx, dz]; }
+    }
+    return best;
+  }
+
   function shopping(sim, p, Z) {
     const zm = sim.state.zm, out = [], c = Z.cfg;
     if (st.boughtWave === zm.wave) return out;
@@ -71,9 +132,8 @@ function makeBot({ id = 0, seed = 1, skill = 'mid', perkPolicy = 'random', buyPl
     if (phase === 'intermission') {
       // stand in the shop and buy; then pick up a better ground gun if any
       if (!Z.shop.inShop(sim, p)) {
-        const sh = sim._zr.layout.shop;
-        const cx = (sh.min[0] + sh.max[0]) / 2, cz = (sh.min[2] + sh.max[2]) / 2;
-        cmd.yaw = Math.atan2(-(cx - p.pos[0]), -(cz - p.pos[2])); cmd.fwd = 1;
+        const dir = toShop(sim, p);
+        if (dir) { cmd.yaw = Math.atan2(-dir[0], -dir[1]); cmd.fwd = 1; }
       } else {
         const b = shopping(sim, p, Z);
         if (b.length) cmd.buy = b;
@@ -99,14 +159,23 @@ function makeBot({ id = 0, seed = 1, skill = 'mid', perkPolicy = 'random', buyPl
     let useKnife = !am || am.mag + am.reserve <= 0;
     if (useKnife && p.slot !== 'knife') cmd.select = 'knife';
     else if (!useKnife && p.slot !== w) cmd.select = w;
-    const t = nearest(sim, p);
+    let t = nearest(sim, p);
     if (!t) { st.target = -1; return cmd; }
+    // keep the current target unless the nearest one is much closer (no flicking every tick)
+    const cur = st.target >= 0 && S.enemies.find((q) => q.id === st.target && q.st !== 'dead');
+    if (cur && cur !== t.z) {
+      const cd = Math.hypot(cur.pos[0] - p.pos[0], cur.pos[2] - p.pos[2]);
+      if (cd < t.d + 1.5 && sim.world.lineClear([p.pos[0], p.pos[1] + 1.6, p.pos[2]], [cur.pos[0], cur.pos[1] + 1.4, cur.pos[2]], { solidOnly: true })) t = { z: cur, d: t.d };
+    }
     const z = t.z;
     if (z.id !== st.target) {
-      st.target = z.id; st.acquiredAt = S.time;
+      // switching targets: a short re-acquire delay, the full reaction time only after a pause
+      const fresh = st.target < 0 || S.time - (st.lastSeen || 0) > 1;
+      st.target = z.id; st.acquiredAt = S.time - (fresh ? 0 : sk.react * 0.6);
       st.wantHead = r() < sk.headRate;
       st.errY = (r() * 2 - 1) * sk.aimErrDeg * Math.PI / 180; st.errP = (r() * 2 - 1) * sk.aimErrDeg * 0.6 * Math.PI / 180;
     }
+    st.lastSeen = S.time;
     const v = Z.zombies.volumes(z);
     const tx = st.wantHead ? v.hx : z.pos[0], ty = st.wantHead ? v.hy : (v.y0 + v.y1) / 2, tz = st.wantHead ? v.hz : z.pos[2];
     const ex = p.pos[0], ey = p.pos[1] + 1.62, ez = p.pos[2];
@@ -116,12 +185,25 @@ function makeBot({ id = 0, seed = 1, skill = 'mid', perkPolicy = 'random', buyPl
     const err = 1 - 0.5 * track;
     cmd.yaw = Math.atan2(-dx, -dz) + st.errY * err - ((p.fs.recoilY || 0) * Math.PI / 180) * 0.8;
     cmd.pitch = Math.atan2(dy, hd) + st.errP * err - ((p.fs.recoilP || 0) * Math.PI / 180) * 0.8;
-    // kite: back off when close, strafe a bit
+    // kite: when a zombie gets close, walk to the open spot that keeps the most distance
+    // (16 directions, checked against the nav grid); otherwise stand still and shoot
     const d = t.d;
-    if (d < 3.5 * sk.kite) cmd.fwd = -1;
-    if (S.time > st.strafeUntil) { st.strafe = r() < 0.5 ? -1 : 1; st.strafeUntil = S.time + 0.8 + r() * 1.5; }
-    if (d < 6) cmd.strafe = st.strafe;
+    const close = d < 5.5 * sk.kite || crowd(sim, p, 4.0) >= 3;
+    if (close) {
+      // stuck against geometry the nav grid calls walkable: ban that direction for a second
+      if (st.flee && st.lastPos && Math.hypot(p.pos[0] - st.lastPos[0], p.pos[2] - st.lastPos[2]) < 0.02) { st.ban = { dir: st.flee, until: S.time + 1 }; st.flee = null; }
+      if (S.tick % 8 === 0 || !st.flee) st.flee = fleeDir(sim, p, st.ban && st.ban.until > S.time ? st.ban.dir : null);
+      if (st.flee) {
+        const fy = cmd.yaw, fx = -Math.sin(fy), fz = -Math.cos(fy), rx = Math.cos(fy), rz = -Math.sin(fy);
+        const a = st.flee[0] * fx + st.flee[1] * fz, b = st.flee[0] * rx + st.flee[1] * rz;
+        const m = Math.max(Math.abs(a), Math.abs(b)) || 1;
+        cmd.fwd = Math.round(a / m); cmd.strafe = Math.round(b / m);
+      } else cmd.fwd = -1;
+    } else st.flee = null;
+    st.lastPos = p.pos.slice();
     if (useKnife) { cmd.fwd = d > 1.2 ? 1 : 0; if (d < 1.6) cmd.buttons |= FIRE; return cmd; }
+    // reload early while nothing is close
+    if (am.mag < sim.data.weapons[wid].mag * 0.4 && am.reserve > 0 && d > 7 && !p.fs.reloadEndsAt) { cmd.buttons |= RELOAD; return cmd; }
     if (S.time - st.acquiredAt >= sk.react) {
       const def = sim.data.weapons[wid];
       if (am.mag > 0) {
