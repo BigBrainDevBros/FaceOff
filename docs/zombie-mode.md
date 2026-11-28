@@ -1,10 +1,10 @@
-# Zombie mode
+# Zombie Mode
 
 [简体中文](zombie-mode.zh-cn.md)
 
 Status: playable beta. Solo, solo with an AI teammate, and an experimental online duo. The main map is a moving train; the 1v1 range works as a greybox map. 15 waves, then endless. Values below are the current `src/zombie/config.json`; the balance history is in `docs/zombie-decisions.md`.
 
-## How to play
+## How To Play
 
 1. Main menu: **僵尸模式 ZOMBIES**. The zombie runtime loads on first use (a separate pack, nothing changes in 1v1 before that).
 2. Pick a mode (Solo, Solo + AI teammate, Online duo (experimental)) and a map (Train, Freight lift, Range), then **Start**. The **Daily challenge** button is in the same lobby.
@@ -31,14 +31,14 @@ Direct links: `index.html?zombie` (train), `?zombie&zmap=range`, `?zombie&zbot` 
 - Utilities (max 2 of a kind, 4 in total): HE $300, flash $150, smoke $200, decoy $200, molotov $350.
 - Downed players can be revived by a teammate (hold `E` 3 s, back with 40 HP). Solo: self-revive $600, one charge, gets up after 1.6 s with 60 HP and stuns zombies within 5 m. Everybody gets up and is healed when a wave is cleared.
 
-## Waves and zombies
+## Waves And Zombies
 
 - Wave size 4 + 3 x wave, HP +8 % per wave (boss: square root of that), two players x1.6.
 - From wave 10 the horde: 110 + 15 per wave zombies, up to 50 alive at once, horde zombies have 60 % HP.
 - Types: normal (wave 1), runner (3, fast, weak), armoured (5, body shots x0.45), exploder (7, blows up next to you and also hurts zombies), boss (waves 5, 10, 15, charges in a straight line).
 - Wave 15 cleared: finish, or go endless (a boss every 5 waves).
 
-## The train
+## The Train
 
 Front to back: cab, armory car (shop at the station-side door), passenger car, dining car, cargo car, rear platform. Stairs on the rear platform lead to the roof.
 
@@ -46,7 +46,7 @@ Front to back: cab, armory car (shop at the station-side door), passenger car, d
 - Stations: 20 s stops, 40 s before waves 5, 10 and 15 (big stations). A horn signals the next wave.
 - Decoupling: hold `E` for 3 s at the lever of the last coupling (no shooting meanwhile). The last car falls behind with every zombie and ground gun in it. At most 3 times (cargo, dining, passenger). Big stations sell **Add a car** ($2500): the last dropped car comes back, empty.
 
-## The freight lift
+## The Freight Lift
 
 An optional second map: a 12 x 12 m open platform rising up a shaft, stopping at a lit landing in every break. Zombies climb over the edge at the striped gates: north and south from wave 1, east from wave 3, west from wave 5. The shop is the supply cage in the south-east corner. It is harder than the train (no cars to fall back to and no decoupling).
 
@@ -56,16 +56,16 @@ At the big stations before waves 5, 10 and 15, pick one of three (press `B`). Th
 
 Extended mags, Blood knife, Arms cache, Speed loader, Overpenetration, Headhunter, Run and gun, Utility pouch, Payday, Field medic, Pistolero. Descriptions are in the game.
 
-## AI teammate and online duo
+## AI Teammate And Online Duo
 
 - **Solo + AI teammate:** the teammate fights, follows you, revives you and has free ammo (it still buys guns). Its skill follows the bot difficulty setting. Waves are sized for two players.
 - **Online duo (experimental):** both players open the zombie lobby and pick Online duo first; then the host creates a normal online room, chooses **Zombie co-op (beta)** as the mode and a map. Only the 1v1 maps are offered; the train is solo / AI teammate for now. Not tested over a real connection yet.
 
-## Daily challenge
+## Daily Challenge
 
 Same run for everybody on the same UTC day: train map, a seed from the date and one modifier (plain, tin day, sprint day, lean day, blood moon). Solo only. Results stay in your browser; the end screen gives a line to copy and share.
 
-## For developers
+## For Developers
 
 - Code: readable modules in `src/zombie/` (sim: `waves.js`, `zombies.js`, `combat.js`, `shop.js`, `perks.js`, `coop.js`, `items.js`, `train.js`, `trainmap.js`, `daily.js`, `brain.js`; client: `client/*.js`). Load order: `src/zombie/manifest.json`. `assets/game.js` only has small hooks, each listed in `docs/bundle-patches.md`.
 - Build: `bash tools/build-zombie.sh` (patches, packs `assets/zombie-pack.js`, verifies).
