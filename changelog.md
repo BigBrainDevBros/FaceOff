@@ -31,6 +31,8 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 
 ### Documentation
 
+- Added English and Chinese instructions for resuming a disconnected room with a new manual invitation.
+
 - Documented Classic, Mirror and Escalation rules in the bilingual controls and maps guide.
 - Added changelog and security policy links to the English and Simplified Chinese README navigation bars.
 - Added bilingual guides to first matches, arenas, bot difficulty comparisons and collision reports.
