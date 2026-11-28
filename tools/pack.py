@@ -25,6 +25,8 @@ PACK_PREFIX = "(window.__FO_B=window.__FO_B||[]).push("
 PACK_SUFFIX = ");"
 DEFAULT_PACK_COUNT = 3
 COMPRESS_RATIO_THRESHOLD = 0.98
+# Extra source trees packed into the bundle: (repo-relative dir, bundle prefix).
+DEFAULT_EXTRA_SOURCES = [("src/zombie", "assets/zombie")]
 
 MIME_BY_EXT = {
     ".js": "text/javascript",
@@ -224,10 +226,43 @@ def partition_entries(encoded_entries: list[list], pack_count: int) -> list[list
     return buckets
 
 
+def list_extra_files(extra_dir: Path, prefix: str) -> list[tuple[str, Path]]:
+    """Files under extra_dir as (bundle path, file path); empty if dir is absent."""
+    out: list[tuple[str, Path]] = []
+    if not extra_dir.is_dir():
+        return out
+    for root, dirs, files in os.walk(extra_dir):
+        dirs.sort()
+        for fname in sorted(files):
+            if fname.startswith("."):
+                continue
+            full_path = Path(root) / fname
+            out.append((f"{prefix}/{full_path.relative_to(extra_dir).as_posix()}", full_path))
+    return out
+
+
+def resolve_extra_sources(root: Path, specs: list[str] | None, disabled: bool) -> list[tuple[Path, str]]:
+    if disabled:
+        return []
+    if specs is None:
+        specs = [f"{a}:{b}" for a, b in DEFAULT_EXTRA_SOURCES]
+    result: list[tuple[Path, str]] = []
+    for spec in specs:
+        if ":" not in spec:
+            raise ValueError(f"--extra expects SRC_DIR:BUNDLE_PREFIX, got {spec!r}")
+        src, prefix = spec.split(":", 1)
+        src_path = Path(src)
+        if not src_path.is_absolute():
+            src_path = root / src_path
+        result.append((src_path, prefix.strip("/")))
+    return result
+
+
 def write_packs(
     src_dir: Path,
     assets_out_dir: Path,
     pack_count: int = DEFAULT_PACK_COUNT,
+    extra_sources: list[tuple[Path, str]] | None = None,
 ) -> tuple[list[Path], int, int]:
     assets_src = src_dir / "assets"
     if not assets_src.is_dir():
@@ -244,6 +279,17 @@ def write_packs(
             if re.match(r"^assets/pack-\d+\.js$", rel_path) or rel_path == "assets/boot.js":
                 continue
             asset_files.append((rel_path, full_path))
+
+    # Extra trees (e.g. src/zombie -> assets/zombie); same bundle path as a file under
+    # src_dir/assets is overridden by the extra source.
+    if extra_sources:
+        merged = dict(asset_files)
+        for extra_dir, prefix in extra_sources:
+            if not prefix.startswith("assets/"):
+                raise ValueError(f"Extra bundle prefix must start with assets/: {prefix}")
+            for rel_path, full_path in list_extra_files(extra_dir, prefix):
+                merged[rel_path] = full_path
+        asset_files = list(merged.items())
 
     if not asset_files:
         raise ValueError(f"No asset files found under {assets_src}")
@@ -327,6 +373,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
         src_dir=src_dir,
         assets_out_dir=assets_dir,
         pack_count=args.packs,
+        extra_sources=resolve_extra_sources(root, args.extra, args.no_extra),
     )
 
     boot_changed = False
@@ -397,6 +444,21 @@ def cmd_verify(args: argparse.Namespace) -> int:
         raise ValueError(
             "index.html pack script tags must include the defer attribute"
         )
+
+    # 4b. Sync check: every file under src/zombie must be in the packs, byte-identical.
+    for extra_dir, prefix in resolve_extra_sources(root, None, False):
+        for rel_path, full_path in list_extra_files(extra_dir, prefix):
+            rec = by_path.get(rel_path)
+            if rec is None:
+                raise ValueError(
+                    f"{full_path} is not in the packs as {rel_path}; "
+                    f"run: python3 tools/pack.py pack --src <unpacked dir>"
+                )
+            if rec["data"] != full_path.read_bytes():
+                raise ValueError(
+                    f"{full_path} differs from packed {rel_path}; "
+                    f"repack with tools/pack.py pack"
+                )
 
     # 5. Optional Node.js syntax check on unpacked assets/game.js.
     if args.check_js:
@@ -492,6 +554,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_pack.add_argument("--assets-dir", help="Override output assets directory")
     p_pack.add_argument("--boot", help="Override assets/boot.js path")
     p_pack.add_argument("--index", help="Override index.html path")
+    p_pack.add_argument(
+        "--extra", action="append", metavar="SRC_DIR:BUNDLE_PREFIX",
+        help="Extra source dir packed under a bundle prefix (repeatable; default src/zombie:assets/zombie)",
+    )
+    p_pack.add_argument("--no-extra", action="store_true", default=False, help="Do not pack extra sources")
     p_pack.add_argument("--no-sync-boot", dest="sync_boot", action="store_false", default=True)
     p_pack.add_argument("--no-sync-index", dest="sync_index", action="store_false", default=True)
     p_pack.set_defaults(func=cmd_pack)
