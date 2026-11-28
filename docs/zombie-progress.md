@@ -82,3 +82,6 @@ Branch `feat/zombie-mode`. One entry per milestone (newest last). "Not measured"
   The sim is not the limit: one flow field per tick for all zombies, separation on a grid.
 - `?zbench=N` (render + sim) in headless Chromium with software rendering (SwiftShader, no GPU): 50 and 150 zombies both run at the software renderer's ceiling of about 10 fps; draw calls stay at 64 for any count (instanced zombies), triangles 47 000 (50) and 81 000 (150); sim 0.18 / 0.28 ms per tick. Frame rates on real hardware with a GPU: 未实测. The 150-zombie target is met on the sim side; run `index.html?zbench=150` on a real machine to confirm the render side.
 - Docs: `docs/zombie-mode.md` / `docs/zombie-mode.zh-cn.md` rewritten as the player and developer guide; zombie mode section in `readme.md` / `readme.zh-cn.md`; changelog entry.
+
+## M11 - freight lift (optional, 2026-11-28)
+- New map "货运电梯 / Freight lift" in the zombie lobby: generated platform, rising shaft, landing at breaks. Checked in headless Chromium (map loads as a GLB, 1 200 triangles; zombies climb in and attack). Balance sim: low 5, mid 6, high 7.5 median waves (6 seeds) - harder than the train, no tuning rounds spent on it.

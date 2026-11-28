@@ -24,6 +24,7 @@ function load(opts = {}) {
     if (mapCache[id]) return mapCache[id];
     let j;
     if (Z.trainMap && id === 'train') j = Z.trainMap.build().json;
+    else if (Z.liftMap && id === 'lift') j = Z.liftMap.build().json;
     else j = JSON.parse(fs.readFileSync(path.join(maps, 'maps', id, 'map.json'), 'utf8'));
     return (mapCache[id] = j);
   }

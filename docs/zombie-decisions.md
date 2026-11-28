@@ -87,3 +87,8 @@ All values below are in the "tunable" list of the design document (zombie HP / c
 - Solo only, no AI teammate (the teammate would make results incomparable).
 - Results are kept locally (best wave per day, tries, last 60 days); the end screen offers a copyable result line. No server, no leaderboard (the project has none).
 - Panel titles were drawn black on dark blue (a base style wins over `.zb-panel h2`); fixed with explicit fill colour.
+
+## Freight lift (M11, optional)
+- Built in code like the train (`src/zombie/liftmap.js`, `client/liftview.js`, shared GLB writer `Z.mapGen`): a 12 x 12 m platform with a winch housing and four crates as cover, a supply cage as the shop, six edge gates that open by side (N/S wave 1, E 3, W 5). Invisible walls keep players on the deck; zombies climb in at the gates.
+- The lift does not move in the sim (simplest, keeps nav and collision static); the shaft walls slide down during waves and a lit landing appears in breaks.
+- No extra balance tuning for the lift (it is optional): scripted players reach low 5, mid 6 (5-10), high 7.5 (5-10). It is meant as the harder map.

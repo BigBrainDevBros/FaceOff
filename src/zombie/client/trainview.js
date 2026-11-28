@@ -78,17 +78,19 @@
 
   Z.trainMap.glb = function () { var b = Z.trainMap.build(); return glb(b.vis, b.mats, b.json.look); };
 
-  Z.trainMap.register = async function (ctx) {
-    var g = ctx.game, b = Z.trainMap.build();
-    var mem = window.__FO_SINGLE && window.__FO_SINGLE.mem;
-    if (mem && !mem["assets/maps/train/map.json"]) {
-      mem["assets/maps/train/map.json"] = new Blob([JSON.stringify(b.json)], { type: "application/json" });
-      mem["assets/maps/train/train.glb"] = new Blob([Z.trainMap.glb()], { type: "model/gltf-binary" });
-    }
+  // put a generated map (map.json + GLB) into the single-file asset memory and the map table (zombie mode only)
+  function registerGenerated(ctx, b) {
+    var g = ctx.game, id = b.json.id, mem = window.__FO_SINGLE && window.__FO_SINGLE.mem;
     if (!mem) return; // dev build without the asset memory: zombie mode falls back to the range
-    if (g && g.maps && !g.maps.some(function (m) { return m.id === "train"; }))
-      g.maps.push({ id: "train", name: b.json.name, en: b.json.en, desc: b.json.desc, theme: "train", thumb: null, modes: ["zombie"] });
-  };
+    if (!mem["assets/maps/" + id + "/map.json"]) {
+      mem["assets/maps/" + id + "/map.json"] = new Blob([JSON.stringify(b.json)], { type: "application/json" });
+      mem["assets/maps/" + id + "/" + b.json.glb] = new Blob([glb(b.vis, b.mats, b.json.look)], { type: "model/gltf-binary" });
+    }
+    if (g && g.maps && !g.maps.some(function (m) { return m.id === id; }))
+      g.maps.push({ id: id, name: b.json.name, en: b.json.en, desc: b.json.desc, theme: b.json.meta.theme, thumb: null, modes: ["zombie"] });
+  }
+  Z.mapGen = { glb: glb, register: registerGenerated };
+  Z.trainMap.register = async function (ctx) { registerGenerated(ctx, Z.trainMap.build()); };
 
   // ---- scenery -------------------------------------------------------------------
   var LEN = 240; // scenery loop length (m)

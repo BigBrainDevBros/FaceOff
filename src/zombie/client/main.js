@@ -101,6 +101,7 @@
     if (Z.audio) Z.audio.start(ctx);
     if (Z.look) Z.look.start(ctx);
     if (Z.trainView) Z.trainView.start(ctx);
+    if (Z.liftView) Z.liftView.start(ctx);
     bind(ctx.sim);
     if (Z.daily) Z.daily.onMatchStart(ctx, C.run);
   }
@@ -154,6 +155,7 @@
     if (Z.audio) Z.audio.update(dt, ctx);
     if (Z.look) Z.look.update(dt, ctx);
     if (Z.trainView) Z.trainView.update(dt, ctx);
+    if (Z.liftView) Z.liftView.update(dt, ctx);
     if (Z.bench) Z.bench.update(dt, ctx);
   }
   function onMatchEnd(ctx) {
@@ -163,6 +165,7 @@
     if (Z.audio) Z.audio.stop(ctx);
     if (Z.look) Z.look.stop(ctx);
     if (Z.trainView) Z.trainView.stop(ctx);
+    if (Z.liftView) Z.liftView.stop(ctx);
     removeWeaponsFromTable();
   }
   function onMapChange(ctx) { if (Z.look && Z.look.onMapChange) return Z.look.onMapChange(ctx); }

@@ -7,7 +7,7 @@ Status: playable beta. Solo, solo with an AI teammate, and an experimental onlin
 ## How to play
 
 1. Main menu: **僵尸模式 ZOMBIES**. The zombie runtime loads on first use (a separate pack, nothing changes in 1v1 before that).
-2. Pick a mode (Solo, Solo + AI teammate, Online duo (experimental)) and a map (Train, Range), then **Start**. The **Daily challenge** button is in the same lobby.
+2. Pick a mode (Solo, Solo + AI teammate, Online duo (experimental)) and a map (Train, Freight lift, Range), then **Start**. The **Daily challenge** button is in the same lobby.
 3. You start with a USP and $150. Between waves the train stops at a station: press `B` at the shop (the armory car door) to buy guns, magazines and utilities. During waves the shop is closed.
 4. Hold out. When everybody is down and nobody can get up, the run ends.
 
@@ -45,6 +45,10 @@ Front to back: cab, armory car (shop at the station-side door), passenger car, d
 - Zombies come in at the rear, through roof hatches from wave 4, and through side windows from wave 8 while the train is in a tunnel. Active entries are marked (hatches drop dust, windows blink red), and a red light and roar warn before each wave.
 - Stations: 20 s stops, 40 s before waves 5, 10 and 15 (big stations). A horn signals the next wave.
 - Decoupling: hold `E` for 3 s at the lever of the last coupling (no shooting meanwhile). The last car falls behind with every zombie and ground gun in it. At most 3 times (cargo, dining, passenger). Big stations sell **Add a car** ($2500): the last dropped car comes back, empty.
+
+## The freight lift
+
+An optional second map: a 12 x 12 m open platform rising up a shaft, stopping at a lit landing in every break. Zombies climb over the edge at the striped gates: north and south from wave 1, east from wave 3, west from wave 5. The shop is the supply cage in the south-east corner. It is harder than the train (no cars to fall back to and no decoupling).
 
 ## Mods
 

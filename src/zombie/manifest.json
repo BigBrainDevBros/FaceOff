@@ -19,6 +19,7 @@
     "brain.js",
     "trainmap.js",
     "train.js",
+    "liftmap.js",
     "daily.js",
     "bench.js",
     "mode.js"
@@ -29,6 +30,7 @@
     "client/ui.js",
     "client/audio.js",
     "client/trainview.js",
+    "client/liftview.js",
     "client/look.js",
     "client/guns.js",
     "client/bot.js",
