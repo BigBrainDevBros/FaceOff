@@ -13,6 +13,7 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 ### Added
 
 - Added reproducible asset unpack/pack/verify CLI (`tools/pack.py`) with SHA-256 manifest generation, deterministic chunked packaging, automatic `assets/boot.js` (`TOTAL`) and `index.html` script synchronization, and GitHub Actions CI verification (#16).
+- Added tactical reasoning to hard and pro bots (#8): hurt bots break line of sight and re-peek from a different angle; flashes are aimed by simulating the real grenade bounce and burst point, followed by a wide peek inside the blind window (teammates sync their peek to each other's flashes); HE grenades are thrown only when the predicted blast should finish an opponent whose health was estimated from the bot's own hits; smokes cut AWP sightlines and are used to close distance; the last-20-second reveal phase switches between holding, repositioning after each reveal ping, and pushing based on the round clock and health difference; a team-shared opponent model records each player's opening route, holding spots, AWP use and engagement distance per side, and after three repeats picks a counter (flank, pre-aimed hold or counter-flash). Target selection now ignores unseen opponents' weapons and positions.
 
 ### Fixed
 
