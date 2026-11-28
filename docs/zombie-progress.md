@@ -95,7 +95,7 @@ All milestones M0 to M11 are done, including the optional freight lift. Zombie m
 ### How The 1v1 Game Is Protected
 
 - The zombie runtime is a separate, lazily loaded pack. Until zombie mode is opened nothing zombie-related runs.
-- `assets/game.js` has 24 small hooks (P1-P24), each with before / after text in `docs/bundle-patches.md`.
+- `assets/game.js` has 24 small hooks (P1-P23 plus P11b), each with before / after text in `docs/bundle-patches.md`.
 - The 9 fixed-seed 1v1 regression hashes match with and without the zombie module loaded (`tools/regress.js --check`, `--check --with-zombie`), in every commit and in CI.
 - The only change visible outside zombie mode: one menu row "僵尸模式 ZOMBIES". The online room gets a "僵尸合作（实验）" mode button only in a browser that has opened zombie mode.
 
