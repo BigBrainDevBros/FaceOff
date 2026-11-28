@@ -1,0 +1,14 @@
+{
+  "combined": "73645f14606f564e45a0fd4510c096c5e6d5f65a6a184a22ec649b8ab4f926c0",
+  "cases": {
+    "classic/range/easy-hard/s1": "9b973aa33838d5d20e20e46173e278881ec24779319a15a91fd1cf82cc8edef2",
+    "classic/range/hard-hard/s7": "3ab43d8c682cf5def4d9181ab6acb124337a8b9e24d3a476305ef8e6f7338afc",
+    "classic/depot/normal-hard/s3": "8f484da82d8f18055e985087172c7adc450c07ccf444ee88e0d9b6874f6c2aa6",
+    "mirror/range/easy-hard/s1": "552075adf7f2f8ed3d5dcb60e7ef47b2fa0dbe7cccac0b656fb3033935dcc173",
+    "mirror/range/hard-hard/s7": "c70144641cf5c03dbca36ca4da7ed51a4949553168b70d523c89a3cef2fc8a9f",
+    "mirror/depot/normal-hard/s3": "b5672a632e3891c33a82384231d83612c41eac338f97a8256e0e48367417a20a",
+    "escalation/range/easy-hard/s1": "620f5f510c3a6b28b0ff7f26eda1868927b728e62b8ce5307e3fd99a02d1890a",
+    "escalation/range/hard-hard/s7": "c8483864798f9e66624ecefa078cee13731b33a7b5678f8077e34eef692e2e09",
+    "escalation/depot/normal-hard/s3": "d5268a31a34718fac29c3a85f518c3ccd90d8d922549b04fc0ea521629aa4ec9"
+  }
+}
