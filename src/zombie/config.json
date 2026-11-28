@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "economyTable": "zombie",
+  "allowedWeapons": ["usp", "deagle", "p90", "ak47", "negev", "awp"],
+  "weapons": {
+    "usp":    { "price": 0,    "magazinePrice": 20,  "startingPistol": true, "freeMagazinesPerWave": 1 },
+    "deagle": { "price": 300,  "magazinePrice": 30 },
+    "p90":    { "price": 900,  "magazinePrice": 80 },
+    "ak47":   { "price": 1100, "magazinePrice": 80 },
+    "negev":  { "price": 1500, "magazinePrice": 300, "magazineRounds": 150, "reserveMaxMagazines": 1, "damageMultiplier": 0.75 },
+    "awp":    { "price": 1900, "magazinePrice": 100, "magazineRounds": 5 }
+  },
+  "headshotMultipliers": { "usp": 4, "deagle": 4, "ak47": 4, "p90": 2, "awp": 2, "negev": 1.5 },
+  "awpPenetration": {
+    "damageFractionPerTarget": [1, 1, 0.6, 0.3],
+    "reference": "currentWaveNormalZombieMaxHp",
+    "stopsFromTarget": 5,
+    "armoredZombieTargetCount": 2,
+    "bossPenetrable": false
+  },
+  "waves": {
+    "count": { "base": 6, "perWave": 4 },
+    "hpGrowthPerWave": 0.08,
+    "twoPlayerCountMultiplier": 1.6,
+    "totalWaves": 15,
+    "endlessAfterTotal": true,
+    "buyTimeSeconds": 20,
+    "longBuyTimeSeconds": 40,
+    "longBuyTimeBeforeWaves": [5, 10, 15]
+  },
+  "rewards": {
+    "normalZombie": 30,
+    "knifeKillMultiplier": 2
+  },
+  "groundGuns": { "perPlayerCap": null, "globalCap": 50 },
+  "zombieTypes": {
+    "normal":  { "firstWave": 1 },
+    "runner":  { "firstWave": 3 },
+    "armored": { "firstWave": 5 },
+    "exploder":{ "firstWave": 7 },
+    "boss":    { "firstWave": 5, "everyNWaves": 5 }
+  }
+}

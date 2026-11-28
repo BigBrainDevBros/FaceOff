@@ -27,7 +27,7 @@ jobs:
 
       - name: Validate JavaScript Syntax
         run: |
-          for file in js/*.js assets/*.js; do
+          for file in js/*.js assets/*.js src/zombie/*.js; do
             [ -f "$file" ] || continue
             node --check "$file"
             echo "Validated syntax: $file"
@@ -60,6 +60,12 @@ jobs:
           python3 -m py_compile tools/pack.py
           python3 tools/pack.py verify --check-roundtrip
           echo "Asset packs, boot.js sync, and deterministic packaging verified."
+
+      - name: Sim Regression Check
+        run: |
+          tmp="$(mktemp -d)"
+          python3 tools/pack.py unpack --out "$tmp"
+          node tools/regress.js --game "$tmp/assets/game.js" --maps "$tmp/assets" --check
 
       - name: Verify Commit Message Conventions
         env:
