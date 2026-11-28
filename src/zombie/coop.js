@@ -45,6 +45,12 @@
 
   function update(sim, cmds) {
     var st = sim.state, zm = st.zm, dt = sim.dt, rc = Z.cfg.revive;
+    // AI teammate: ammo is free (reserve kept full for the guns it carries)
+    if (Z.cfg.players.botFreeAmmo) for (var b = 0; b < st.players.length; b++) {
+      var bp = st.players[b];
+      if (!bp.isBot || !bp.alive) continue;
+      [bp.inv.primary, bp.inv.secondary].forEach(function (w) { var a = w && bp.ammo[w], wc = w && Z.cfg.weapons[w]; if (a && wc && a.reserve < wc.reserveMax) a.reserve = wc.reserveMax; });
+    }
     for (var i = 0; i < st.players.length; i++) {
       var p = st.players[i], ps = zm.pl[p.id];
       if (!ps || !ps.down) continue;

@@ -58,3 +58,9 @@ Branch `feat/zombie-mode`. One entry per milestone (newest last). "Not measured"
 - `client/guns.js`: low-poly Negev and P90 view models (base AK / MAC-10 body plus boxes). Checked in headless Chromium: both are held correctly.
 - Buy toasts show item names for zombie shop items.
 - Audio: runs without errors in the browser; sound itself 未实测.
+
+## M8 - AI teammate, revive, online duo (2026-11-28)
+- `src/zombie/brain.js` (shared scripted player) + `client/bot.js`: "Solo + AI teammate" in the lobby; the teammate follows, fights, revives and has free ammo. Headless: mid + AI teammate reached waves 11-13 on the train.
+- Features test, new section (170 checks now): teammate buys a gun, its reserve stays full, it walks over to the player, it revives a downed player (40 HP) and the run continues.
+- Browser check: lobby -> Solo + AI teammate starts with "队友（人机）" in the team; lobby -> Online duo shows the steps and opens the online room page; the room gets the zombie co-op mode button.
+- `client/net.js`: online duo through the existing rooms. 未实测 over a real connection.

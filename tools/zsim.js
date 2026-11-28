@@ -27,10 +27,10 @@ function load(opts = {}) {
     else j = JSON.parse(fs.readFileSync(path.join(maps, 'maps', id, 'map.json'), 'utf8'));
     return (mapCache[id] = j);
   }
-  function create({ map = 'range', seed = 1, players = 1, names } = {}) {
+  function create({ map = 'range', seed = 1, players = 1, names, bots = [] } = {}) {
     const m = S.Td(JSON.parse(JSON.stringify(mapJson(map))));
     const pl = [];
-    for (let i = 0; i < players; i++) pl.push({ name: (names && names[i]) || 'P' + i, team: 0, isBot: false });
+    for (let i = 0; i < players; i++) pl.push({ name: (names && names[i]) || 'P' + i, team: 0, isBot: bots.indexOf(i) >= 0 });
     const sim = S.vT({ data: S.Bi, map: m, seed, players: pl, options: { gameMode: 'zombie' } });
     return { sim, map: m };
   }

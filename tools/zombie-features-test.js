@@ -321,5 +321,35 @@ function reloadTime(perk) {
   ok(!hit2 || hit2.point[0] <= cp.wallX - 0.4, 'the wall is open again');
 }
 
+// ---- AI teammate (solo + bot) --------------------------------------------------------------
+{
+  const { sim } = env.create({ map: 'train', seed: 5, players: 2, bots: [1] });
+  const st = sim.state, zm = st.zm, me = st.players[0], mate = st.players[1];
+  ok(mate.isBot && !me.isBot, 'player 1 is the AI teammate');
+  const bot = Z.brain.makeBot({ id: 1, seed: 3, skill: 'mid', mate: 0 });
+  const go = (n, mine) => { for (let i = 0; i < n; i++) sim.step({ 0: H.cmd(mine || {}), 1: bot.command(sim) }); };
+  // the teammate buys a gun in the break; its ammo is free
+  mate.money = 2000; go(64 * 6);
+  const w = mate.inv.primary || mate.inv.secondary;
+  ok(!!mate.inv.primary, 'teammate bought a primary (' + mate.inv.primary + ')');
+  ok(w && mate.ammo[w].reserve === C.weapons[w].reserveMax, 'teammate reserve is kept full (free ammo)');
+  // waves: the teammate follows its leader when nothing is near
+  st.match.timeLeft = 0.05; go(10);
+  eq(st.match.phase, 'combat', 'wave started');
+  zm.queue.length = 0; for (const q of st.enemies) if (q.st !== 'dead') Z.combat.kill(sim, q, null, 'he', 'body');
+  const keep = Z.zombies.spawn(sim, 'normal', { pos: [-4.4, 0.01, 0], yaw: 0, kind: 'rear' }); keep.st = 'stun'; keep.su = 1e9;
+  me.pos = [30, 0.02, 0]; mate.pos = [47, 0.02, -0.5];
+  go(64 * 8);
+  ok(Math.hypot(mate.pos[0] - me.pos[0], mate.pos[2] - me.pos[2]) < 7, 'teammate walked over to the player (' + mate.pos[0].toFixed(1) + ')');
+  // down the player: the teammate comes and revives
+  Z.coop.down(sim, me, 'test');
+  ok(!me.alive && zm.pl[0].down, 'player is down');
+  let revived = false, rhp = -1; sim.events.on('zombie:revive', (e) => { if (e.playerId === 0 && e.how === 'team') { revived = true; rhp = me.hp; } });
+  go(64 * 10);
+  ok(revived && me.alive, 'AI teammate revived the player');
+  eq(rhp, C.revive.hp, 'revived with ' + C.revive.hp + ' HP');
+  ok(!Z.coop.allDown(st), 'run goes on');
+}
+
 console.log('zombie features: ' + passes + ' passed, ' + fails + ' failed');
 process.exit(fails ? 1 : 0);

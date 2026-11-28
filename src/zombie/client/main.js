@@ -14,6 +14,7 @@
     C.ctx = ctx; Z.lang = lang();
     Z.ui.install(ctx);
     if (Z.audio) Z.audio.install(ctx);
+    if (Z.net) Z.net.install(ctx);
   }
 
   function maps() {

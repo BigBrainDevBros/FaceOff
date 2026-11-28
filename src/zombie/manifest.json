@@ -16,6 +16,7 @@
     "shop.js",
     "perks.js",
     "waves.js",
+    "brain.js",
     "trainmap.js",
     "train.js",
     "mode.js"
@@ -28,6 +29,8 @@
     "client/trainview.js",
     "client/look.js",
     "client/guns.js",
+    "client/bot.js",
+    "client/net.js",
     "client/main.js"
   ]
 }
