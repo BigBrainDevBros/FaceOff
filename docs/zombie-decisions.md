@@ -60,3 +60,12 @@ All values below are in the "tunable" list of the design document (zombie HP / c
 - Decoupling: the lever sits at the rear end of the last attached coupling; holding E for 3 s within 1.3 m drops the car behind it with every zombie and ground gun in it. Players still inside are moved just in front of the new wall (simplest fair option).
 - "Add a car" costs $2500 (big stations only) and brings back the last dropped car, empty. The rear entry moves back with it.
 - Roof hatches belong to their car: a dropped car's hatch closes too.
+
+## Train map, client side (M6)
+- The train GLB is generated in the browser from the same box list the collision comes from (`src/zombie/client/trainview.js`), one node per car, flat vertex colours, about 3 800 triangles and 5 draw calls. It is put into the single-file asset memory as `assets/maps/train/`, and the map is added to the game's map table with `modes: ["zombie"]`, so the 1v1 map list does not change.
+- The base ink outline is merged over the whole map, so a dropped car would leave its outline behind. Car meshes are marked `noInk` and carry their own thin edge lines instead.
+- Scenery (ground, sleepers, poles, trees, slower far hills) scrolls in a loop at up to 16 m/s; the train accelerates when a wave starts and brakes to a stop at the station, the platform (canopy, lamps, kiosk) slides in on the braking curve on the shop (-z) side. Tunnels are a dark tube with passing lamps.
+- Decoupled cars roll back and disappear after about 90 m; the coupling wall and the next lever show up. "Add a car" puts the car back in place.
+- Warnings: active roof hatches rattle and drop dust, open windows (wave 8+, tunnels) blink red. Glass is not broken visually (simplest option).
+- The base 1v1 "position reveal" tag (`.h-note`) is hidden in zombie mode; the wave time counts up and made it appear.
+- `?zombie&zmap=train` selects the map from the URL (`map=` also works, but the base game then tries to load the not-yet-registered map once and logs a harmless 404).

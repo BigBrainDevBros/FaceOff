@@ -13,7 +13,7 @@
   var CSS = [
     "#zb-root{position:fixed;inset:0;pointer-events:none;z-index:60;font-family:'fo-bc','fo-sc',system-ui,sans-serif;color:#e8f1ff}",
     "#zb-root .zp{pointer-events:auto}",
-    ".zb-on .fo-hud .h-top,.zb-on .fo-hud .h-pips,.zb-on .fo-hud .h-round,.zb-on .fo-hud .h-intro,.zb-on .fl-qb,.zb-on .fl-sum,.zb-on .fo-hud .h-exp,.zb-on .fo-buy{display:none!important}",
+    ".zb-on .fo-hud .h-top,.zb-on .fo-hud .h-pips,.zb-on .fo-hud .h-round,.zb-on .fo-hud .h-intro,.zb-on .fl-qb,.zb-on .fl-sum,.zb-on .fo-hud .h-exp,.zb-on .fo-hud .h-note,.zb-on .fo-buy{display:none!important}",
     ".zb-hud{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;gap:10px;align-items:stretch}",
     ".zb-box{background:#0b1424d9;border:2px solid #000;box-shadow:3px 3px 0 #000;padding:6px 14px;text-align:center;min-width:88px}",
     ".zb-box b{display:block;font-size:26px;line-height:1.05;font-weight:800;color:#fff}",

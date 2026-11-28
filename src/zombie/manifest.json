@@ -25,6 +25,7 @@
     "client/render.js",
     "client/ui.js",
     "client/audio.js",
+    "client/trainview.js",
     "client/main.js"
   ]
 }

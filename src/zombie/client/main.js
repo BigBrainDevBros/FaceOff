@@ -84,6 +84,7 @@
     Z.ui.setHudVisible(true);
     if (Z.audio) Z.audio.start(ctx);
     if (Z.look) Z.look.start(ctx);
+    if (Z.trainView) Z.trainView.start(ctx);
     bind(ctx.sim);
     if (Z.daily) Z.daily.onMatchStart(ctx, C.run);
   }
@@ -136,7 +137,7 @@
     Z.ui.hud();
     if (Z.audio) Z.audio.update(dt, ctx);
     if (Z.look) Z.look.update(dt, ctx);
-    if (Z.train && Z.train.clientUpdate) Z.train.clientUpdate(dt, ctx);
+    if (Z.trainView) Z.trainView.update(dt, ctx);
   }
   function onMatchEnd(ctx) {
     if (!C.active) return;
@@ -144,6 +145,7 @@
     Z.render.stop(); Z.ui.setHudVisible(false); Z.ui.closePanel();
     if (Z.audio) Z.audio.stop(ctx);
     if (Z.look) Z.look.stop(ctx);
+    if (Z.trainView) Z.trainView.stop(ctx);
     removeWeaponsFromTable();
   }
   function onMapChange(ctx) { if (Z.look && Z.look.onMapChange) return Z.look.onMapChange(ctx); }
@@ -151,7 +153,7 @@
   async function fromParams(p) {
     if (p.has("zbench")) return Z.bench ? Z.bench.start(+p.get("zbench") || 100, p) : null;
     if (p.has("zdaily") && Z.daily) return Z.daily.startToday();
-    return start({ mapId: p.get("map") || "train", bot: p.has("zbot"), seed: p.has("seed") ? +p.get("seed") : undefined });
+    return start({ mapId: p.get("zmap") || p.get("map") || "train", bot: p.has("zbot"), seed: p.has("seed") ? +p.get("seed") : undefined });
   }
 
   Z.client = { install: install, open: open, start: start, restart: restart, quit: quit, maps: maps, shopLabel: shopLabel, records: records,

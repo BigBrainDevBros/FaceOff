@@ -47,3 +47,8 @@ Branch `feat/zombie-mode`. One entry per milestone (newest last). "Not measured"
 - Features test now has a train section (entries by wave and tunnel, roof reachable over the stairs, lever progress / cancel / decouple, zombies and guns dropped with the car, new rear entry, add-a-car at a big station): 161 checks.
 - Sim fixes found on the train: zombies no longer stand on rail tops, stuck detection uses real distance, boss HP uses the square root of the wave growth.
 - `src/zombie/client/audio.js`: Web Audio sounds for zombies, boss, horde, train clatter, horn and lever (synthesised, nothing downloaded). Browser check comes with M7.
+
+## M6 (part 2) - train map, client side (2026-11-28)
+- `src/zombie/client/trainview.js`: GLB generated from the box list (5 car nodes, 3 780 triangles), map registration, scrolling scenery, station platform braking in, tunnels, decoupling lever / coupling walls / dropped cars rolling away, hatch dust and window warnings.
+- Checked in headless Chromium (`?zombie`): interior of every car, roof walk, station side, tunnel darkness, decoupling wall after a drop, zombies in the aisle. Balance on the train is the M5 result above (all M5 runs were on the train map).
+- All tests pass: 1v1 regression hashes (with and without the zombie module), dry run, rules 62/62, features 161/161, balance CI.
