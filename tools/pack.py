@@ -27,6 +27,14 @@ DEFAULT_PACK_COUNT = 3
 COMPRESS_RATIO_THRESHOLD = 0.98
 # Extra source trees packed into the bundle: (repo-relative dir, bundle prefix).
 DEFAULT_EXTRA_SOURCES = [("src/zombie", "assets/zombie")]
+# Lazily loaded pack: zombie-mode runtime and resources, fetched only when the player enters
+# zombie mode (see src/zombie/entry.js). Not listed in index.html, not counted in boot.js TOTAL.
+LAZY_PACK = "zombie-pack.js"
+LAZY_PREFIX = "(window.__FO_ZB=window.__FO_ZB||[]).push("
+
+
+def is_lazy(rel_path: str) -> bool:
+    return rel_path.startswith("assets/zombie/") and rel_path != "assets/zombie/entry.js"
 
 MIME_BY_EXT = {
     ".js": "text/javascript",
@@ -76,9 +84,10 @@ def inflate_raw(data: bytes) -> bytes:
 
 def parse_pack_file(pack_path: Path) -> list[list]:
     raw_text = pack_path.read_text(encoding="utf-8").strip()
-    if not raw_text.startswith(PACK_PREFIX) or not raw_text.endswith(PACK_SUFFIX):
+    prefix = LAZY_PREFIX if pack_path.name == LAZY_PACK else PACK_PREFIX
+    if not raw_text.startswith(prefix) or not raw_text.endswith(PACK_SUFFIX):
         raise ValueError(f"Unexpected pack wrapper format in {pack_path}")
-    inner = raw_text[len(PACK_PREFIX) : -len(PACK_SUFFIX)]
+    inner = raw_text[len(prefix) : -len(PACK_SUFFIX)]
     entries = json.loads("[" + inner + "]")
     if not isinstance(entries, list):
         raise ValueError(f"Pack payload is not a list in {pack_path}")
@@ -96,7 +105,8 @@ def read_all_packs(assets_dir: Path) -> tuple[list[Path], list[dict]]:
 
     records: list[dict] = []
     seen_paths: set[str] = set()
-    for pack_path in pack_files:
+    lazy_path = assets_dir / LAZY_PACK
+    for pack_path in pack_files + ([lazy_path] if lazy_path.is_file() else []):
         entries = parse_pack_file(pack_path)
         for idx, item in enumerate(entries):
             if not isinstance(item, list) or len(item) != 5:
@@ -295,7 +305,9 @@ def write_packs(
         raise ValueError(f"No asset files found under {assets_src}")
 
     asset_files.sort(key=lambda pair: pair[0])
-    encoded_entries = [encode_asset(rel, fp.read_bytes()) for rel, fp in asset_files]
+    encoded_all = [encode_asset(rel, fp.read_bytes()) for rel, fp in asset_files]
+    encoded_entries = [e for e in encoded_all if not is_lazy(e[0])]
+    lazy_entries = sorted((e for e in encoded_all if is_lazy(e[0])), key=lambda e: e[0])
     total_raw = sum(e[3] for e in encoded_entries)
 
     buckets = partition_entries(encoded_entries, pack_count)
@@ -319,6 +331,13 @@ def write_packs(
         pack_path.write_text(content, encoding="utf-8")
         written_packs.append(pack_path)
         total_pack_bytes += len(content.encode("utf-8"))
+
+    lazy_path = assets_out_dir / LAZY_PACK
+    if lazy_entries:
+        items = ",".join(json.dumps(item, separators=(",", ":"), ensure_ascii=True) for item in lazy_entries)
+        lazy_path.write_text(f"{LAZY_PREFIX}{items}{PACK_SUFFIX}\n", encoding="utf-8")
+    elif lazy_path.exists():
+        lazy_path.unlink()
 
     return written_packs, total_raw, total_pack_bytes
 
@@ -406,7 +425,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
     pack_files, records = read_all_packs(assets_dir)
     by_path = {r["path"]: r for r in records}
-    total_raw = sum(r["raw_n"] for r in records)
+    total_raw = sum(r["raw_n"] for r in records if not is_lazy(r["path"]))
 
     # 1. Verify required core files.
     for required in ("assets/game.js", "assets/maps/index.json"):
@@ -501,6 +520,12 @@ def cmd_verify(args: argparse.Namespace) -> int:
             for p1, p2 in zip(packs1, packs2):
                 if p1.read_bytes() != p2.read_bytes():
                     raise ValueError(f"Non-deterministic output detected in {p1.name}")
+            l1, l2 = run1_dir / LAZY_PACK, run2_dir / LAZY_PACK
+            if l1.exists() != l2.exists() or (l1.exists() and l1.read_bytes() != l2.read_bytes()):
+                raise ValueError(f"Non-deterministic output detected in {LAZY_PACK}")
+            lazy_disk = assets_dir / LAZY_PACK
+            if lazy_disk.exists() and (not l1.exists() or l1.read_bytes() != lazy_disk.read_bytes()):
+                raise ValueError(f"{LAZY_PACK} is not the deterministic packing of its contents; repack")
 
             _, rt_records = read_all_packs(run1_dir)
             rt_hashes = {r["path"]: r["sha256"] for r in rt_records}

@@ -54,7 +54,7 @@
       var o = opts || {}, n = Z.lobby ? Z.lobby.players(o) : [{ name: o.playerName || "你", team: 0, isBot: false }];
       return n;
     },
-    bots: function (sim, opts, diff, seed) { return Z.bot ? Z.bot.controller(sim, opts, diff, seed) : null; }
+    bots: function (sim, opts, diff, seed) { return (Z.bot && Z.bot.controller(sim, opts, diff, seed)) || { bots: [], commands: function (c) { return c; }, debug: function () { return []; } }; }
   };
 
   function register() {

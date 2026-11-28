@@ -206,7 +206,7 @@ Why: Task 4. `state.enemies=[]` exists only in zombie mode so the 1v1 state/snap
 Source of truth: `tools/bundle-patches.js` (applied by `node tools/apply-patches.js`, whole rebuild by `tools/build-zombie.sh`). The section below is generated from it by `node tools/apply-patches.js --doc`; do not edit it by hand. Every new branch is gated by `_foMc` (zombie ModeConfig active), `gm==="zombie"` or `st.enemies` (zombie-only state key), so classic/mirror/escalation run the old code; `node tools/regress.js --check` and `--check --with-zombie` prove it on 9 full matches.
 
 <!-- round2:begin -->
-Patch count: 13. Size: 1844400 -> 1845885 bytes (+1485).
+Patch count: 14. Size: 1844400 -> 1845909 bytes (+1509).
 
 ### P11. Enemy lookup by team in zombie mode
 
@@ -415,5 +415,21 @@ b.bots=gm==="zombie"&&!We&&_foModeCfg(gm).bots?_foModeCfg(gm).bots(b.sim,J,ue,ze
 ```
 
 Why: Zombie mode never starts the 1v1 duel bot against the player; the AI teammate controller comes from the zombie module.
+
+### P23. Client: zombie runs are not account matches
+
+Before:
+
+```js
+counts(n){return!n.spectate&&n.localId>=0&&!n.params.has("auto")}
+```
+
+After:
+
+```js
+counts(n){return n.gameMode!=="zombie"&&!n.spectate&&n.localId>=0&&!n.params.has("auto")}
+```
+
+Why: The account module records every match against "the opponent" (players[1-id]) for career stats and rank. Zombie runs have no opponent and must not change 1v1 stats; they keep their own records (localStorage, zombie module).
 
 <!-- round2:end -->

@@ -30,3 +30,9 @@ Per the task rules, details the spec leaves open are decided here ("simplest, mo
 ## Negev and P90
 - Base stats follow CS2 (sources in `docs/zombie-weapon-sources.md`): Negev 35 dmg, 800 rpm, 150 box, 5.7 s reload, 150 u/s, range modifier 0.97; P90 26 dmg, 857 rpm, 50 mag, 3.3 s reload, 230 u/s, range modifier 0.86. CS2's own headshot multiplier is 4 for both; the zombie table (Negev 1.5, P90 2) is a design rule of this mode and wins.
 - Negev "开头十几发乱飘": the first 12 shots of a burst get up to 2.6 degrees of extra scatter (shrinking per shot); after that the shot is pulled 75 % towards the aim point (CS2 sources: accurate after about 10-15 shots / 1 s).
+
+## Client and menu (M1)
+- One main-menu entry "僵尸模式 ZOMBIES" only. A seventh menu row pushed "操作说明 / How to play" under the footer bar at 1280x720, which would change the 1v1 menu. The daily challenge is a button in the zombie lobby instead of a second menu row.
+- Zombie mode does not emit the base `match:end` event. All its listeners (1v1 end screen, account stats, announcer) assume an opponent; the zombie client shows its own end screen on `zombie:end`.
+- The zombie shop sets the base `hud.buyOpen` flag while open, the same flag the 1v1 buy menu uses, so releasing the mouse for the shop does not open the pause page.
+- All zombie CSS classes are prefixed `zb-` (the base stylesheet already styles `.go`, `.k`, ...).

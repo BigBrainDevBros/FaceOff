@@ -82,4 +82,10 @@ module.exports = [
     after: 'b.bots=gm==="zombie"&&!We&&_foModeCfg(gm).bots?_foModeCfg(gm).bots(b.sim,J,ue,ze):We||!Xe.length||gm==="zombie"?',
     why: 'Zombie mode never starts the 1v1 duel bot against the player; the AI teammate controller comes from the zombie module.',
   },
+  {
+    id: 'P23', title: 'Client: zombie runs are not account matches',
+    before: 'counts(n){return!n.spectate&&n.localId>=0&&!n.params.has("auto")}',
+    after: 'counts(n){return n.gameMode!=="zombie"&&!n.spectate&&n.localId>=0&&!n.params.has("auto")}',
+    why: 'The account module records every match against "the opponent" (players[1-id]) for career stats and rank. Zombie runs have no opponent and must not change 1v1 stats; they keep their own records (localStorage, zombie module).',
+  },
 ];

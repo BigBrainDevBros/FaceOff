@@ -131,8 +131,8 @@
     st.match.phase = "matchEnd";
     st.match.timeLeft = 0;
     st.match.winner = result === "win" ? 0 : 1;
-    var e = { type: "match:end", winnerTeam: st.match.winner, score: [zm.wave, 0], rounds: zm.wave, draws: 0, zombie: true, result: result };
-    sim._fo.emit("match:end", e);
+    // no "match:end": the 1v1 end screen / account / audio listeners all assume two opponents.
+    // The zombie client shows its own end screen on "zombie:end".
     sim._fo.emit("zombie:end", { result: result, wave: zm.wave, kills: zm.kills, ticks: st.tick });
   }
 
