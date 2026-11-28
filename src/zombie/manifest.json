@@ -1,0 +1,42 @@
+{
+  "note": "Load order of the zombie runtime (browser: entry.js; Node: index.js). entry.js itself is in the main pack; everything else is in the lazily loaded zombie pack.",
+  "json": {
+    "cfg": "config.json",
+    "weaponsJson": "weapons.json"
+  },
+  "sim": [
+    "lib.js",
+    "data.js",
+    "nav.js",
+    "maps.js",
+    "zombies.js",
+    "combat.js",
+    "coop.js",
+    "items.js",
+    "shop.js",
+    "perks.js",
+    "waves.js",
+    "brain.js",
+    "trainmap.js",
+    "train.js",
+    "liftmap.js",
+    "daily.js",
+    "bench.js",
+    "mode.js"
+  ],
+  "client": [
+    "client/models.js",
+    "client/render.js",
+    "client/ui.js",
+    "client/audio.js",
+    "client/trainview.js",
+    "client/liftview.js",
+    "client/look.js",
+    "client/guns.js",
+    "client/bot.js",
+    "client/net.js",
+    "client/daily.js",
+    "client/bench.js",
+    "client/main.js"
+  ]
+}

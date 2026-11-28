@@ -1,43 +1,323 @@
 {
-  "version": 1,
+  "version": 2,
   "economyTable": "zombie",
-  "allowedWeapons": ["usp", "deagle", "p90", "ak47", "negev", "awp"],
-  "weapons": {
-    "usp":    { "price": 0,    "magazinePrice": 20,  "startingPistol": true, "freeMagazinesPerWave": 1 },
-    "deagle": { "price": 300,  "magazinePrice": 30 },
-    "p90":    { "price": 900,  "magazinePrice": 80 },
-    "ak47":   { "price": 1100, "magazinePrice": 80 },
-    "negev":  { "price": 1500, "magazinePrice": 300, "magazineRounds": 150, "reserveMaxMagazines": 1, "damageMultiplier": 0.75 },
-    "awp":    { "price": 1900, "magazinePrice": 100, "magazineRounds": 5 }
+  "allowedWeapons": [
+    "usp",
+    "deagle",
+    "p90",
+    "ak47",
+    "negev",
+    "awp"
+  ],
+  "players": {
+    "min": 1,
+    "max": 2,
+    "startMoney": 150,
+    "maxMoney": 99999,
+    "botFreeAmmo": true
   },
-  "headshotMultipliers": { "usp": 4, "deagle": 4, "ak47": 4, "p90": 2, "awp": 2, "negev": 1.5 },
+  "weapons": {
+    "usp": {
+      "price": 0,
+      "magazinePrice": 20,
+      "magazineRounds": 12,
+      "reserveMax": 60,
+      "startingPistol": true,
+      "freeMagazinesPerWave": 1
+    },
+    "deagle": {
+      "price": 300,
+      "magazinePrice": 30,
+      "magazineRounds": 7,
+      "reserveMax": 42
+    },
+    "p90": {
+      "price": 900,
+      "magazinePrice": 80,
+      "magazineRounds": 50,
+      "reserveMax": 200
+    },
+    "ak47": {
+      "price": 1100,
+      "magazinePrice": 80,
+      "magazineRounds": 30,
+      "reserveMax": 150
+    },
+    "negev": {
+      "price": 1500,
+      "magazinePrice": 300,
+      "magazineRounds": 150,
+      "reserveMax": 150,
+      "damageMultiplier": 0.75
+    },
+    "awp": {
+      "price": 1900,
+      "magazinePrice": 100,
+      "magazineRounds": 5,
+      "reserveMax": 25
+    }
+  },
+  "headshotMultipliers": {
+    "usp": 4,
+    "deagle": 4,
+    "ak47": 4,
+    "p90": 2,
+    "awp": 2,
+    "negev": 1.5,
+    "knife": 1
+  },
+  "legMultiplier": 0.75,
+  "negevSettle": {
+    "wildShots": 12,
+    "wildExtraDeg": 2.6,
+    "settledAimPull": 0.75
+  },
   "awpPenetration": {
-    "damageFractionPerTarget": [1, 1, 0.6, 0.3],
     "reference": "currentWaveNormalZombieMaxHp",
-    "stopsFromTarget": 5,
-    "armoredZombieTargetCount": 2,
-    "bossPenetrable": false
+    "body": [
+      1.02,
+      1.02,
+      0.6,
+      0.3
+    ],
+    "head": [
+      1.02,
+      1.02,
+      1.02,
+      0.6
+    ],
+    "armoredThickness": 2,
+    "bossStops": true
+  },
+  "utility": {
+    "he": {
+      "price": 300,
+      "maxPerKind": 2,
+      "zombieDamage": 260,
+      "radius": 5.5
+    },
+    "flash": {
+      "price": 150,
+      "maxPerKind": 2,
+      "stun": 2.0,
+      "radius": 14
+    },
+    "smoke": {
+      "price": 200,
+      "maxPerKind": 2
+    },
+    "decoy": {
+      "price": 200,
+      "maxPerKind": 2,
+      "fuse": 1.2,
+      "duration": 8,
+      "radius": 16
+    },
+    "molotov": {
+      "price": 350,
+      "maxPerKind": 2,
+      "fuse": 1.4,
+      "duration": 7,
+      "radius": 2.8,
+      "zombieDps": 55,
+      "playerDps": 12
+    },
+    "maxTotal": 4
+  },
+  "selfRevive": {
+    "price": 600,
+    "maxCharges": 1,
+    "reviveHp": 60,
+    "delay": 1.6,
+    "stunRadius": 5
+  },
+  "revive": {
+    "time": 3.0,
+    "radius": 1.6,
+    "hp": 40
   },
   "waves": {
-    "count": { "base": 6, "perWave": 4 },
+    "count": {
+      "base": 4,
+      "perWave": 3
+    },
+    "horde": {
+      "fromWave": 10,
+      "base": 110,
+      "perWave": 15,
+      "maxAlive": 50,
+      "spawnPerSecond": 5,
+      "hpMul": 0.6
+    },
+    "maxAlive": 45,
+    "spawnPerSecond": 1.8,
     "hpGrowthPerWave": 0.08,
+    "damageGrowthPerWave": 0.04,
     "twoPlayerCountMultiplier": 1.6,
     "totalWaves": 15,
     "endlessAfterTotal": true,
+    "firstIntermission": 15,
     "buyTimeSeconds": 20,
     "longBuyTimeSeconds": 40,
-    "longBuyTimeBeforeWaves": [5, 10, 15]
+    "longBuyTimeBeforeWaves": [
+      5,
+      10,
+      15
+    ],
+    "warnSeconds": 3,
+    "mix": [
+      {
+        "type": "runner",
+        "fromWave": 3,
+        "share": 0.18,
+        "perWave": 0.015,
+        "max": 0.3
+      },
+      {
+        "type": "armored",
+        "fromWave": 5,
+        "share": 0.08,
+        "perWave": 0.01,
+        "max": 0.18
+      },
+      {
+        "type": "exploder",
+        "fromWave": 7,
+        "share": 0.07,
+        "perWave": 0.008,
+        "max": 0.14
+      }
+    ],
+    "bossWaves": [
+      5,
+      10,
+      15
+    ],
+    "endlessBossEvery": 5,
+    "maxAliveBase": 10,
+    "maxAlivePerWave": 3
   },
   "rewards": {
-    "normalZombie": 30,
-    "knifeKillMultiplier": 2
+    "kill": {
+      "normal": 30,
+      "runner": 35,
+      "armored": 70,
+      "exploder": 45,
+      "boss": 600
+    },
+    "knifeKillMultiplier": 2,
+    "clearBonus": {
+      "base": 120,
+      "perWave": 30
+    },
+    "minMoneyAfterClear": 60,
+    "ammoDrop": {
+      "chance": 0.05,
+      "magFraction": 0.5,
+      "life": 20
+    }
   },
-  "groundGuns": { "perPlayerCap": null, "globalCap": 50 },
+  "groundGuns": {
+    "perPlayerCap": null,
+    "globalCap": 50
+  },
   "zombieTypes": {
-    "normal":  { "firstWave": 1 },
-    "runner":  { "firstWave": 3 },
-    "armored": { "firstWave": 5 },
-    "exploder":{ "firstWave": 7 },
-    "boss":    { "firstWave": 5, "everyNWaves": 5 }
+    "normal": {
+      "firstWave": 1,
+      "hp": 75,
+      "speed": 1.7,
+      "damage": 10,
+      "attackRate": 1.25,
+      "radius": 0.32,
+      "height": 1.78,
+      "headR": 0.17,
+      "bodyMul": 1
+    },
+    "runner": {
+      "firstWave": 3,
+      "hp": 50,
+      "speed": 3.1,
+      "damage": 7,
+      "attackRate": 0.8,
+      "radius": 0.28,
+      "height": 1.7,
+      "headR": 0.16,
+      "bodyMul": 1
+    },
+    "armored": {
+      "firstWave": 5,
+      "hp": 170,
+      "speed": 1.7,
+      "damage": 16,
+      "attackRate": 1.3,
+      "radius": 0.42,
+      "height": 1.9,
+      "headR": 0.17,
+      "bodyMul": 0.45,
+      "p90BodyMul": 0.06
+    },
+    "exploder": {
+      "firstWave": 7,
+      "hp": 80,
+      "speed": 2.5,
+      "damage": 0,
+      "attackRate": 1.0,
+      "radius": 0.4,
+      "height": 1.72,
+      "headR": 0.17,
+      "bodyMul": 1,
+      "fuse": 0.7,
+      "triggerRange": 1.7,
+      "blast": {
+        "radius": 3.6,
+        "player": 35,
+        "zombie": 300
+      },
+      "deathBlast": {
+        "radius": 2.4,
+        "player": 22,
+        "zombie": 160
+      }
+    },
+    "boss": {
+      "firstWave": 5,
+      "hp": 1100,
+      "speed": 2.3,
+      "damage": 25,
+      "attackRate": 1.4,
+      "radius": 0.75,
+      "height": 2.7,
+      "headR": 0.3,
+      "bodyMul": 1,
+      "headMul": 2,
+      "charge": {
+        "every": 10,
+        "speed": 9,
+        "windup": 1.0,
+        "max": 2.6,
+        "damage": 25,
+        "gunKnock": 6
+      }
+    }
+  },
+  "perks": {
+    "offered": 3,
+    "stations": [
+      5,
+      10,
+      15
+    ]
+  },
+  "train": {
+    "carPrice": 2500,
+    "leverSeconds": 3,
+    "leverRadius": 1.3,
+    "tunnel": {
+      "fromWave": 1,
+      "period": 40,
+      "start": 20,
+      "length": 12
+    },
+    "maxDecouples": 3
   }
 }

@@ -1,0 +1,91 @@
+// Round-2 patches to assets/game.js (zombie mode). Base = game.js of main after round 1
+// (which already contains P1-P10, documented in docs/bundle-patches.md).
+// Every patch is a single unique-string replacement; apply in order with
+// `node tools/apply-patches.js`. Every new branch is gated so that, with no zombie
+// ModeConfig active, the 1v1 code path is byte-for-byte the old behaviour.
+module.exports = [
+  {
+    id: 'P11', title: 'Enemy lookup by team in zombie mode',
+    before: 'function _foEnemy(st,p){return st.players.length===2?',
+    after: 'function _foEnemy(st,p){return st.enemies?_foEnemies(st,p)[0]||_FO_NOBODY:st.players.length===2?',
+    why: 'M0. `state.enemies` only exists in zombie mode (P10). There, the opponent is the first player of another team, else the dead stub, so a co-op partner is never an enemy. 1v1 states have no `enemies` key, so the old `players[1-id]` path is unchanged.',
+  },
+  {
+    id: 'P11b', title: 'Zombie mode: at most 2 players',
+    before: '_foMc?i.length<1||i.length>4:',
+    after: '_foMc?i.length<1||i.length>2:',
+    why: 'M0. Zombie mode is solo or 2-player co-op (the per-tick player loop only drives slots 0 and 1).',
+  },
+  {
+    id: 'P12', title: 'Zombie data override',
+    before: 'function vT({data:n,map:e,seed:t=1,players:i,options:vO={}}){',
+    after: 'function vT({data:n,map:e,seed:t=1,players:i,options:vO={}}){{let _zc=_foMode(vO&&vO.gameMode)==="zombie"?_foModeCfg("zombie"):null;_zc&&_zc.data&&(n=_zc.data(n,vO))}',
+    why: 'Lets the zombie ModeConfig hand the sim a cloned data table (extra weapons negev/p90, zombie economy, decoy/molotov, zombie head multipliers). The global `Bi` table is never mutated by this path.',
+  },
+  {
+    id: 'P13', title: 'All zombie-mode players on team 0',
+    before: 'team:$,isBot',
+    after: 'team:_foMc?0:$,isBot',
+    why: 'Co-op: both humans are on the same team, so `_foEnemy` (P11) finds no human enemy and friendly fire by bullets is off.',
+  },
+  {
+    id: 'P14', title: 'Match state machine hook',
+    before: 'Ge(YS($,r,c,D))',
+    after: 'Ge(_foMc&&_foMc.match?_foMc.match(Ze,D):YS($,r,c,D))',
+    why: 'Zombie waves replace the 1v1 round machine (`YS`), which ended a round instantly with one player. The hook returns the same kind of event list, which `Ge` emits.',
+  },
+  {
+    id: 'P15', title: 'Hitscan trace hook',
+    before: 'r.hitbox):null;if(Ri&&Ri.t<oc){',
+    after: 'r.hitbox):null;if(_foMc&&_foMc.trace&&_foMc.trace(Ze,I,$,Y,ke,We,oc,Ai,Fo,St,rs,Me,Se))break;if(Ri&&Ri.t<oc){',
+    why: 'Per ray segment (origin `ke`, dir `We`, free length `oc`, travelled `Ai`, wall-penetration multiplier `Fo`) the hook tests zombies, applies damage and pushes traces into `St`. It returns true when the bullet stopped inside a zombie. AWP zombie penetration is handled entirely inside the hook, so the round-1 flag `bulletContinuesAfterHit` stays unused (its re-hit caveat no longer matters).',
+  },
+  {
+    id: 'P16', title: 'Melee hook',
+    before: 'T(I,De),Ll(I.yaw,I.pitch,We);let Se=h.raycast(De,We,V.range)',
+    after: 'T(I,De),Ll(I.yaw,I.pitch,We);if(_foMc&&_foMc.melee&&_foMc.melee(Ze,I,$,Y,V,pe,De,We))return;let Se=h.raycast(De,We,V.range)',
+    why: 'Knife against zombies. When the hook hits a zombie it does the bookkeeping (`lastShotAt`, `nextFireAt`, `weapon:fire`) itself and returns true; otherwise the normal knife code runs.',
+  },
+  {
+    id: 'P17', title: 'Buy hook',
+    before: 'function Rt(I,$){',
+    after: 'function Rt(I,$){if(_foMc&&_foMc.buy)return void _foMc.buy(Ze,I,$);',
+    why: 'Zombie shop (guns without ammo, magazines, utilities, actions such as picking a mod) goes through the existing command `buy` list, so it works offline, with bots and over the network without new command fields.',
+  },
+  {
+    id: 'P18', title: 'Expose sim internals to the zombie module',
+    before: 'useAction:I=>I.alive&&ye(I)>=0?"pickup":null};return Ge($e),Ze}',
+    after: 'useAction:I=>I.alive&&ye(I)>=0?"pickup":null};_foMc&&(Ze._fo={give:(p,w,s)=>Rh(p,w,n,s),take:Eh,drop:Ne,pick:Ye,near:ye,sw:te,dmg:Ve,kill:ze,emit:x,pred:()=>!!f,hitbox:tv,eye:T,spread:we,respawn:se});_foMc&&_foMc.init&&_foMc.init(Ze);return Ge($e),Ze}',
+    why: 'Internal helpers (give/take weapon, spawn a ground gun, damage, emit with prediction awareness) are closures inside `vT`; the zombie module reaches them through `sim._fo`, which only exists in zombie mode. `init` runs once before the first event is emitted.',
+  },
+  {
+    id: 'P19', title: 'Client: zombie loader module',
+    before: 'var fu=[GT,Lk,Nk,zk,Gk,PE,cE,ME,oA,CR,PR,e3,nR,eR,cR,bR,wR];',
+    after: 'var _foZL={name:"zombie",m:null,async init(b){try{let r=await fetch("assets/zombie/entry.js");if(!r.ok)return;let c=await r.text(),u=URL.createObjectURL(new Blob([c],{type:"text/javascript"}));try{await import(u)}catch(e){let s=document.createElement("script");s.textContent=c;document.head.appendChild(s)}finally{URL.revokeObjectURL(u)}let h=_foH();_foZL.m=h&&h.client||null;_foZL.m&&_foZL.m.init&&await _foZL.m.init(b)}catch(e){console.error("[zombie]",e)}},onMapChange(b){return _foZL.m&&_foZL.m.onMapChange&&_foZL.m.onMapChange(b)},onMatchStart(b){_foZL.m&&_foZL.m.onMatchStart&&_foZL.m.onMatchStart(b)},onMatchEnd(b){_foZL.m&&_foZL.m.onMatchEnd&&_foZL.m.onMatchEnd(b)},update(t,b){_foZL.m&&_foZL.m.update&&_foZL.m.update(t,b)}};var fu=[GT,Lk,Nk,zk,Gk,PE,cE,ME,oA,CR,PR,e3,nR,eR,cR,bR,wR,_foZL];',
+    why: 'Only client entry point. Loads the small `assets/zombie/entry.js` (menu entries, lazy loader) and forwards the client module callbacks to `_foHooks.client`. The zombie runtime and its resources sit in a separate pack loaded on first entry into zombie mode. If entry.js is missing the module does nothing.',
+  },
+  {
+    id: 'P20', title: 'Client: do not persist zombie as the default mode/map',
+    before: '!se&&!K&&(i.get("mapId")!==b.mapId',
+    after: '!se&&!K&&gm!=="zombie"&&(i.get("mapId")!==b.mapId',
+    why: 'Starting a zombie run must not change the saved 1v1 map / difficulty / mode settings.',
+  },
+  {
+    id: 'P21', title: 'Client: zombie player list',
+    before: 'sv(Bi,{spectate:se,botName:Bi.bots.names[ze%Bi.bots.names.length]})',
+    after: '(gm==="zombie"&&_foModeCfg(gm).players?_foModeCfg(gm).players(J,Bi):sv(Bi,{spectate:se,botName:Bi.bots.names[ze%Bi.bots.names.length]}))',
+    why: 'Solo = 1 player, solo + AI teammate = 2. Other modes unchanged.',
+  },
+  {
+    id: 'P22', title: 'Client: zombie bot controller',
+    before: 'b.bots=We||!Xe.length?',
+    after: 'b.bots=gm==="zombie"&&!We&&_foModeCfg(gm).bots?_foModeCfg(gm).bots(b.sim,J,ue,ze):We||!Xe.length||gm==="zombie"?',
+    why: 'Zombie mode never starts the 1v1 duel bot against the player; the AI teammate controller comes from the zombie module.',
+  },
+  {
+    id: 'P23', title: 'Client: zombie runs are not account matches',
+    before: 'counts(n){return!n.spectate&&n.localId>=0&&!n.params.has("auto")}',
+    after: 'counts(n){return n.gameMode!=="zombie"&&!n.spectate&&n.localId>=0&&!n.params.has("auto")}',
+    why: 'The account module records every match against "the opponent" (players[1-id]) for career stats and rank. Zombie runs have no opponent and must not change 1v1 stats; they keep their own records (localStorage, zombie module).',
+  },
+];

@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 // Deterministic regression harness for the FaceOff sim + bots.
-// usage: node tools/regress.js [--game PATH] [--maps DIR] [--check] [--write-baseline]
+// usage: node tools/regress.js [--game PATH] [--maps DIR] [--check] [--write-baseline] [--with-zombie] [--ticks N]
 //   --game  game.js path (default build/unpacked/assets/game.js)
 //   --maps  dir holding maps/<id>/map.json (default: dirname of --game)
 // The sim section of game.js (from "var Nr={" to "var av={") is sliced into a temp module.
 // Math.random and Date.now are stubbed (seeded LCG / fixed clock) while the sim runs, so leaks
-// cannot cause nondeterminism. Each case steps 3000 ticks (or to matchEnd) and hashes sim.state.
+// cannot cause nondeterminism. Each case steps up to 60000 ticks (a full match; stops at matchEnd)
+// and hashes sim.state.
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const game = path.resolve(opt('--game', 'build/unpacked/assets/game.js'));
 const maps = path.resolve(opt('--maps', path.dirname(game)));
 const baselinePath = path.join(__dirname, 'regress-baseline.json');
-const TICKS = 3000;
+const TICKS = +opt("--ticks", 60000);
 const CASES = [];
 for (const mode of ['classic', 'mirror', 'escalation'])
   for (const [map, a, b, seed] of [['range', 'easy', 'hard', 1], ['range', 'hard', 'hard', 7], ['depot', 'normal', 'hard', 3]])
@@ -24,6 +25,8 @@ const i0 = src.indexOf('var Nr={'), i1 = src.indexOf('var av={');
 if (i0 < 0 || i1 < 0) { console.error('sim section markers not found in ' + game); process.exit(2); }
 fs.writeFileSync(path.join(tmp, 'simmod.js'), src.slice(i0, i1) + '\nmodule.exports={Bi,vT,IT,Td,sv};\n');
 const { Bi, vT, IT, Td, sv } = require(path.join(tmp, 'simmod.js'));
+// --with-zombie: register the zombie mode hooks first; 1v1 hashes must not change.
+if (args.includes('--with-zombie')) require(path.join(__dirname, '..', 'src', 'zombie', 'index.js'));
 
 function stable(v, seen) {
   if (typeof v === 'function' || v === undefined) return null;
