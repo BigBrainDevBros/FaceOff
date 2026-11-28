@@ -10,8 +10,10 @@ const H = require('./zsim.js'), { makeBot } = require('./zbot.js');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, has = (n) => args.includes(n);
 const env = H.load({ game: opt('--game'), maps: opt('--maps') });
 const { Z } = env;
+// --set path=json (repeatable) overrides config values for tuning experiments, e.g. --set waves.bossWaves=[]
+args.forEach((a, i) => { if (a !== '--set') return; const [k, v] = args[i + 1].split('='); const ks = k.split('.'); let o = Z.cfg; while (ks.length > 1) o = o[ks.shift()]; o[ks[0]] = JSON.parse(v); });
 const CI = has('--ci');
-const map = opt('--map', 'range');
+const map = opt('--map', CI ? 'train' : 'range');
 const skills = opt('--skills', CI ? 'mid,high' : 'low,mid,high').split(',');
 const nSeeds = +opt('--seeds', CI ? 4 : 12);
 const perkArg = opt('--perk', 'random');
@@ -34,6 +36,8 @@ function runOne(skill, seed, perk) {
     // force the tested mod at the first station if it is not offered
     sim.events.on('zombie:station', () => { const s = st.zm.station; if (s && s.options.indexOf(perk) < 0 && st.zm.pl[0].perks.indexOf(perk) < 0) s.options[0] = perk; });
   }
+  let lastHit = null; sim.events.on('player:damage', (e) => { lastHit = e.weapon; });
+  let downs = []; sim.events.on('zombie:down', (e) => { const b = st.enemies.find((z) => z.type === 'boss' && z.st !== 'dead'); const pp = st.players[0]; downs.push(e.why + '@w' + st.zm.wave + '[' + Object.entries(pp.ammo).map(([k, a]) => k + ':' + (a.mag + a.reserve)).join(',') + ' $' + pp.money + ']' + (b ? '(boss ' + Math.round(b.hp) + '/' + b.max + ')' : '')); });
   const limit = 64 * 60 * 40;
   while (st.match.phase !== 'matchEnd' && st.tick < limit) {
     sim.step({ 0: bot.command(sim) });
@@ -43,8 +47,8 @@ function runOne(skill, seed, perk) {
   }
   const zm = st.zm, p = st.players[0], ps = zm.pl[0];
   const cleared = zm.result === 'win' ? zm.wave : zm.wave - 1;
-  return { skill, seed, perk, result: zm.result || 'timeout', wave: zm.wave, cleared, kills: zm.kills, hs: ps.kills ? Math.round(ps.hs / ps.kills * 100) : 0,
-    mins: +(st.time / 60).toFixed(1), perks: ps.perks.slice(), guns: [...guns], negevs, money: ps.money, earned: ps.earned, spent: ps.spent, waves };
+  return { skill, seed, perk, result: zm.result || 'timeout', wave: zm.wave, cleared, kills: zm.kills, hs: ps.kills ? Math.round(ps.hs / ps.kills * 100) : 0, acc: p.stats.shots ? Math.round(p.stats.hits / p.stats.shots * 100) : 0,
+    mins: +(st.time / 60).toFixed(1), downs, perks: ps.perks.slice(), guns: [...guns], negevs, money: ps.money, earned: ps.earned, spent: ps.spent, waves };
 }
 
 const median = (a) => { const s = a.slice().sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; };
@@ -55,7 +59,7 @@ for (const skill of skills) {
   for (let s = 1; s <= nSeeds; s++) {
     const r = runOne(skill, 1000 + s, perkArg);
     rs.push(r); all.push(r);
-    console.log(`${skill.padEnd(5)} seed ${String(r.seed).padEnd(5)} ${r.result.padEnd(4)} wave ${String(r.wave).padStart(2)} kills ${String(r.kills).padStart(4)} hs ${String(r.hs).padStart(2)}% ${String(r.mins).padStart(5)} min  money curve ${r.waves.map((w) => w.money).join(' ')}  guns ${r.guns.join('+') || '-'}${r.negevs > 1 ? ' (negev x' + r.negevs + ')' : ''}  mods ${r.perks.join(',') || '-'}`);
+    console.log(`${skill.padEnd(5)} seed ${String(r.seed).padEnd(5)} ${r.result.padEnd(4)} wave ${String(r.wave).padStart(2)} kills ${String(r.kills).padStart(4)} hs ${String(r.hs).padStart(2)}% acc ${String(r.acc).padStart(2)}% ${String(r.mins).padStart(5)} min  money curve ${r.waves.map((w) => w.money).join(' ')}  guns ${r.guns.join('+') || '-'}${r.negevs > 1 ? ' (negev x' + r.negevs + ')' : ''}  mods ${r.perks.join(',') || '-'}  downs ${r.downs.join(' ')}`);
   }
   const ws = rs.map((r) => r.wave), wins = rs.filter((r) => r.result === 'win').length;
   console.log(`== ${skill}: median wave ${median(ws)}, range ${Math.min(...ws)}-${Math.max(...ws)}, wins ${wins}/${rs.length}`);

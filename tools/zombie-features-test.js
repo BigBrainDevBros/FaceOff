@@ -49,7 +49,7 @@ const place = (sim, type, pos) => { const z = Z.zombies.spawn(sim, type, { pos: 
   for (let w = 1; w <= 15; w++) {
     const q = Z.waves.composition(r.sim.state.zm, w, 1);
     const nb = q.filter((t) => t !== 'boss').length;
-    const want = w >= C.waves.horde.fromWave ? C.waves.horde.base + C.waves.horde.perWave * (w - C.waves.horde.fromWave) : 6 + 4 * w;
+    const want = w >= C.waves.horde.fromWave ? C.waves.horde.base + C.waves.horde.perWave * (w - C.waves.horde.fromWave) : C.waves.count.base + C.waves.count.perWave * w;
     eq(nb, want, 'wave ' + w + ' size');
     const has = (t) => q.indexOf(t) >= 0;
     eq(has('runner'), w >= 3, 'runners from wave 3 (wave ' + w + ')');
@@ -274,6 +274,51 @@ function reloadTime(perk) {
   ok(!!d && d.zo === 0, 'extra AK on the ground, owned by the buyer');
   r.step(64 * 4 + 2);
   ok(d.mag >= 2, 'stash: ground gun refills (' + d.mag + ')');
+}
+
+// ---- train map ---------------------------------------------------------------------------
+{
+  const run = env.create({ map: 'train', seed: 21 }); const sim = run.sim, st = sim.state, zm = st.zm, p = st.players[0], L0 = sim._zr.layout;
+  ok(L0.train && zm.train, 'train layout and state');
+  ok(Z.shop.inShop(sim, p), 'players start at the armory shop door');
+  const g = sim._zr.g, f = Z.nav.field(g, [Z.nav.nearestWalkable(g, p.pos[0], p.pos[1], p.pos[2], 3)]);
+  ok(L0.entries.every((e) => f[Z.nav.nearestWalkable(g, e.pos[0], e.pos[1], e.pos[2], 3)] < Infinity), 'every entry can reach the players');
+  ok(f[Z.nav.nearestWalkable(g, 30, 2.7, 0, 3)] < Infinity, 'the roof is reachable (stairs on the rear platform)');
+  const act = () => Z.waves.activeEntries(sim).map((e) => e.id).sort().join();
+  zm.wave = 1; eq(act(), 'rear0,rear1,rear2', 'wave 1: rear entries only');
+  zm.wave = 4; ok(act().includes('hatch2') && !act().includes('win'), 'wave 4: roof hatches open');
+  zm.wave = 8; zm.train.tunnel = false; ok(!act().includes('win'), 'wave 8 outside a tunnel: windows closed');
+  zm.train.tunnel = true; ok(act().includes('win2a'), 'wave 8 in a tunnel: windows break in');
+  zm.wave = 1; zm.train.tunnel = false;
+  let ev = []; ['train:arrive', 'train:depart', 'train:horn', 'train:decouple', 'train:car', 'train:tunnel'].forEach((n) => sim.events.on(n, (e) => ev.push(n)));
+  while (st.match.phase !== 'combat') sim.step({ 0: H.cmd({}) });
+  ok(ev.includes('train:horn') && ev.includes('train:depart') && zm.train.moving, 'horn, departure, train moving in a wave');
+  // a zombie and a gun in the cargo car, then pull the first lever for 3 s
+  const z = Z.zombies.spawn(sim, 'normal', { pos: [5, 0, 0], kind: 'rear' }); z.st = 'stun'; z.su = 1e9;
+  const gun = sim._fo.drop({ weapon: 'ak47', slot: 'primary', mag: 30, reserve: 0, attach: null }, [3, 0.1, 0], true);
+  const cp = L0.couplings[0];
+  const hold = (n) => { for (let i = 0; i < n; i++) { p.pos = [cp.lever[0], 0.02, cp.lever[2] - 0.6]; p.vel = [0, 0, 0]; sim.step({ 0: H.cmd({ buttons: 32 }) }); } };
+  hold(64 * 2);
+  eq(zm.train.cut, 0, 'not decoupled after 2 s');
+  sim.step({ 0: H.cmd({}) }); hold(64 * 2);
+  eq(zm.train.cut, 0, 'releasing the lever resets the 3 s');
+  hold(64 * 3 + 2);
+  eq(zm.train.cut, 1, 'decoupled after holding 3 s');
+  eq(z.st, 'dead', 'zombies in the dropped car are gone');
+  ok(st.drops.indexOf(gun) < 0, 'ground guns in the dropped car are gone');
+  ok(Z.waves.activeEntries(sim).every((e) => e.kind !== 'rear' || e.stage === 1), 'the rear entry moved to the dining car');
+  const hit = sim.world.raycast([cp.wallX + 1, 1, 0], [-1, 0, 0], 5, { solidOnly: true });
+  ok(hit && Math.abs(hit.point[0] - cp.wallX) < 0.2, 'a wall closes the new rear end');
+  // buy the car back at a big station
+  zm.queue.length = 0; for (const q of st.enemies) if (q.st !== 'dead') Z.combat.kill(sim, q, null, 'he', 'body');
+  zm.wave = 4; for (let i = 0; i < 64 * 3 && st.match.phase === 'combat'; i++) sim.step({ 0: H.cmd({}) });
+  ok(!!zm.station, 'big station before wave 5');
+  p.money = 5000; const sh = L0.shop; p.pos = [(sh.min[0] + sh.max[0]) / 2, 0.02, (sh.min[2] + sh.max[2]) / 2];
+  sim.step({ 0: H.cmd({ buy: ['!car'] }) });
+  eq(zm.train.cut, 0, 'add a car: the dropped car is back');
+  eq(p.money, 5000 - C.train.carPrice, 'add a car costs ' + C.train.carPrice);
+  const hit2 = sim.world.raycast([cp.wallX + 1, 1, 0], [-1, 0, 0], 3, { solidOnly: true });
+  ok(!hit2 || hit2.point[0] <= cp.wallX - 0.4, 'the wall is open again');
 }
 
 console.log('zombie features: ' + passes + ' passed, ' + fails + ' failed');

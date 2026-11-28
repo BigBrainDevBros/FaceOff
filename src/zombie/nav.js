@@ -132,7 +132,8 @@
   }
 
   // binary heap Dijkstra; sources: array of node ids. Returns Float32Array distances (Infinity = unreachable)
-  function field(g, sources, maxDist) {
+  // minX: nodes west of this x are cut off (train cars that were decoupled)
+  function field(g, sources, maxDist, minX) {
     var dist = new Float64Array(g.N).fill(Infinity); // float64: float32 rounding made duplicates re-expand exponentially
     var heap = [], hd = [];
     function push(n, d) {
@@ -164,6 +165,7 @@
       for (var k = 0; k < 8; k++) {
         var n1 = g.nb[n0 * 8 + k];
         if (n1 < 0) continue;
+        if (minX != null && g.x0 + (((((n1 / ML) | 0) % g.nx)) + 0.5) * g.cell < minX) continue;
         var d1 = d0 + NB[k][2] + (g.edge[n1] ? 0.35 : 0);
         if (d1 < dist[n1]) { dist[n1] = d1; push(n1, d1); }
       }

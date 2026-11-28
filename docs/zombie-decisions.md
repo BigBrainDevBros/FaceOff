@@ -43,3 +43,20 @@ Per the task rules, details the spec leaves open are decided here ("simplest, mo
 - Stuck zombies: the nav grid misses some crate edges and door frames. A zombie that makes no progress for 4 s is snapped to the best walkable cell nearby; after 12 s it climbs in again at the entry nearest to the players. Separation pushes only onto walkable cells.
 - Early waves trickle in: at most 10 + 3 x (wave - 1) zombies alive (cap 45), spawn rate 1.8/s (was 45 alive and 2.5/s from wave 1).
 - Order change: the balance targets are tuned on the train map (the main map, built in M6). The 1v1 range is a cramped arena and not representative. M5 delivers the balance tool and the scripted player; the tuning rounds run after M6 on the train.
+
+## Balance tuning rounds 2-5 (M5, on the train map)
+All values below are in the "tunable" list of the design document (zombie HP / count / speed / damage). Fixed rules (six guns, headshot table, AWP table, unlimited Negev, recoil, paid ammo) were not touched.
+- Round 2 - boss: HP 4200 -> 1600, contact damage 38 -> 25; boss HP grows with the square root of the wave HP growth (the full +8 % per wave made the wave 15 boss a 12 000 HP wall for a single player).
+- Round 3 - normal zombie HP 100 -> 85, damage 12 -> 10, attack every 1.1 s -> 1.25 s; armoured damage 20 -> 16; exploder blast on players 45 -> 35; boss charge damage 45 -> 25, charge every 7 s -> 10 s.
+- Round 4 - armoured: body multiplier 0.3 -> 0.45 and HP 240 -> 170 (the armour is still clearly felt, but a mid player no longer empties a full AK magazine into one); runner HP 65 -> 50, speed 3.8 -> 3.4; boss 1600 -> 1300.
+- Round 5 (final) - wave size 6 + 4 x wave -> 4 + 3 x wave (the narrow train funnels zombies, the old count stacked up in the aisle); normal HP 85 -> 75; runner speed 3.4 -> 3.1; boss 1300 -> 1100. Horde (from wave 10): still 110 + 15 per wave zombies in total, but at most 50 alive at once (was 150), 5 spawns/s (was 9) and horde fodder has 60 % HP. The horde stays "100+ zombies", it just arrives as a stream instead of a wall.
+- Result after round 5 (`node tools/zombie-balance.js --map train --seeds 8`): low median wave 5 (5-5), mid median 10 (5-10), high median 10 (10-12), no wins. Money: about $430 / 600 / 850 / 950 after waves 1-4 (tight; first real gun around wave 3-4), $1800-2800 after waves 5-9, high bots own 2-3 Negevs after wave 10. Mods (mid and high, 6 seeds each, mod forced at the first station): medians 7.5-10 for every mod, none clearly stronger (best: speed loader / pistolero / extended mags, weakest: payday for mid).
+- Known limit of the simulation: the scripted player cannot throw grenades, dodge boss charges, use the decoupling lever or the roof, so the "high skill clears but not easily" target is 未实测 with real players. The bots hit a wall at wave 10 (horde + second boss) even with no boss at all, which points at the bot, not at the boss. The CI check therefore tests what the bot can show: mid median wave inside 6-13 and high reaching wave 10.
+- The range map is no longer a balance target: mid bots there die around wave 5 because the open arena lets zombies come from all sides. `--ci` runs on the train.
+
+## Train map (M6, sim side)
+- Car order front to back as in the document: cab, armory (shop counter at its station-side door), passenger, dining, cargo, rear platform; stairs on the rear platform lead to the walkable roof.
+- Tunnels from wave 1 (every 40 s, 12 s long) so the windows from wave 8 have a reason to exist; windows open only while in a tunnel.
+- Decoupling: the lever sits at the rear end of the last attached coupling; holding E for 3 s within 1.3 m drops the car behind it with every zombie and ground gun in it. Players still inside are moved just in front of the new wall (simplest fair option).
+- "Add a car" costs $2500 (big stations only) and brings back the last dropped car, empty. The rear entry moves back with it.
+- Roof hatches belong to their car: a dropped car's hatch closes too.

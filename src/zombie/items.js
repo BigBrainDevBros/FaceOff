@@ -40,7 +40,7 @@
       var g = sim._zr.g, n = Z.nav.nearestNode(g, pos[0], pos[1] + 0.3, pos[2], 4);
       var lure = { id: e.id, pos: [pos[0], pos[1], pos[2]], until: st.time + uc.decoy.duration };
       zm.lures.push(lure);
-      sim._zr.lureFields[e.id] = n >= 0 ? Z.nav.field(g, [n], 60) : null;
+      sim._zr.lureFields[e.id] = n >= 0 ? Z.nav.field(g, [n], 60, sim._zr.cutX) : null;
       sim._fo.emit("zombie:decoy", { id: e.id, pos: lure.pos.slice(), duration: uc.decoy.duration, radius: uc.decoy.radius });
     } else if (e.kind === "molotov") {
       // settle on the floor below

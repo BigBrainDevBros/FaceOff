@@ -16,12 +16,15 @@
     "shop.js",
     "perks.js",
     "waves.js",
+    "trainmap.js",
+    "train.js",
     "mode.js"
   ],
   "client": [
     "client/models.js",
     "client/render.js",
     "client/ui.js",
+    "client/audio.js",
     "client/main.js"
   ]
 }

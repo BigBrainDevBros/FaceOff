@@ -70,6 +70,7 @@ jobs:
           node tools/zombie-dry-run.js --game "$tmp/assets/game.js"
           node tools/zombie-rules-test.js --game "$tmp/assets/game.js"
           node tools/zombie-features-test.js --game "$tmp/assets/game.js"
+          node tools/zombie-balance.js --game "$tmp/assets/game.js" --ci
 
       - name: Verify Commit Message Conventions
         env:

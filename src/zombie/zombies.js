@@ -59,7 +59,7 @@
     var p = [entry.pos[0] + Math.cos(a) * rr, entry.pos[1], entry.pos[2] + Math.sin(a) * rr];
     var n = Z.nav.nearestNode(R.g, p[0], p[1] + 0.3, p[2], 4);
     if (n >= 0) { var np = Z.nav.nodePos(R.g, n); p[1] = np[1]; } else { p[0] = entry.pos[0]; p[2] = entry.pos[2]; }
-    var hp = Math.round(c.hp * waveHpMul(zm.wave) * (zm.hpMul || 1) * (type === "boss" && st.players.length > 1 ? 1.5 : 1));
+    var hp = Math.round(c.hp * (type === "boss" ? Math.sqrt(waveHpMul(zm.wave)) : waveHpMul(zm.wave)) * (zm.hpMul || 1) * (type === "boss" && st.players.length > 1 ? 1.5 : 1) * (type !== "boss" && zm.wave >= Z.cfg.waves.horde.fromWave ? (Z.cfg.waves.horde.hpMul || 1) : 1));
     var z = { id: zm.nextId++, type: type, pos: [lib.r3(p[0]), lib.r3(p[1]), lib.r3(p[2])], yaw: entry.yaw != null ? entry.yaw : 0,
       hp: hp, max: hp, st: "in", t: st.time, ph: lib.rnd(zm.rng) * 6.28, ent: entry.kind || "rear", lure: 0,
       nx: st.time + (type === "boss" ? 4 : 0) };
@@ -87,7 +87,7 @@
     }
     if (key !== R.fieldKey || st.tick - R.fieldTick > 120) {
       R.fieldKey = key; R.fieldTick = st.tick;
-      R.field = src.length ? Z.nav.field(R.g, src) : null;
+      R.field = src.length ? Z.nav.field(R.g, src, undefined, R.cutX) : null;
       R.fieldBuilds = (R.fieldBuilds || 0) + 1;
     }
   }
@@ -247,9 +247,8 @@
     var st = sim.state, g = sim._zr.g;
     if (!moving || z.st !== "walk") { z.sk = 0; return; }
     if (st.tick % 64 !== z.id % 64) return;
-    var here = z.pos[0] * 31 + z.pos[2] * 17;
-    if (z.lp != null && Math.abs(here - z.lp) > 0.4) { z.sk = 0; z.lp = here; return; }
-    z.lp = here; z.sk = (z.sk || 0) + 1;
+    if (z.lp && Math.hypot(z.pos[0] - z.lp[0], z.pos[2] - z.lp[1]) > 0.35) { z.sk = 0; z.lp = [z.pos[0], z.pos[2]]; return; }
+    z.lp = [z.pos[0], z.pos[2]]; z.sk = (z.sk || 0) + 1;
     if (z.sk === 4 && f) {
       var best = -1, bd = Infinity;
       for (var dz = -6; dz <= 6; dz++) for (var dx = -6; dx <= 6; dx++) {

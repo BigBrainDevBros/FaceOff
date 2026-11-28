@@ -36,3 +36,14 @@ Branch `feat/zombie-mode`. One entry per milestone (newest last). "Not measured"
 - `tools/zombie-balance.js`: runs full solo runs with the scripted player (`tools/zbot.js`) per skill (low / mid / high: aim error, headshot share, reaction time, kiting) and seed; prints wave reached, money after each wave, guns bought (Negev count), mods, and a summary per skill. `--perk <id>` forces one mod to compare mods; `--ci` checks the targets.
 - The scripted player now walks to the shop along a flow field, kites to the most open direction (16 directions on the nav grid, avoids dead ends and zombies in the way, notices when it is stuck on geometry), keeps its target instead of flicking, and reloads early when nothing is close.
 - Tuning round 1 (range map): normal zombie speed 2.0 -> 1.7 m/s, runner 4.3 -> 3.8, exploder 2.7 -> 2.5, spawn rate 2.5 -> 1.8/s, alive cap 10 + 3/wave. Result on the range: low median wave 3, mid 5, high 4 (6 seeds each). The range is a cramped 1v1 map; the real tuning continues on the train map after M6.
+
+## M5 - balance (2026-11-28)
+- Tuning rounds 2-5 on the train map, all logged in `docs/zombie-decisions.md`. Final result (8 seeds per skill): low median wave 5, mid 10, high 10 (best 12), no wins; money tight in waves 1-4, several Negevs affordable after wave 10; every mod lands within 7.5-10 median waves.
+- `tools/zombie-balance.js --ci` (train map, 4 seeds, about 6 s) runs in CI.
+- Not reached with the scripted player: a high-skill clear of all 15 waves. The bot uses no utilities and no lever; real-player balance is 未实测.
+
+## M6 (part 1) - train map, sim side (2026-11-28)
+- `src/zombie/trainmap.js` builds the train (collision boxes, nav graph, entries, shop, couplings, look) in code; `src/zombie/train.js` runs the stations, horn, tunnels, rear / roof / window entries, the 3 s decoupling lever (no shooting while pulling) and "add a car".
+- Features test now has a train section (entries by wave and tunnel, roof reachable over the stairs, lever progress / cancel / decouple, zombies and guns dropped with the car, new rear entry, add-a-car at a big station): 161 checks.
+- Sim fixes found on the train: zombies no longer stand on rail tops, stuck detection uses real distance, boss HP uses the square root of the wave growth.
+- `src/zombie/client/audio.js`: Web Audio sounds for zombies, boss, horde, train clatter, horn and lever (synthesised, nothing downloaded). Browser check comes with M7.

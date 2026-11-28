@@ -25,7 +25,8 @@ function makeBot({ id = 0, seed = 1, skill = 'mid', perkPolicy = 'random', buyPl
     let best = null, bd = 1e9;
     for (const z of sim.state.enemies) {
       if (z.st === 'dead' || z.st === 'in') continue;
-      const d = Math.hypot(z.pos[0] - p.pos[0], z.pos[2] - p.pos[2]) + Math.abs(z.pos[1] - p.pos[1]) * 2;
+      // threat-weighted distance: exploders and runners first
+      const d = Math.hypot(z.pos[0] - p.pos[0], z.pos[2] - p.pos[2]) + Math.abs(z.pos[1] - p.pos[1]) * 2 - (z.type === 'exploder' ? 4 : z.type === 'runner' ? 1.5 : 0);
       if (d < bd && sim.world.lineClear([p.pos[0], p.pos[1] + 1.6, p.pos[2]], [z.pos[0], z.pos[1] + 1.4, z.pos[2]], { solidOnly: true })) { bd = d; best = z; }
     }
     return best ? { z: best, d: bd } : null;
@@ -92,6 +93,28 @@ function makeBot({ id = 0, seed = 1, skill = 'mid', perkPolicy = 'random', buyPl
     return best;
   }
 
+  function full(sim, p, w) { const a = p.ammo[w], c = sim.zombie.cfg.weapons[w]; return a && a.reserve >= c.reserveMax && a.mag >= sim.data.weapons[w].mag; }
+  function stash(sim, p, Z, cmd) {
+    const S = sim.state, zm = S.zm, c = Z.cfg, w = p.inv.primary;
+    if (sk.buy === 'cheap' || zm.wave + 1 < 8 || !w || S.tick % 6) return false;
+    const wc = c.weapons[w], def = sim.data.weapons[w], a = p.ammo[w];
+    const near = S.drops.filter((d) => d.weapon === w && Math.hypot(d.pos[0] - p.pos[0], d.pos[2] - p.pos[2]) < 1.4);
+    const empty = near.find((d) => d.mag + d.reserve === 0);
+    if (a.mag + a.reserve === 0 && !empty) return false;
+    if (!full(sim, p, w)) {
+      // fill the gun in hand: buy magazines, reload into the mag, top the reserve up again
+      if (a.mag < def.mag && a.reserve > 0) cmd.buttons |= RELOAD;
+      else if (a.reserve < wc.reserveMax && p.money >= wc.magazinePrice) cmd.buy = (cmd.buy || []).concat(['am_' + w]);
+      else return false;
+      return true;
+    }
+    if (empty) { cmd.buttons |= USE; return true; } // hand: full gun -> ground; ground: empty gun -> hand
+    const keep = 3 * (c.weapons[p.inv.secondary] ? c.weapons[p.inv.secondary].magazinePrice : 0);
+    const cost = wc.price + wc.magazinePrice * Math.ceil((def.mag + wc.reserveMax) / wc.magazineRounds);
+    if (near.length < 6 && p.money - keep >= cost && S.match.timeLeft > 3) { cmd.buy = (cmd.buy || []).concat([w]); return true; }
+    return false;
+  }
+
   function shopping(sim, p, Z) {
     const zm = sim.state.zm, out = [], c = Z.cfg;
     if (st.boughtWave === zm.wave) return out;
@@ -103,7 +126,9 @@ function makeBot({ id = 0, seed = 1, skill = 'mid', perkPolicy = 'random', buyPl
       const k = perkPolicy === 'random' ? Math.floor(r() * zm.station.options.length) : typeof perkPolicy === 'function' ? perkPolicy(zm.station.options) : 0;
       out.push('!perk' + k);
     }
-    const plan = buyPlan || (sk.buy === 'cheap' ? ['deagle', 'ak47', 'negev'] : sk.buy === 'smart' ? ['ak47', 'negev', 'awp'] : ['p90', 'ak47', 'negev']);
+    // keep enough for two pistol magazines
+    if (p.inv.secondary && c.weapons[p.inv.secondary]) money -= Math.max(0, 2 * c.weapons[p.inv.secondary].magazinePrice - 0);
+    const plan = buyPlan || (sk.buy === 'cheap' ? ['deagle', 'ak47', 'negev'] : sk.buy === 'smart' ? ['ak47', 'negev'] : ['p90', 'ak47', 'negev']);
     const prim = p.inv.primary;
     const targetGun = plan.slice().reverse().find((w) => c.weapons[w] && c.weapons[w].price + c.weapons[w].magazinePrice * 2 <= money && w !== prim && (!prim || c.weapons[w].price > c.weapons[prim].price));
     if (targetGun && (targetGun === 'deagle' ? p.inv.secondary !== 'deagle' : true)) {
@@ -119,7 +144,7 @@ function makeBot({ id = 0, seed = 1, skill = 'mid', perkPolicy = 'random', buyPl
       while (reserve + wc.magazineRounds <= wc.reserveMax && can(wc.magazinePrice)) { out.push('am_' + w); reserve += wc.magazineRounds; if (out.length > 7) break; }
     }
     if (zm.wave >= 3 && can(c.utility.he.price) && !p.inv.utility.includes('he')) out.push('he');
-    if (sim.state.players.length === 1 && zm.wave >= 6 && can(c.selfRevive.price) && !zm.pl[p.id].charges) out.push('revive');
+    if (sim.state.players.length === 1 && zm.wave >= 4 && can(c.selfRevive.price) && !zm.pl[p.id].charges) out.push('revive');
     return out.slice(0, 8);
   }
 
@@ -137,8 +162,11 @@ function makeBot({ id = 0, seed = 1, skill = 'mid', perkPolicy = 'random', buyPl
       } else {
         const b = shopping(sim, p, Z);
         if (b.length) cmd.buy = b;
+        // stockpile (mid/high, from the break before wave 8): extra guns go to the ground empty; swap to the
+        // empty one, fill it, repeat. The full ones stay at the shop for quick swaps during the wave.
+        const stashing = stash(sim, p, Z, cmd);
         // swap the new ground gun into hand when the primary slot was full
-        if (S.drops.length && S.tick % 20 === 0) {
+        if (!stashing && S.drops.length && S.tick % 20 === 0) {
           const best = S.drops.filter((d) => d.slot === 'primary' && Math.hypot(d.pos[0] - p.pos[0], d.pos[2] - p.pos[2]) < 1.3)
             .sort((a, b) => (Z.cfg.weapons[b.weapon]?.price || 0) - (Z.cfg.weapons[a.weapon]?.price || 0))[0];
           if (best && (!p.inv.primary || (Z.cfg.weapons[best.weapon].price > Z.cfg.weapons[p.inv.primary].price))) cmd.buttons |= USE;
@@ -147,13 +175,27 @@ function makeBot({ id = 0, seed = 1, skill = 'mid', perkPolicy = 'random', buyPl
         const w = p.inv.primary || p.inv.secondary;
         if (w && p.ammo[w] && p.ammo[w].mag < sim.data.weapons[w].mag && p.ammo[w].reserve > 0) cmd.buttons |= RELOAD;
         if (S.tick % 30 === 0) st.boughtWave = -1; // re-evaluate purchases (ammo for a just-equipped gun)
-        if (S.match.timeLeft > 4 && S.tick % 60 === 0) cmd.buy = (cmd.buy || []).concat(['!ready']);
+        if (!stashing && S.match.timeLeft > 4 && S.tick % 60 === 0) cmd.buy = (cmd.buy || []).concat(['!ready']);
       }
       if (p.slot !== 'primary' && p.inv.primary) cmd.select = 'primary';
       return cmd;
     }
     // combat
-    const w = p.inv.primary && p.ammo[p.inv.primary] && (p.ammo[p.inv.primary].mag + p.ammo[p.inv.primary].reserve > 0) ? 'primary' : 'secondary';
+    // primary empty with zombies close: switch to the pistol instead of a long reload
+    let dN = 99;
+    for (const q of S.enemies) if (q.st !== 'dead' && q.st !== 'in') dN = Math.min(dN, Math.hypot(q.pos[0] - p.pos[0], q.pos[2] - p.pos[2]));
+    const pa = p.inv.primary && p.ammo[p.inv.primary], sa = p.inv.secondary && p.ammo[p.inv.secondary];
+    let w = pa && pa.mag + pa.reserve > 0 ? 'primary' : 'secondary';
+    if (pa && pa.mag === 0) {
+      const g = S.drops.filter((d) => d.weapon === p.inv.primary && d.mag > 0 && Math.hypot(d.pos[0] - p.pos[0], d.pos[2] - p.pos[2]) < 7)
+        .sort((x, y) => Math.hypot(x.pos[0] - p.pos[0], x.pos[2] - p.pos[2]) - Math.hypot(y.pos[0] - p.pos[0], y.pos[2] - p.pos[2]))[0];
+      if (g) {
+        const gd = Math.hypot(g.pos[0] - p.pos[0], g.pos[2] - p.pos[2]);
+        if (gd < 1.2) { cmd.buttons |= USE; }
+        else { st.goto = [g.pos[0], g.pos[2]]; }
+      }
+    } else st.goto = null;
+    if (w === 'primary' && pa.mag === 0 && dN < 6 && sa && sa.mag > 0 && !(p.slot === 'primary' && p.fs.reloadEndsAt && p.fs.reloadEndsAt - S.time < 0.6)) w = 'secondary';
     const wid = p.inv[w];
     const am = wid && p.ammo[wid];
     let useKnife = !am || am.mag + am.reserve <= 0;
@@ -172,7 +214,8 @@ function makeBot({ id = 0, seed = 1, skill = 'mid', perkPolicy = 'random', buyPl
       // switching targets: a short re-acquire delay, the full reaction time only after a pause
       const fresh = st.target < 0 || S.time - (st.lastSeen || 0) > 1;
       st.target = z.id; st.acquiredAt = S.time - (fresh ? 0 : sk.react * 0.6);
-      st.wantHead = r() < sk.headRate;
+      // body shots barely hurt armoured zombies: go for the head (more often with the P90)
+      st.wantHead = r() < (z.type === 'armored' ? Math.min(0.9, sk.headRate * (wid === 'p90' ? 2.5 : 1.6)) : sk.headRate);
       st.errY = (r() * 2 - 1) * sk.aimErrDeg * Math.PI / 180; st.errP = (r() * 2 - 1) * sk.aimErrDeg * 0.6 * Math.PI / 180;
     }
     st.lastSeen = S.time;
@@ -200,12 +243,19 @@ function makeBot({ id = 0, seed = 1, skill = 'mid', perkPolicy = 'random', buyPl
         cmd.fwd = Math.round(a / m); cmd.strafe = Math.round(b / m);
       } else cmd.fwd = -1;
     } else st.flee = null;
+    if (st.goto) {
+      const gx = st.goto[0] - p.pos[0], gz = st.goto[1] - p.pos[2], gl = Math.hypot(gx, gz) || 1;
+      const fy = cmd.yaw, a = (gx * -Math.sin(fy) + gz * -Math.cos(fy)) / gl, b = (gx * Math.cos(fy) + gz * -Math.sin(fy)) / gl;
+      const m = Math.max(Math.abs(a), Math.abs(b)) || 1;
+      cmd.fwd = Math.round(a / m); cmd.strafe = Math.round(b / m);
+    }
     st.lastPos = p.pos.slice();
     if (useKnife) { cmd.fwd = d > 1.2 ? 1 : 0; if (d < 1.6) cmd.buttons |= FIRE; return cmd; }
     // reload early while nothing is close
     if (am.mag < sim.data.weapons[wid].mag * 0.4 && am.reserve > 0 && d > 7 && !p.fs.reloadEndsAt) { cmd.buttons |= RELOAD; return cmd; }
-    if (S.time - st.acquiredAt >= sk.react) {
-      const def = sim.data.weapons[wid];
+    const def = sim.data.weapons[wid];
+    const maxRange = def.class === 'pistol' ? 13 : def.class === 'smg' ? 16 : 40;
+    if (S.time - st.acquiredAt >= sk.react && d < maxRange) {
       if (am.mag > 0) {
         if (def.auto) cmd.buttons |= FIRE;
         else { st.pressed = !st.pressed; if (st.pressed) cmd.buttons |= FIRE; }
