@@ -20,6 +20,7 @@
     "trainmap.js",
     "train.js",
     "daily.js",
+    "bench.js",
     "mode.js"
   ],
   "client": [
@@ -33,6 +34,7 @@
     "client/bot.js",
     "client/net.js",
     "client/daily.js",
+    "client/bench.js",
     "client/main.js"
   ]
 }

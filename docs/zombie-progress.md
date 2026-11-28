@@ -68,3 +68,17 @@ Branch `feat/zombie-mode`. One entry per milestone (newest last). "Not measured"
 ## M9 - daily challenge and determinism (2026-11-28)
 - `src/zombie/daily.js` (rules from the date, applied to the run) and `client/daily.js` (page in the zombie lobby, start, local results, share text). Browser check: page shows today's rule (2026-11-28: 铁皮日 / tin day), the run starts on the train with the day's seed and multipliers.
 - `tools/zombie-determinism-test.js` (in CI, 13 checks, about 3 s): daily rules depend only on the UTC date and rotate; 1-player and 2-player runs of 240 s replayed from recorded commands (through JSON, as online play sends them) give identical state hashes at every 10 s checkpoint, a second scripted run too, and the modifier changes the run.
+
+## M10 - benchmarks, docs (2026-11-28)
+- `tools/zombie-bench.js` (sim only, Node 22, this cloud container, train map, zombies chasing a player in the armory car, 10 s each):
+
+  | Zombies | ms per tick (avg) | p95 | share of a 16.7 ms tick |
+  |---|---|---|---|
+  | 50 | 0.20 | 0.49 | 1.2 % |
+  | 100 | 0.15 | 0.32 | 0.9 % |
+  | 150 | 0.19 | 0.36 | 1.1 % |
+  | 200 | 0.19 | 0.32 | 1.2 % |
+
+  The sim is not the limit: one flow field per tick for all zombies, separation on a grid.
+- `?zbench=N` (render + sim) in headless Chromium with software rendering (SwiftShader, no GPU): 50 and 150 zombies both run at the software renderer's ceiling of about 10 fps; draw calls stay at 64 for any count (instanced zombies), triangles 47 000 (50) and 81 000 (150); sim 0.18 / 0.28 ms per tick. Frame rates on real hardware with a GPU: 未实测. The 150-zombie target is met on the sim side; run `index.html?zbench=150` on a real machine to confirm the render side.
+- Docs: `docs/zombie-mode.md` / `docs/zombie-mode.zh-cn.md` rewritten as the player and developer guide; zombie mode section in `readme.md` / `readme.zh-cn.md`; changelog entry.

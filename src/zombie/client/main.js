@@ -154,6 +154,7 @@
     if (Z.audio) Z.audio.update(dt, ctx);
     if (Z.look) Z.look.update(dt, ctx);
     if (Z.trainView) Z.trainView.update(dt, ctx);
+    if (Z.bench) Z.bench.update(dt, ctx);
   }
   function onMatchEnd(ctx) {
     if (!C.active) return;

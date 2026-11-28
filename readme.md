@@ -48,6 +48,7 @@
 - [Maps](#maps)
 - [Ranked](#ranked)
 - [Online Play](#online-play)
+- [Zombie Mode (Beta)](#zombie-mode-beta)
 - [Controls](#controls)
 - [Changes In V10](#changes-in-v10)
 - [Privacy](#privacy)
@@ -116,6 +117,17 @@ Click the game view to capture the mouse. The interface is in Chinese. Keyboard 
 - **Peer-to-peer:** the host's browser runs the match and the other player connects directly. There is no game server.
 - **If a room code doesn't connect,** use the manual invite / answer codes, or open **联机对战 → 网络诊断** (network diagnostics) to see what is blocked.
 - Both players must run the same version. The GitHub Pages and Bilibili Toy builds of the same version can play each other.
+
+## Zombie Mode (Beta)
+
+A co-op survival mode on a moving train: 15 waves of zombies, then endless. Pick **僵尸模式 ZOMBIES** in the main menu (it loads on first use and does not change 1v1 play).
+
+- Solo, solo with an AI teammate, or an experimental online duo.
+- Six guns (USP, Desert Eagle, P90, AK-47, Negev, AWP); guns come empty and ammo is bought between waves at the armory car door.
+- Decouple the last car with its zombies, buy it back at big stations, pick mods before waves 5, 10 and 15.
+- A daily challenge with the same seed and rule for everybody.
+
+Rules, controls and developer notes: [docs/zombie-mode.md](docs/zombie-mode.md).
 
 ## Controls
 
