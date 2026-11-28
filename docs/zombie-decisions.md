@@ -69,3 +69,9 @@ All values below are in the "tunable" list of the design document (zombie HP / c
 - Warnings: active roof hatches rattle and drop dust, open windows (wave 8+, tunnels) blink red. Glass is not broken visually (simplest option).
 - The base 1v1 "position reveal" tag (`.h-note`) is hidden in zombie mode; the wave time counts up and made it appear.
 - `?zombie&zmap=train` selects the map from the URL (`map=` also works, but the base game then tries to load the not-yet-registered map once and logs a harmless 404).
+
+## Look, view models, audio (M7)
+- Palette: the train map has a dusk preset (purple sky, orange horizon band, soft fog). `src/zombie/client/look.js` blends the base look module's day/night "power" from 1.0 at wave 1 to 0.38 at wave 15 (endless 0.34), and down to 0.2 in tunnels. Restored to 1.0 when the run ends.
+- Negev and P90 view models: built at run start from the base AK-47 / MAC-10 geometry plus a few boxes (Negev: box magazine, barrel shroud, carry handle, folded bipod; P90: bullpup shell, top magazine, thumbhole grip, muzzle shroud). They reuse the AK / MAC-10 hand poses, so no new animation data is needed. Removed again when the run ends.
+- Buy toasts showed raw ids (`am_negev`); the zombie shop ids are added to the toast name table for the run.
+- Audio (`client/audio.js`) is pure Web Audio synthesis. In headless Chromium it loads and handles every event without errors; how it sounds is 未实测 (no speakers in the test box).

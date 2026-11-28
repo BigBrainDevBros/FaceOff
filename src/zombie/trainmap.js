@@ -195,7 +195,7 @@
         .concat([{ id: "roof", label: "车顶", level: "roof", min: [-5.3, 2.6, -W], max: [58, 5, W] }]),
       nav: { nodes: nodes, edges: edges },
       meta: { theme: "train", sun: [0.3, 0.25, 0.92], skyColor: "#14213d", play: [-5.3, 58, -W, W, 5] },
-      look: { sunAzimuth: 250, sunElevation: 9, skyTop: "#0d1730", skyHorizon: "#4a4f7a", fog: "#232b4a" },
+      look: { sunAzimuth: 200, sunElevation: 20, sky: "#7c6f9c", skyBand: "#e59a6e", shade: "#8a7f9e", fog: "#9a7f97", fogDensity: 0.008 },
       zombie: layout
     };
     return { json: json, vis: vis, mats: MATS };

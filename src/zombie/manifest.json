@@ -26,6 +26,8 @@
     "client/ui.js",
     "client/audio.js",
     "client/trainview.js",
+    "client/look.js",
+    "client/guns.js",
     "client/main.js"
   ]
 }

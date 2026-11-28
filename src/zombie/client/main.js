@@ -68,10 +68,25 @@
     var W = C.ctx.DATA.weapons, simW = C.ctx.sim.data.weapons;
     C.added = [];
     ["negev", "p90"].forEach(function (id) { if (!W[id] && simW[id]) { W[id] = simW[id]; C.added.push(id); } });
+    if (Z.guns) Z.guns.install(C.ctx);
+    // buy toasts look names up in DATA.economy.items: add the zombie shop ids for this run
+    var eco = C.ctx.DATA.economy, N = Z.data.ITEM_NAMES;
+    C.ecoAdded = [];
+    if (eco && Array.isArray(eco.items)) {
+      var have = {}; eco.items.forEach(function (it) { have[it.id] = true; });
+      var add = function (id, name) { if (have[id]) return; var it = { id: id, kind: "zombie", name: name, price: 0 }; eco.items.push(it); C.ecoAdded.push(it); };
+      Object.keys(N).forEach(function (id) { add(id, T(N[id])); });
+      add("!car", T(L("加挂车厢", "Add a car")));
+      ["usp", "deagle", "p90", "ak47", "negev", "awp"].forEach(function (id) { add("am_" + id, T(L("弹药：", "Ammo: ")) + T(N[id])); });
+    }
   }
   function removeWeaponsFromTable() {
     var W = C.ctx.DATA.weapons;
     C.added.forEach(function (id) { delete W[id]; });
+    if (Z.guns) Z.guns.uninstall(C.ctx);
+    var eco = C.ctx.DATA.economy;
+    if (eco && Array.isArray(eco.items) && C.ecoAdded) C.ecoAdded.forEach(function (it) { var i = eco.items.indexOf(it); if (i >= 0) eco.items.splice(i, 1); });
+    C.ecoAdded = [];
     C.added = [];
   }
 
