@@ -199,5 +199,82 @@ function throwUtil(kind, setup) {
   eq(zm.pl[1].perks[0], zm.station.options[1], 'player 2 sees the same options');
 }
 
+// ---- mod effects ------------------------------------------------------------------------
+function withPerk(perk, seed = 11) {
+  const r = newRun(seed); r.into(r.p); r.step(1); r.p.money = 20000;
+  if (perk) r.sim.state.zm.pl[0].perks.push(perk);
+  return r;
+}
+function reloadTime(perk) {
+  const r = withPerk(perk); const { sim, p } = r;
+  // the bought gun is drawn empty, so it starts a reload by itself
+  let t0 = null, t1 = null;
+  sim.events.on('weapon:reloadStart', () => { if (t0 == null) t0 = sim.state.time; });
+  sim.events.on('weapon:reloadEnd', () => { if (t1 == null) t1 = sim.state.time; });
+  r.into(p); sim.step({ 0: H.cmd({ buy: ['negev', 'am_negev'] }) });
+  for (let i = 0; i < 64 * 9 && t1 == null; i++) sim.step({ 0: H.cmd({}) });
+  return { secs: t1 != null && t0 != null ? +(t1 - t0).toFixed(2) : null, mag: p.ammo.negev.mag };
+}
+{
+  const base = reloadTime(null), quick = reloadTime('quickload'), big = reloadTime('bigmag');
+  ok(Math.abs(base.secs - 5.7) < 0.05, 'Negev reload 5.7 s (' + base.secs + ')');
+  ok(Math.abs(quick.secs - 5.7 * 0.65) < 0.08, 'quickload: reload x0.65 (' + quick.secs + ')');
+  eq(base.mag, 150, 'reload fills a 150 box');
+  eq(big.mag, 150, 'bigmag with one box in reserve: still 150 (no extra rounds to load)');
+  // bigmag with plenty of reserve: AK 30 -> 45
+  const r = withPerk('bigmag'); const { sim, p } = r;
+  r.into(p); sim.step({ 0: H.cmd({ buy: ['ak47', 'am_ak47', 'am_ak47', 'am_ak47'] }) });
+  toCombat(r); clearBoard(sim);
+  for (let i = 0; i < 70; i++) sim.step({ 0: H.cmd({ select: i === 0 ? 'primary' : null }) });
+  for (let i = 0; i < 64 * 4; i++) sim.step({ 0: H.cmd({ buttons: i === 0 ? 64 : 0 }) });
+  eq(p.ammo.ak47.mag, 45, 'bigmag: AK magazine 45 after a reload');
+}
+{
+  const r0 = withPerk(null), r1 = withPerk('payday');
+  const bonus = (r) => { toCombat(r); clearBoard(r.sim); let b = 0; r.sim.events.on('eco:reward', (e) => { if (e.reason === 'zclear') b = e.amount; }); r.sim.state.enemies.forEach((z) => { if (z.st !== 'dead') Z.combat.kill(r.sim, z, null, 'he', 'body'); }); r.step(4); return b; };
+  const b0 = bonus(r0), b1 = bonus(r1);
+  eq(b1, Math.round(b0 * 1.6), 'payday: clear bonus x1.6');
+}
+{
+  const r = withPerk('pouch'); const { sim, p } = r; r.into(p);
+  sim.step({ 0: H.cmd({ buy: ['he', 'he', 'he'] }) });
+  eq(p.inv.utility.filter((u) => u === 'he').length, 3, 'pouch: 3 of one kind');
+  const r2 = withPerk(null); r2.into(r2.p); r2.sim.step({ 0: H.cmd({ buy: ['he', 'he', 'he'] }) });
+  eq(r2.p.inv.utility.filter((u) => u === 'he').length, 2, 'without pouch: 2 of one kind');
+}
+{
+  const r = withPerk('medic'); const { sim, p } = r; r.into(p);
+  sim.step({ 0: H.cmd({ buy: ['revive', 'revive', 'revive'] }) });
+  eq(sim.state.zm.pl[0].charges, 2, 'medic: 2 self-revive charges');
+}
+{
+  const r = withPerk('pistol'); const st = r.sim.state; const def = r.sim.data.weapons.usp;
+  const z = { type: 'normal' };
+  const a = Z.combat.bulletDamage(st, r.p, def, 'usp', 'body', z, 5, 1);
+  st.zm.pl[0].perks.length = 0;
+  const b = Z.combat.bulletDamage(st, r.p, def, 'usp', 'body', z, 5, 1);
+  ok(Math.abs(a / b - 1.35) < 1e-6, 'pistol: pistol damage x1.35');
+}
+{
+  const r0 = withPerk(null), r1 = withPerk('bounty');
+  const pay = (r) => { toCombat(r); clearBoard(r.sim); const z = place(r.sim, 'normal', r.p.pos); const m = r.p.money; Z.combat.kill(r.sim, z, r.p, 'ak47', 'head'); return r.p.money - m; };
+  eq(pay(r1) - pay(r0), 20, 'bounty: headshot kill +$20');
+}
+{
+  const r = withPerk('vamp'); toCombat(r); clearBoard(r.sim); r.p.hp = 50;
+  const z = place(r.sim, 'normal', r.p.pos); Z.combat.kill(r.sim, z, r.p, 'knife', 'body');
+  eq(r.p.hp, 70, 'vamp: knife kill heals 20');
+  const m0 = r.p.money; const z2 = place(r.sim, 'normal', r.p.pos); Z.combat.kill(r.sim, z2, r.p, 'knife', 'body');
+  eq(r.p.money - m0, C.rewards.kill.normal * C.rewards.knifeKillMultiplier, 'knife kill pays x2');
+}
+{
+  const r = withPerk('stash'); const { sim, p } = r; r.into(p);
+  sim.step({ 0: H.cmd({ buy: ['ak47', 'ak47'] }) });
+  const d = sim.state.drops.find((x) => x.weapon === 'ak47');
+  ok(!!d && d.zo === 0, 'extra AK on the ground, owned by the buyer');
+  r.step(64 * 4 + 2);
+  ok(d.mag >= 2, 'stash: ground gun refills (' + d.mag + ')');
+}
+
 console.log('zombie features: ' + passes + ' passed, ' + fails + ' failed');
 process.exit(fails ? 1 : 0);
