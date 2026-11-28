@@ -1,0 +1,32 @@
+# Zombie mode: decisions made without the owner
+
+Per the task rules, details the spec leaves open are decided here ("simplest, most fun for the player") and logged. Newest at the bottom of each section.
+
+## Architecture
+- The zombie runtime lives in `src/zombie/*.js` (plain IIFE files on a shared `globalThis._foZ` namespace, loaded in `manifest.json` order). game.js only gets small gated hooks (`tools/bundle-patches.js`, documented in `docs/bundle-patches.md`).
+- Zombie state is plain JSON inside `sim.state` (`state.zm`, `state.enemies`) so snapshots, hashes and network sync work like the 1v1 state. Derived data (walk grid, flow fields) is cached outside the state.
+- Zombie RNG: own mulberry32 state in `state.zm.rng`; mod options use a separate hash of (seed, station) so they do not depend on what happened in the waves.
+- Shop purchases and mode actions (pick mod, endless, ready) travel in the existing command `buy` string list, so they work offline, for bots and over the network without changing the 1v1 command format.
+- Downed players are `alive=false` in the sim (the sim stops driving them; zombies ignore them). Revive = `player:spawn` event at the same place and yaw.
+
+## Rules and numbers (initial; see M5 for tuning)
+- Wave count above wave 10 ("大尸潮"): 110 + 15 x (wave - 10), at most 150 alive at once; before wave 10 at most 45 alive.
+- Buying a gun whose slot is occupied puts the new gun on the ground at your feet (your carried gun stays in hand). This is how stockpiling works; the 50-gun global cap refuses further purchases with a message.
+- Ammo is bought per magazine for a gun you carry; reserve caps per gun: USP 60, Deagle 42, P90 200, AK 120->150, Negev 150 (one box, as specified), AWP 25.
+- Start: USP with one loaded magazine; every break adds one free USP magazine (12 rounds) to the reserve.
+- Money floor after a wave clear: at least $60 (three USP magazines).
+- Ammo drop: 5 % per kill (not bosses), half a magazine of your primary (secondary when the primary is full), disappears after 20 s.
+- Knife damage grows 6 % per wave so it stays useful; knife head hits x1.5.
+- HE damage against zombies scales with the wave HP growth (otherwise grenades become useless after wave 8).
+- AWP penetration slots: body [102 %, 102 %, 60 %, 30 %], head [102 %, 102 %, 102 %, 60 %] of the current wave's normal zombie max HP (2 % margin so "必杀" survives rounding). Against armoured bodies the armour multiplier still applies. Wall penetration multiplier applies on top.
+- Exploder death blast and fuse blast also damage other zombies (chain reactions are fun).
+- Boss charges in a straight line at the nearest visible player (on the train this is down the aisle), knocks players back and shoves ground guns aside.
+- "换弹时移速不降" does not exist as a problem in this game (reloading never slows you), so that mod became "快速换弹" (reload 35 % faster).
+- Added an eleventh mod "手枪专精" (pistol damage +35 %) so the pistol-only style has a mod.
+- Utilities in zombie mode: up to 2 of each kind, 4 in total. Prices: HE $300, flash $150, smoke $200, decoy $200, molotov $350.
+- Self-revive $600, one charge (two with the medic mod), solo only. Revive takes 3 s (1.5 s with medic); revived players have 40 HP, self-revive 60 HP and stuns zombies within 5 m.
+- Everybody downed with no self-revive coming = run over. Downed players get up at the end of a wave.
+
+## Negev and P90
+- Base stats follow CS2 (sources in `docs/zombie-weapon-sources.md`): Negev 35 dmg, 800 rpm, 150 box, 5.7 s reload, 150 u/s, range modifier 0.97; P90 26 dmg, 857 rpm, 50 mag, 3.3 s reload, 230 u/s, range modifier 0.86. CS2's own headshot multiplier is 4 for both; the zombie table (Negev 1.5, P90 2) is a design rule of this mode and wins.
+- Negev "开头十几发乱飘": the first 12 shots of a burst get up to 2.6 degrees of extra scatter (shrinking per shot); after that the shot is pulled 75 % towards the aim point (CS2 sources: accurate after about 10-15 shots / 1 s).

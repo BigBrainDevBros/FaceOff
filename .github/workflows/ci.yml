@@ -27,7 +27,7 @@ jobs:
 
       - name: Validate JavaScript Syntax
         run: |
-          for file in js/*.js assets/*.js src/zombie/*.js; do
+          for file in js/*.js assets/*.js src/zombie/*.js src/zombie/*/*.js tools/*.js; do
             [ -f "$file" ] || continue
             node --check "$file"
             echo "Validated syntax: $file"
@@ -66,6 +66,8 @@ jobs:
           tmp="$(mktemp -d)"
           python3 tools/pack.py unpack --out "$tmp"
           node tools/regress.js --game "$tmp/assets/game.js" --maps "$tmp/assets" --check
+          node tools/regress.js --game "$tmp/assets/game.js" --maps "$tmp/assets" --check --with-zombie
+          node tools/zombie-dry-run.js --game "$tmp/assets/game.js"
 
       - name: Verify Commit Message Conventions
         env:

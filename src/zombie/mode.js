@@ -1,85 +1,75 @@
 /*
- * src/zombie/mode.js - zombie mode registration (groundwork only, no gameplay).
+ * src/zombie/mode.js - registers zombie mode on globalThis._foHooks.
  *
- * Populates globalThis._foHooks, which the patched game.js reads through its
- * tiny dispatcher (_foH / _foModeCfg / _foCall). When _foHooks is absent the
- * bundle behaves exactly as the unpatched 1v1 game.
+ * The patched game.js looks up `_foHooks.modes.zombie` (ModeConfig) when a
+ * match is started with gameMode "zombie"; when the registration is absent the
+ * bundle behaves exactly like the 1v1 game. See docs/bundle-patches.md.
  *
- * Works as:
- *   - Node CommonJS: require('./mode.js') registers hooks and exports the API.
- *     config.json next to this file is read if present.
- *   - Browser classic script: <script src="src/zombie/mode.js"></script>
- *     registers hooks on window. Config can be supplied beforehand via
- *     globalThis._foZombieConfig (no fetch is done here).
- *
- * Hook object shape (globalThis._foHooks):
- *   modes: { [gameMode]: ModeConfig }   looked up by _foModeCfg(gm) in game.js
- *   step(sim, commands)                  called once per sim tick, only when
- *                                        the active mode has a ModeConfig
- *
- * ModeConfig fields read by game.js (all optional; missing = 1v1 behaviour):
- *   refillAmmoOnRound      false => do not refill mag/reserve on round reset
- *   clearDropsOnRound      false => keep dropped guns across round reset
- *   bulletContinuesAfterHit true => hitscan loop does not stop on a character
- *                          hit (interface for future AWP penetration; NOT
- *                          implemented - see docs/bundle-patches.md caveat)
- * ModeConfig fields not yet read by game.js (declared for round 2):
- *   economyTable, allowedWeapons, minPlayers, maxPlayers
+ * ModeConfig fields used by game.js:
+ *   refillAmmoOnRound / clearDropsOnRound   (round 1, P5/P6)
+ *   data(baseData, options)   -> sim data table (P12)
+ *   init(sim)                 once, before the first event (P18)
+ *   match(sim, D)             replaces the 1v1 round machine (P14)
+ *   trace(...) / melee(...)   hit detection hooks (P15/P16)
+ *   buy(sim, player, id)      zombie shop (P17)
+ *   players(opts, Bi)         client: player list (P21)
+ *   bots(sim, opts, diff, seed) client: AI teammate controller (P22)
+ * _foHooks.step(sim, commands) runs every tick after the players moved (P9).
  */
-(function (root, factory) {
-  var api = factory(root);
-  if (typeof module === "object" && module.exports) module.exports = api;
-  else root._foZombie = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function (root) {
+(function (Z) {
   "use strict";
+  var root = typeof globalThis !== "undefined" ? globalThis : this;
 
-  // Load agent B's config.json if available. Only optional fields are used.
-  function loadConfig() {
-    if (root._foZombieConfig) return root._foZombieConfig;
-    if (typeof require === "function") {
-      try {
-        return require("./config.json");
-      } catch (e) {
-        /* config not written yet: fall through to defaults */
-      }
-    }
-    return {};
+  function initSim(sim) {
+    var map = sim.map;
+    sim._zr = { g: Z.nav.build(map), layout: Z.maps.layout(map), field: null, fieldKey: "", fieldTick: -999, lureFields: {} };
+    Z.waves.init(sim);
+    Z.perks.bind(sim);
+    sim.events.on("util:detonate", function (e) { Z.items.onDetonate(sim, e); });
+    // zombie-aware shop queries for the client
+    sim.canShop = function (p) { return !!p && p.alive && sim.state.match.phase === "intermission" && Z.shop.inShop(sim, p); };
+    sim.zombie = Z;
+    if (Z.train) Z.train.init(sim);
+    if (Z.daily) Z.daily.onInit(sim);
   }
 
-  var config = loadConfig();
-
-  // Zombie mode declaration. classic/mirror/escalation are intentionally NOT
-  // listed: their code paths in game.js stay hard-coded.
   var zombieMode = {
     id: "zombie",
     minPlayers: 1,
-    maxPlayers: 4,
+    maxPlayers: 2,
     refillAmmoOnRound: false,
     clearDropsOnRound: false,
     bulletContinuesAfterHit: false,
-    economyTable: config.economyTable || "zombie",
-    allowedWeapons: Array.isArray(config.allowedWeapons)
-      ? config.allowedWeapons.slice()
-      : [],
-    config: config
+    economyTable: "zombie",
+    allowedWeapons: [],
+    data: function (base) { return Z.data.buildData(base); },
+    init: initSim,
+    match: function (sim, D) { return Z.waves.match(sim, D); },
+    trace: function (sim, p, def, wid, o, d, segLen, travelled, wallMul, traces, rs, sight, ads) {
+      return Z.combat.trace(sim, p, def, wid, o, d, segLen, travelled, wallMul, traces, rs, sight, ads);
+    },
+    melee: function (sim, p, def, wid, V, mc, o, d) { return Z.combat.melee(sim, p, def, wid, V, mc, o, d); },
+    buy: function (sim, p, id) { Z.shop.buy(sim, p, id); },
+    players: function (opts) {
+      var o = opts || {}, n = Z.lobby ? Z.lobby.players(o) : [{ name: o.playerName || "你", team: 0, isBot: false }];
+      return n;
+    },
+    bots: function (sim, opts, diff, seed) { return Z.bot ? Z.bot.controller(sim, opts, diff, seed) : null; }
   };
 
-  // Per-tick hook. No-op this round apart from guaranteeing the enemies list.
-  function step(sim /*, commands */) {
-    var st = sim && sim.state;
-    if (st && !Array.isArray(st.enemies)) st.enemies = [];
+  function register() {
+    zombieMode.allowedWeapons = (Z.cfg.allowedWeapons || []).slice();
+    var hooks = root._foHooks || (root._foHooks = {});
+    hooks.modes = hooks.modes || {};
+    hooks.modes.zombie = zombieMode;
+    hooks.step = function (sim, cmds) { if (sim.state.zm) Z.waves.step(sim, cmds); };
+    return hooks;
   }
-
-  var hooks = root._foHooks || (root._foHooks = {});
-  hooks.modes = hooks.modes || {};
-  hooks.modes.zombie = zombieMode;
-  hooks.step = step;
-
-  // Remove the registration again (restores pure 1v1 behaviour).
   function unregister() {
-    if (root._foHooks && root._foHooks.modes) delete root._foHooks.modes.zombie;
-    if (root._foHooks && root._foHooks.step === step) delete root._foHooks.step;
+    var h = root._foHooks;
+    if (h && h.modes) delete h.modes.zombie;
+    if (h) delete h.step;
   }
 
-  return { mode: zombieMode, config: config, hooks: hooks, unregister: unregister };
-});
+  Z.mode = { config: zombieMode, register: register, unregister: unregister, initSim: initSim };
+})(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});
