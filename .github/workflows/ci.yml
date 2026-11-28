@@ -68,6 +68,7 @@ jobs:
           node tools/regress.js --game "$tmp/assets/game.js" --maps "$tmp/assets" --check
           node tools/regress.js --game "$tmp/assets/game.js" --maps "$tmp/assets" --check --with-zombie
           node tools/zombie-dry-run.js --game "$tmp/assets/game.js"
+          node tools/zombie-rules-test.js --game "$tmp/assets/game.js"
 
       - name: Verify Commit Message Conventions
         env:

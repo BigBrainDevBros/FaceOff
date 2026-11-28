@@ -176,6 +176,7 @@
   }
 
   function kill(sim, z, by, weapon, part, info) {
+    info = info || {};
     var st = sim.state, zm = st.zm, c = Z.zombies.tcfg(z.type);
     z.st = "dead"; z.t = st.time; z.hp = 0;
     zm.alive--; zm.kills++;

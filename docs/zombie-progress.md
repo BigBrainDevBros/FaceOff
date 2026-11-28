@@ -15,3 +15,9 @@ Branch `feat/zombie-mode`. One entry per milestone (newest last). "Not measured"
 - Tested in headless Chromium (swiftshader) with manual sim stepping: menu entry loads the pack, zombies render and walk to the player, the shop opens without the pause page and refuses buys with a "not enough money" toast, Esc closes it, the end screen appears after death. A 1v1 `?auto` match still starts without loading the zombie runtime.
 - Tests: regression 9/9 unchanged (with and without the zombie runtime), zombie dry run deterministic, `pack.py verify --check-roundtrip`.
 - Not measured: real-browser frame rate, real mouse/pointer-lock behaviour.
+
+## M2 - shop, ammo, six guns, AWP penetration, ground guns (2026-11-28)
+- Shop rules in `src/zombie/shop.js`: guns come without ammo, magazines only between waves and only in the shop area, the USP gets one free magazine per break, extra guns of a full slot go to the ground (any number of Negevs, global cap 50 ground guns), ground guns keep their ammo and stay across waves, zombies ignore them.
+- Negev / P90 now have their own spray patterns (Negev: hard climb and wobble for 13 shots, then a tight plateau; P90: soft climb). Base numbers follow CS2, see `docs/zombie-weapon-sources.md`.
+- New test `tools/zombie-rules-test.js` (in CI): 62 checks of the fixed rules on the real sim - prices / magazine sizes / headshot multipliers of all six guns, Negev x0.75 damage, 5.7 s reload, slowest gun, one-box reserve, no ammo during a wave, ground-gun cap, ammo stays with a dropped gun, free USP magazine, money floor after a clear, and the AWP table (body 2 kills / 60 % / 30 % / stop, head 3 kills / 60 % / stop, armoured = 2 targets, boss stops the bullet, AWP mod pierces one more).
+- Fixed: `combat.kill` crashed when called without the info argument.
