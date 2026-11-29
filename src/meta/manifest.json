@@ -1,0 +1,4 @@
+{
+  "version": 1,
+  "files": ["core.js", "wallet.js", "skins.js", "tutorial.js", "feedback.js", "menu.js"]
+}

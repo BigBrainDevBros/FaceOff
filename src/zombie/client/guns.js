@@ -41,6 +41,9 @@
       added.utility.push(id);
     });
     projectiles(ctx);
+    // gun paints (src/meta/skins.js) also cover the two guns installed above
+    var M = globalThis._foM;
+    if (M && M.skins) { try { M.skins.refresh(); } catch (e) {} }
   }
 
   // Thrown-grenade templates: the utility effects module clones one Group per kind
