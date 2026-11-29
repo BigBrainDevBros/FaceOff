@@ -465,3 +465,14 @@ let M=i[x.kind];if(!M&&e[x.kind]){M=i[x.kind]=[];for(let _l=0;_l<t;_l++){let _c=
 Why: The pool of thrown-grenade meshes is built once for smoke / flash / he, so a thrown decoy or molotov was invisible in flight. When a projectile of another kind appears and the utility effects module has a template for it (`utilityFx.models[kind]`, added by `src/zombie/client/guns.js`), the pool for that kind is created on first use exactly like the built-in ones. The base game only ever has the three built-in templates, so nothing changes there.
 
 <!-- round2:end -->
+
+## Community Gameplay And HUD Patches
+
+The following additions are applied cleanly on top of the packed `assets/game.js` bundle while keeping all 1v1 fixed-seed hashes in `tools/regress-baseline.json` bit-for-bit identical:
+
+- **3v3 Team Mode (`b0abb11`, `610b23b`)**: Added `3v3` in `_foMode`/`_foCanBuy`, `sv3v3()`, 6-player `he()` stepping, team `D.alive`/`D.hp` aggregation, distinct 3v3 team spawns (preserving original 1v1 RNG path), multi-enemy hitscan (`gt`) and melee (`Mt`), per-team `QS` loss-streak updates, friendly-fire-safe HE grenades, role-based 3v3 AI lane dispersion, team-based `relation`, dead-player teammate spectating, 6-player scoreboard, and Solo/Room UI mode selectors.
+- **Tactical 2D Radar (`b19f087`)**: Registered `_foRadar` in `fu` (`M` toggle, pre-baked map/nav canvas, teammates, FOV cone, Blackboard callout blips, Expose reveals, smoke clouds, ping pulses, and `areaOf` callout footer).
+- **3v3 Team HUD, Assists, And Spectator Cycling (`74e9af5`)**: Registered `_foTeamHud` in `fu` (top-bar alive strip, event-driven Assists and Flash Assists with scoreboard column, and `LMB`/`RMB` teammate spectator cycling).
+- **Human-To-AI Tactical Pings (`2f80fe6`)**: Registered `_foPings` in `fu` (`Z`/`MMB` target ping, `X` Follow Me, `V` Hold Position) writing orders to `_tb.order` consumed by AI teammates in `lF`.
+- **3v3 Team Economy Coordination (`36fde29`)**: Added 3v3-only `teamEco` / `teamFull` coordination in `_T()` based on team average cash and readiness.
+- **Solo Aim And Spray Practice Trainer (`8ce273b`)**: Registered `_foTrainer` in `fu` (`F6` live 30-shot recoil/spray canvas + accuracy/HS telemetry, `F7` solo infinite ammo toggle).
