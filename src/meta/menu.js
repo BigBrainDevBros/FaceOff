@@ -33,6 +33,7 @@
       "<button class='fm-chip" + (can ? " go" : "") + "' data-a='sign'>" + (can ? M.fmt(T("签到 +{n}", "SIGN IN +{n}"), { n: r.amount }) : M.fmt(T("已签到 · 连续 {n} 天", "SIGNED · DAY {n}"), { n: M.data.sign.streak })) + "</button>" +
       (M.career ? "<button class='fm-chip' data-a='career'>" + T("生涯战绩", "CAREER") + "</button>" : "") +
       "<button class='fm-chip" + (tb ? "" : " go") + "' data-a='tutorial'>" + T("新手教程", "TUTORIAL") + (tb ? "<i>" + T("已完成", "DONE") + "</i>" : "") + "</button>" +
+      "<button class='fm-chip' data-a='account'>" + T("账号", "ACCOUNT") + "<i>" + (M.dev && M.dev.on() ? "DEV" : T("未登录", "GUEST")) + "</i></button>" +
       "<button class='fm-chip' data-a='gfx'>" + T("画面", "PICTURE") + "<i>" + (M.data.gfx === "toon" ? T("卡通", "FLAT") : T("写实", "PHOTO")) + "</i></button>" +
       "<button class='fm-chip' data-a='feedback'>" + T("反馈问题", "FEEDBACK") + "<i>F9</i></button>";
     if (d._html !== html) { d.innerHTML = html; d._html = html; }
@@ -46,6 +47,7 @@
     if (a === "career" && M.career) M.career.open();
     if (a === "feedback") M.feedback.open();
     if (a === "gfx" && M.gfx) M.gfx.open();
+    if (a === "account" && M.dev) M.dev.open();
     if (a === "tutorial") offer(true);
   }
   // the tutorial chooser; `manual` = opened from the dock (otherwise the first-visit offer)

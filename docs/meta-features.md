@@ -12,6 +12,7 @@ These features live in `src/meta/` and are packed into the main packs as `assets
 - `skins.js`: gun paints and the wardrobe.
 - `knife.js`: the knife grip and the two extra knives.
 - `gfx.js`: the picture settings (look, outlines).
+- `dev.js`: the temporary developer account.
 - `touch.js`: touch controls and phone layout.
 - `src/zombie/campmap.js`, `src/zombie/course.js`, `src/zombie/client/campview.js`: the training camp and the two courses (in the lazy zombie pack).
 
@@ -48,6 +49,10 @@ The "Picture" chip in the menu dock opens two settings (`gfx.js`), both stored i
 
 - Look: "Photo textures" (default) or "Flat colours". Photo textures exist on the generated zombie maps that declare them, so far the train and the training camp: photo materials with normal maps, see-through windows, ceiling lamps with real lights in the train cars, and no black hulls on the station. The 1v1 maps are shipped as finished models and are not changed. The setting is read when a map is generated, so it applies after a reload. Sources and licence: `docs/textures.md`.
 - Black outlines: "Full", "Thin" (about half width) or "Off", for the lines round map geometry and the hull round characters, on every map. Applies at once.
+
+## Developer Account
+
+Temporary, at the owner's request. The "Account" chip in the menu dock opens a sign-in box. One account exists, hard-coded in `src/meta/dev.js` (name `DEV`); while signed in, every gun paint and every knife counts as owned in this browser. Nothing is added to the saved lists, so signing out puts things back, and a paint or knife picked as the developer falls back to the stock one. There is no server and the repository is public, so this is not authentication: it unlocks looks only and must be replaced before it guards anything that matters.
 
 ## Touch Controls
 

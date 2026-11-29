@@ -52,6 +52,7 @@
     var col = g.attributes.color, pbr = g.attributes.pbr;
     if (!orig[id] || orig[id].geo !== g) orig[id] = { geo: g, color: new Float32Array(col.array) };
     var p = byId[M.data.equip[id]] || byId.stock, src = orig[id].color, i;
+    if (!owned(p.id)) p = byId.stock; // e.g. picked while signed in as the developer, then signed out
     if (!p.body) { col.array.set(src); col.needsUpdate = true; return; }
     var b = rgb(p.body), a = rgb(p.accent);
     for (i = 0; i < col.count; i++) {
@@ -67,6 +68,7 @@
   function tint(g, id) {
     if (!g || !g.attributes || !g.attributes.color || !g.attributes.pbr) return;
     var col = g.attributes.color, pbr = g.attributes.pbr, p = byId[M.data.equip[id]] || byId.stock;
+    if (!owned(p.id)) p = byId.stock;
     if (!g.userData._fmColor) g.userData._fmColor = new Float32Array(col.array);
     var src = g.userData._fmColor, b = p.body ? rgb(p.body) : null, a = p.body ? rgb(p.accent) : null;
     for (var i = 0; i < col.count; i++) {
@@ -75,7 +77,7 @@
     }
     col.needsUpdate = true;
   }
-  function owned(pid) { return M.data.paints.indexOf(pid) >= 0; }
+  function owned(pid) { return (M.dev && M.dev.on()) || M.data.paints.indexOf(pid) >= 0; } // the developer account owns every paint
   function buy(pid) {
     var p = byId[pid]; if (!p || owned(pid)) return false;
     if (!M.wallet.spend(p.price)) { M.toast(M.fmt(T("弹壳不够，还差 {n}", "Not enough shells, {n} short"), { n: p.price - M.data.shells })); return false; }
