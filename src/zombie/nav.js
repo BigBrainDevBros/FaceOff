@@ -131,35 +131,47 @@
     return out;
   }
 
-  // binary heap Dijkstra; sources: array of node ids. Returns Float32Array distances (Infinity = unreachable)
+  // Reusable binary-heap scratch buffers (avoids per-rebuild GC churn in Wave 10+ kiting)
+  var _heapCap = 4096, _heapN = new Int32Array(_heapCap), _heapD = new Float64Array(_heapCap);
+  function _growHeap(need) {
+    while (_heapCap < need) _heapCap *= 2;
+    var nn = new Int32Array(_heapCap), nd = new Float64Array(_heapCap);
+    nn.set(_heapN); nd.set(_heapD);
+    _heapN = nn; _heapD = nd;
+  }
+
+  // binary heap Dijkstra; sources: array of node ids. Returns Float64Array distances (Infinity = unreachable)
   // minX: nodes west of this x are cut off (train cars that were decoupled)
-  function field(g, sources, maxDist, minX) {
-    var dist = new Float64Array(g.N).fill(Infinity); // float64: float32 rounding made duplicates re-expand exponentially
-    var heap = [], hd = [];
+  function field(g, sources, maxDist, minX, outDist) {
+    var dist = (outDist && outDist.length === g.N) ? outDist : new Float64Array(g.N);
+    dist.fill(Infinity); // float64: float32 rounding made duplicates re-expand exponentially
+    var hLen = 0;
     function push(n, d) {
-      var i = heap.length; heap.push(n); hd.push(d);
-      while (i > 0) { var p = (i - 1) >> 1; if (hd[p] <= d) break; heap[i] = heap[p]; hd[i] = hd[p]; i = p; }
-      heap[i] = n; hd[i] = d;
+      if (hLen >= _heapCap) _growHeap(hLen + 1);
+      var i = hLen++;
+      while (i > 0) { var p = (i - 1) >> 1; if (_heapD[p] <= d) break; _heapN[i] = _heapN[p]; _heapD[i] = _heapD[p]; i = p; }
+      _heapN[i] = n; _heapD[i] = d;
     }
     function pop() {
-      var top = heap[0], last = heap.pop(), ld = hd.pop(), n = heap.length;
-      if (n) {
-        var i = 0;
+      var top = _heapN[0];
+      hLen--;
+      if (hLen > 0) {
+        var last = _heapN[hLen], ld = _heapD[hLen], i = 0;
         for (;;) {
           var l = 2 * i + 1, r = l + 1, m = i, md = ld;
-          if (l < n && hd[l] < md) { m = l; md = hd[l]; }
-          if (r < n && hd[r] < md) { m = r; md = hd[r]; }
+          if (l < hLen && _heapD[l] < md) { m = l; md = _heapD[l]; }
+          if (r < hLen && _heapD[r] < md) { m = r; md = _heapD[r]; }
           if (m === i) break;
-          heap[i] = heap[m]; hd[i] = hd[m]; i = m;
+          _heapN[i] = _heapN[m]; _heapD[i] = _heapD[m]; i = m;
         }
-        heap[i] = last; hd[i] = ld;
+        _heapN[i] = last; _heapD[i] = ld;
       }
       return top;
     }
     for (var s = 0; s < sources.length; s++) if (sources[s] >= 0 && dist[sources[s]] > 0) { dist[sources[s]] = 0; push(sources[s], 0); }
     maxDist = maxDist || Infinity;
-    while (heap.length) {
-      var d0 = hd[0], n0 = pop();
+    while (hLen > 0) {
+      var d0 = _heapD[0], n0 = pop();
       if (d0 > dist[n0]) continue;
       if (d0 > maxDist) break;
       for (var k = 0; k < 8; k++) {

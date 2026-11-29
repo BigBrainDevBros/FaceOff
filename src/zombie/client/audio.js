@@ -357,24 +357,34 @@
   }
 
   // ---------- per-frame work ----------
-  function nearestZombies(maxN) {
-    var en = A.ctx.sim.state.enemies, L = A.L, list = [], i, e, d;
-    if (!en) return list;
+  var _nearE = new Array(16), _nearD = new Float64Array(16);
+  function nearestZombiePick(maxN) {
+    var en = A.ctx.sim.state.enemies, L = A.L, i, e, d, k = 0, cap = Math.min(maxN, 16), maxD2 = FAR * FAR * 0.5;
+    if (!en) return null;
     for (i = 0; i < en.length; i++) {
       e = en[i]; if (!e || e.st === "dead" || !e.pos) continue;
       d = (e.pos[0] - L.x) * (e.pos[0] - L.x) + (e.pos[2] - L.z) * (e.pos[2] - L.z);
-      if (d > FAR * FAR * 0.5) continue;
-      list.push({ e: e, d: d });
+      if (d > maxD2) continue;
+      if (k < cap) {
+        var j = k++;
+        while (j > 0 && _nearD[j - 1] > d) { _nearD[j] = _nearD[j - 1]; _nearE[j] = _nearE[j - 1]; j--; }
+        _nearD[j] = d; _nearE[j] = e;
+      } else if (d < _nearD[cap - 1]) {
+        var m = cap - 1;
+        while (m > 0 && _nearD[m - 1] > d) { _nearD[m] = _nearD[m - 1]; _nearE[m] = _nearE[m - 1]; m--; }
+        _nearD[m] = d; _nearE[m] = e;
+      }
     }
-    list.sort(function (a, b) { return a.d - b.d; });
-    return list.slice(0, maxN);
+    if (!k) return null;
+    var pick = _nearE[Math.floor(Math.random() * Math.min(k, 8))];
+    for (i = 0; i < k; i++) _nearE[i] = null;
+    return pick;
   }
   function ambient(dt) {
     A.groanT -= dt;
     if (A.groanT > 0) return;
     A.groanT = rnd(1.8, 4.5);
-    var near = nearestZombies(12); if (!near.length) return;
-    var pick = near[Math.floor(Math.random() * Math.min(near.length, 8))].e;
+    var pick = nearestZombiePick(12); if (!pick) return;
     var now = A.t; A.groans = A.groans.filter(function (t) { return now - t < 1.2; });
     if (A.groans.length >= MAX_GROANS) return;
     A.groans.push(now);
