@@ -328,6 +328,7 @@
     var st = sim.state, zm = st.zm;
     if (a.slice(0, 6) === "stash_") return stashAction(sim, p, a.slice(6));
     if (a.slice(0, 6) === "order_") return orderAction(sim, p, a.slice(6));
+    if (a === "perk_reroll") return Z.perks.reroll(sim, p);
     if (a.slice(0, 4) === "perk") return Z.perks.pick(sim, p, +a.slice(4));
     if (a === "endless" && st.match.phase === "victory") return Z.waves.goEndless(sim);
     if (a === "finish" && st.match.phase === "victory") return Z.waves.finish(sim, "win");

@@ -9,7 +9,7 @@
 (function (Z) {
   "use strict";
   var L = Z.lib.L, T = Z.lib.T;
-  var U = { ctx: null, root: null, el: {}, shopOpen: false, stashOpen: false, lobbyOpen: false, msgs: [], lastHud: "", lastQsw: "", lastBoss: "", lastMate: "", lastZone: "", end: null, confirmId: null, confirmUntil: 0, lastBuyAt: 0, lastBuyId: "" };
+  var U = { ctx: null, root: null, el: {}, shopOpen: false, stashOpen: false, lobbyOpen: false, msgs: [], lastHud: "", lastQsw: "", lastBoss: "", lastMate: "", lastZone: "", lastMods: "", lastThreats: "", end: null, confirmId: null, confirmUntil: 0, lastBuyAt: 0, lastBuyId: "" };
 
   var CSS = [
     "#zb-root{position:fixed;inset:0;pointer-events:none;z-index:60;font-family:'fo-bc','fo-sc',system-ui,sans-serif;color:#e8f1ff}",
@@ -103,6 +103,16 @@
     ".zb-it.confirm .tag{background:#ffd166;color:#0b1424}",
     ".zb-it small{display:block;font-size:11px;color:#8fb3d9;margin-top:2px}",
     ".zb-perks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}",
+    ".zb-mods{position:absolute;right:24px;bottom:112px;display:none;gap:5px;flex-wrap:wrap;justify-content:flex-end;max-width:340px}",
+    ".zb-mods.on{display:flex}",
+    ".zb-mods span{background:#231b38e0;border:1px solid #ffd166;color:#ffd166;padding:2px 7px;font-size:11px;font-weight:800;letter-spacing:.05em;box-shadow:2px 2px 0 #000}",
+    ".zb-dmgdir{position:absolute;left:50%;top:50%;width:136px;height:136px;margin:-68px 0 0 -68px;border-radius:50%;border:6px solid transparent;border-top-color:#ff3b2f;opacity:0;pointer-events:none;transition:opacity .45s ease-out}",
+    ".zb-threats{position:absolute;left:50%;top:132px;transform:translateX(-50%);display:none;gap:8px;align-items:center;pointer-events:none}",
+    ".zb-threats.on{display:flex}",
+    ".zb-threats span{background:#2c0c10e6;border:2px solid #ff3b2f;color:#ffd2c7;padding:2px 8px;font-size:11px;font-weight:900;letter-spacing:.08em;box-shadow:2px 2px 0 #000;white-space:nowrap}",
+    ".zb-threats span.ally{background:#12253de6;border-color:#ffd166;color:#ffd166}",
+    ".zb-reroll{float:right;cursor:pointer;pointer-events:auto;border:1px solid #000;background:#2b2144;color:#ffd166;font:inherit;font-size:11px;font-weight:800;padding:2px 8px;letter-spacing:.06em}",
+    ".zb-reroll:hover{background:#3e2f61}.zb-reroll[disabled]{opacity:.45;cursor:default}",
     ".zb-perk{pointer-events:auto;cursor:pointer;border:2px solid #000;background:#2a2140;padding:12px;box-shadow:3px 3px 0 #000;position:relative;user-select:none}",
     ".zb-perk:hover{background:#3a2d5a}.zb-perk b{display:block;font-size:18px;color:#ffd166}.zb-perk p{font-size:13px}.zb-perk.sel{background:#ffd166;color:#0b1424}.zb-perk.sel b,.zb-perk.sel p{color:#0b1424}",
     ".zb-perk .pk{position:absolute;right:8px;top:6px;font-size:11px;color:#c9b8f0;background:#181228;padding:1px 5px;border:1px solid #4d3c74}.zb-perk.sel .pk{background:#0b1424;color:#ffd166}",
@@ -127,6 +137,9 @@
     U.el.qsw = h("div", "zb-qsw"); U.root.appendChild(U.el.qsw);
     U.el.zone = h("div", "zb-zone"); U.root.appendChild(U.el.zone);
     U.el.mate = h("div", "zb-mate"); U.root.appendChild(U.el.mate);
+    U.el.mods = h("div", "zb-mods"); U.root.appendChild(U.el.mods);
+    U.el.dmgdir = h("div", "zb-dmgdir"); U.root.appendChild(U.el.dmgdir);
+    U.el.threats = h("div", "zb-threats"); U.root.appendChild(U.el.threats);
     U.el.ann = h("div", "zb-ann", "<b></b><em></em>"); U.root.appendChild(U.el.ann);
     U.el.money = h("div", "zb-money"); U.root.appendChild(U.el.money);
     U.el.streak = h("div", "zb-streak", "<b></b><em></em><i><u></u></i>"); U.root.appendChild(U.el.streak);
@@ -140,7 +153,7 @@
   }
 
   function setHudVisible(on) {
-    ["hud", "boss", "hint", "qsw", "zone", "mate", "ann", "money", "hm", "down", "rev", "streak", "call"].forEach(function (k) { if (U.el[k]) U.el[k].style.display = on ? "" : "none"; });
+    ["hud", "boss", "hint", "qsw", "zone", "mate", "mods", "dmgdir", "threats", "ann", "money", "hm", "down", "rev", "streak", "call"].forEach(function (k) { if (U.el[k]) U.el[k].style.display = on ? "" : "none"; });
     document.body.classList.toggle("zb-on", !!on);
   }
 
@@ -188,7 +201,7 @@
   function unlock() { clearHeldInputs(); try { U.ctx.input.exitLock(); } catch (e) { /* ignore */ } }
 
   // ---- lobby -------------------------------------------------------------------
-  var lobbySel = { mode: "solo", map: "train" };
+  var lobbySel = { mode: "solo", map: "train", diff: "standard" };
   function openLobby() {
     var p = panel("zb-lobby");
     U.lobbyOpen = true;
@@ -222,6 +235,7 @@
       "<p>" + T(L("守住 15 波尸潮。按 B 开商店，按 I 管理军火库，按 Q 快速切枪，按 H 补充备弹；X/V/C 指挥 AI 队友；存活退出或大站休整自动存档。", "Hold out for 15 waves. Press B for shop, I for stash, Q to quick-switch, H to refill ammo; X/V/C for AI teammate orders; auto-saves at station breaks & on leave.")) + "</p>" +
       saveHtml +
       "<h3>" + T(L("模式", "MODE")) + "</h3><div class='zb-row zb-modes'></div>" +
+      "<h3>" + T(L("难度", "DIFFICULTY")) + "</h3><div class='zb-row zb-diffs'></div>" +
       "<h3>" + T(L("地图", "MAP")) + "</h3><div class='zb-row zb-maps'></div>" +
       "<h3>" + T(L("最高纪录", "BEST")) + "</h3><p class='zb-best'></p>" + runsHtml +
       "<div class='zb-row' style='margin-top:18px'><button class='zb-btn zb-go zb-start'>" + T(L("开始", "Start")) + "</button>" + (Z.daily ? "<button class='zb-btn zb-dailyb'>" + T(L("每日挑战", "Daily challenge")) + "<small>" + T(L("全员同一张图同一个种子", "same seed for everyone today")) + "</small></button>" : "") + "<button class='zb-btn zb-back'>" + T(L("返回", "Back")) + "</button></div>";
@@ -237,6 +251,17 @@
       b.onclick = function () { lobbySel.mode = m.id; openLobby(); };
       mw.appendChild(b);
     });
+    var diffs = [
+      { id: "casual", n: L("休闲", "Casual"), d: L("僵尸更脆 · 0.75× 弹壳", "softer horde · 0.75x shells") },
+      { id: "standard", n: L("标准", "Standard"), d: L("原版平衡 · 1.0× 弹壳", "default balance · 1.0x shells") },
+      { id: "nightmare", n: L("噩梦", "Nightmare"), d: L("更快更肉更痛 · 1.5× 弹壳", "tougher & faster · 1.5x shells") }
+    ];
+    var dw = p.querySelector(".zb-diffs");
+    diffs.forEach(function (df) {
+      var b = h("button", "zb-btn" + (lobbySel.diff === df.id ? " sel" : ""), esc(T(df.n)) + "<small>" + esc(T(df.d)) + "</small>");
+      b.onclick = function () { lobbySel.diff = df.id; openLobby(); };
+      dw.appendChild(b);
+    });
     var mp = p.querySelector(".zb-maps");
     maps.forEach(function (m) {
       var b = h("button", "zb-btn" + (lobbySel.map === m.id ? " sel" : ""), esc(T(m.name)) + "<small>" + esc(T(m.desc)) + "</small>");
@@ -248,7 +273,7 @@
     if (p.querySelector(".zb-discard")) p.querySelector(".zb-discard").onclick = function () { Z.client.clearSave(); openLobby(); };
     p.querySelector(".zb-start").onclick = function () {
       if (lobbySel.mode === "duo") { closePanel(); Z.net.openLobby(lobbySel.map); return; }
-      closePanel(); Z.client.start({ mapId: lobbySel.map, bot: lobbySel.mode === "bot" });
+      closePanel(); Z.client.start({ mapId: lobbySel.map, bot: lobbySel.mode === "bot", difficulty: lobbySel.diff });
     };
     p.querySelector(".zb-back").onclick = function () { closePanel(); };
     if (p.querySelector(".zb-dailyb")) p.querySelector(".zb-dailyb").onclick = function () { closePanel(); Z.daily.openPage(); };
@@ -346,7 +371,9 @@
     var s = zm.station;
     if (s && st.match.phase === "intermission") {
       var mine = s.picks[me.id];
-      html += "<h3>" + T(L("大站改装 · 三选一（整局有效）", "STATION MOD · PICK ONE (whole run)")) + "</h3><div class='zb-perks'>";
+      var rrPrice = (Z.perks && Z.perks.REROLL_PRICE) || 400;
+      var rrBtn = (!s.rerolled && mine == null) ? "<button class='zb-reroll' data-reroll='1'" + (me.money < rrPrice ? " disabled" : "") + ">" + T(L("重随改装 (${p})", "Reroll Mods (${p})"), { p: rrPrice }) + "</button>" : "";
+      html += "<h3>" + T(L("大站改装 · 三选一（整局有效）", "STATION MOD · PICK ONE (whole run)")) + rrBtn + "</h3><div class='zb-perks'>";
       s.options.forEach(function (id, i) {
         var P = Z.perks.BY[id];
         html += "<div class='zb-perk" + (mine === id ? " sel" : "") + "' data-perk='" + i + "'><span class='pk'>F" + (5 + i) + "</span><b>" + esc(T(P.name)) + "</b><p>" + esc(T(P.desc)) + "</p></div>";
@@ -397,6 +424,7 @@
     p.scrollTop = prevScroll;
     p.querySelectorAll("[data-buy]").forEach(function (e) { e.onclick = function () { safeBuy(e.getAttribute("data-buy")); }; });
     p.querySelectorAll("[data-perk]").forEach(function (e) { e.onclick = function () { buy("!perk" + e.getAttribute("data-perk")); }; });
+    var rr = p.querySelector("[data-reroll]"); if (rr) rr.onclick = function () { buy("!perk_reroll"); };
     var r = p.querySelector(".zb-ready"); if (r) r.onclick = function () { buy("!ready"); closeShop(); };
     var os = p.querySelector(".zb-openstash"); if (os) os.onclick = function () { openStash(); };
     var se = p.querySelector(".zb-saveexit"); if (se) se.onclick = function () { closePanel(); Z.client.saveAndQuit(); };
@@ -406,7 +434,7 @@
   function shopSig() {
     var c = U.ctx, me = c.local(), st = c.sim.state, ps = st.zm.pl[me.id];
     var tier = Z.coop && Z.coop.armorTier ? Z.coop.armorTier(st, me) : 0;
-    return [me.money, me.inv.primary, me.inv.secondary, me.inv.utility.join(), JSON.stringify(me.ammo), Math.round(me.armor || 0), tier, st.drops.length, st.match.phase, st.zm.station ? JSON.stringify(st.zm.station.picks) : "", c.sim.canShop(me), ps.charges, ps.stash ? ps.stash.weapons.length : 0, U.confirmId || "", Z.lang].join("|");
+    return [me.money, me.inv.primary, me.inv.secondary, me.inv.utility.join(), JSON.stringify(me.ammo), Math.round(me.armor || 0), tier, st.drops.length, st.match.phase, st.zm.station ? JSON.stringify(st.zm.station.options) + JSON.stringify(st.zm.station.picks) + st.zm.station.rerolled : "", c.sim.canShop(me), ps.charges, ps.stash ? ps.stash.weapons.length : 0, U.confirmId || "", Z.lang].join("|");
   }
   function buy(id) { U.ctx.input.queueBuy(id); }
   function safeBuy(id) {
@@ -623,6 +651,21 @@
     setTimeout(function () { i.remove(); }, 1500);
     while (U.el.money.children.length > 6) U.el.money.firstChild.remove();
   }
+  function hitDir(fromPos) {
+    var el = U.el.dmgdir, c = U.ctx, me = c && c.local && c.local();
+    if (!el || !me || !fromPos) return;
+    var dx = fromPos[0] - me.pos[0], dz = fromPos[2] - me.pos[2];
+    if (dx * dx + dz * dz < 1e-4) return;
+    var atkYaw = Math.atan2(-dx, -dz);
+    var rel = Z.lib.wrapAngle(atkYaw - (me.yaw || 0));
+    var deg = -rel * 180 / Math.PI;
+    el.style.transition = "none";
+    el.style.transform = "rotate(" + deg.toFixed(1) + "deg)";
+    el.style.opacity = "0.92";
+    void el.offsetWidth;
+    el.style.transition = "opacity .55s ease-out";
+    el.style.opacity = "0";
+  }
   function hitmarker(kind) {
     var m = U.el.hm;
     m.className = "zb-hm " + (kind || "");
@@ -767,6 +810,63 @@
       }
     }
 
+    // Active Station Mods HUD strip
+    if (U.el.mods) {
+      var modsHtml = "";
+      if (ps && ps.perks && ps.perks.length && ph !== "matchEnd" && ph !== "victory") {
+        modsHtml = ps.perks.map(function (pid) {
+          var P = Z.perks && Z.perks.BY[pid];
+          return "<span>" + esc(P ? T(P.name) : pid) + "</span>";
+        }).join("");
+      }
+      if (modsHtml !== U.lastMods) {
+        U.el.mods.innerHTML = modsHtml;
+        U.el.mods.classList.toggle("on", !!modsHtml);
+        U.lastMods = modsHtml;
+      }
+    }
+
+    // Off-screen threat chevrons (fusing exploder, charging boss, downed teammate)
+    if (U.el.threats) {
+      var thBits = [];
+      if (ph === "combat" && me.alive && !dn) {
+        var dirArrow = function (pos) {
+          var dx = pos[0] - me.pos[0], dz = pos[2] - me.pos[2];
+          var rel = Z.lib.wrapAngle(Math.atan2(-dx, -dz) - (me.yaw || 0));
+          if (Math.abs(rel) < 0.62) return null;
+          if (Math.abs(rel) > 2.35) return "▼";
+          return rel > 0 ? "◀" : "▶";
+        };
+        if (st.enemies) {
+          var expWarn = false, bossWarn = false;
+          for (var ti = 0; ti < st.enemies.length; ti++) {
+            var tz = st.enemies[ti];
+            if (!tz || tz.st === "dead") continue;
+            if (!expWarn && tz.type === "exploder" && tz.st === "fuse") {
+              var ea = dirArrow(tz.pos);
+              if (ea) { thBits.push("<span>" + ea + " " + T(L("自爆预警", "EXPLODER")) + "</span>"); expWarn = true; }
+            } else if (!bossWarn && tz.type === "boss" && (tz.st === "wind" || tz.st === "charge")) {
+              var ba = dirArrow(tz.pos);
+              if (ba) { thBits.push("<span>" + ba + " " + T(L("Boss 冲锋", "BOSS CHARGE")) + "</span>"); bossWarn = true; }
+            }
+          }
+        }
+        for (var pi2 = 0; pi2 < st.players.length; pi2++) {
+          var pl2 = st.players[pi2];
+          if (pl2.id !== me.id && zm.pl[pl2.id] && zm.pl[pl2.id].down) {
+            var aa = dirArrow(pl2.pos) || "!";
+            thBits.push("<span class='ally'>" + aa + " " + T(L("队友倒地", "ALLY DOWN")) + "</span>");
+          }
+        }
+      }
+      var thHtml = thBits.join("");
+      if (thHtml !== U.lastThreats) {
+        U.el.threats.innerHTML = thHtml;
+        U.el.threats.classList.toggle("on", !!thHtml);
+        U.lastThreats = thHtml;
+      }
+    }
+
     // hint line
     var hint = "";
     var b = c.input.bindings ? c.input.bindings() : {}, kb = c.input.codeLabel ? c.input.codeLabel(b.buy || "KeyB") : "B";
@@ -846,5 +946,5 @@
   }
 
   Z.ui = { install: install, setHudVisible: setHudVisible, openLobby: openLobby, openShop: openShop, openStash: openStash, closeShop: closeShop, closePanel: closePanel, panel: panel,
-    hud: hud, announce: announce, moneyPop: moneyPop, hitmarker: hitmarker, streak: streak, callout: callout, openEnd: openEnd, relock: relock, unlock: unlock, esc: esc, state: U, h: h, fmtT: fmtT };
+    hud: hud, announce: announce, moneyPop: moneyPop, hitmarker: hitmarker, hitDir: hitDir, streak: streak, callout: callout, openEnd: openEnd, relock: relock, unlock: unlock, esc: esc, state: U, h: h, fmtT: fmtT };
 })(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});

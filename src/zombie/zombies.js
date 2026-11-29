@@ -87,7 +87,7 @@
     }
     if (key !== R.fieldKey || st.tick - R.fieldTick > 120) {
       R.fieldKey = key; R.fieldTick = st.tick;
-      R.field = src.length ? Z.nav.field(R.g, src, undefined, R.cutX) : null;
+      R.field = src.length ? Z.nav.field(R.g, src, undefined, R.cutX, R.field) : null;
       R.fieldBuilds = (R.fieldBuilds || 0) + 1;
     }
   }
@@ -107,6 +107,8 @@
 
   function dmgPlayer(sim, p, amount, from, weapon) {
     if (!p.alive || amount <= 0) return;
+    var dm = (sim.state.zm && sim.state.zm.dmgMul) || 1;
+    if (dm !== 1) amount = Math.max(1, Math.round(amount * dm));
     Z.coop.damagePlayer(sim, p, amount, from, weapon || "zombie");
   }
 

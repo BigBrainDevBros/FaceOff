@@ -47,12 +47,27 @@
       byType: {}, byWeapon: {}, money: [], armorTier: 0, stash: { weapons: [], ammo: {}, nextId: 1 } };
   }
 
+  var DIFFICULTY = {
+    casual:    { id: "casual",    hpMul: 0.75, speedMul: 0.90, dmgMul: 0.75, shellMul: 0.75 },
+    standard:  { id: "standard",  hpMul: 1.00, speedMul: 1.00, dmgMul: 1.00, shellMul: 1.00 },
+    nightmare: { id: "nightmare", hpMul: 1.35, speedMul: 1.12, dmgMul: 1.35, shellMul: 1.50 }
+  };
+
+  function setDifficulty(sim, id) {
+    var zm = sim && sim.state && sim.state.zm;
+    var d = DIFFICULTY[id] || DIFFICULTY.standard;
+    if (!zm) return d;
+    zm.difficulty = d.id; zm.hpMul = d.hpMul; zm.speedMul = d.speedMul; zm.dmgMul = d.dmgMul; zm.shellMul = d.shellMul;
+    return d;
+  }
+
   function init(sim) {
     var st = sim.state;
     st.zm = {
       v: 2, seed: st.seed | 0, rng: { s: lib.hash32(st.seed | 0, 0x5eed) }, wave: 0, alive: 0, kills: 0, nextId: 1,
       queue: [], spawnAcc: 0, warned: false, result: null, endless: false, station: null,
-      pl: {}, pickups: [], lures: [], fires: [], waveStartTick: 0, log: [], hpMul: 1, speedMul: 1, cars: 0
+      pl: {}, pickups: [], lures: [], fires: [], waveStartTick: 0, log: [],
+      difficulty: "standard", hpMul: 1, speedMul: 1, dmgMul: 1, shellMul: 1, cars: 0
     };
     for (var i = 0; i < st.players.length; i++) st.zm.pl[st.players[i].id] = newPlayerStats();
   }
@@ -134,7 +149,7 @@
     st.match.winner = result === "win" ? 0 : 1;
     // no "match:end": the 1v1 end screen / account / audio listeners all assume two opponents.
     // The zombie client shows its own end screen on "zombie:end".
-    sim._fo.emit("zombie:end", { result: result, wave: zm.wave, kills: zm.kills, ticks: st.tick });
+    sim._fo.emit("zombie:end", { result: result, wave: zm.wave, kills: zm.kills, ticks: st.tick, difficulty: zm.difficulty || "standard", shellMul: zm.shellMul || 1 });
   }
 
   function goEndless(sim) {
@@ -218,5 +233,5 @@
   }
 
   Z.waves = { init: init, match: match, step: step, finish: finish, goEndless: goEndless, waveCount: waveCount, composition: composition,
-    isStationBefore: isStationBefore, activeEntries: activeEntries };
+    isStationBefore: isStationBefore, activeEntries: activeEntries, DIFFICULTY: DIFFICULTY, setDifficulty: setDifficulty };
 })(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});

@@ -88,7 +88,7 @@
       difficulty: (C.run && C.run.difficulty) || undefined,
       zm: {
         wave: zm.wave | 0, endless: !!zm.endless, kills: zm.kills | 0, nextId: zm.nextId || 1,
-        rngS: zm.rng ? zm.rng.s >>> 0 : 1, hpMul: zm.hpMul || 1, speedMul: zm.speedMul || 1,
+        rngS: zm.rng ? zm.rng.s >>> 0 : 1, difficulty: zm.difficulty || "standard", hpMul: zm.hpMul || 1, speedMul: zm.speedMul || 1, dmgMul: zm.dmgMul || 1, shellMul: zm.shellMul || 1,
         phase: st.match.phase, timeLeft: st.match.timeLeft || 0,
         station: zm.station ? clone(zm.station) : null,
         trainCut: zm.train ? zm.train.cut | 0 : 0,
@@ -131,8 +131,11 @@
     zm.kills = sz.kills | 0;
     zm.nextId = Math.max(1, sz.nextId | 0);
     if (zm.rng) zm.rng.s = sz.rngS >>> 0;
+    zm.difficulty = sz.difficulty || "standard";
     zm.hpMul = sz.hpMul || 1;
     zm.speedMul = sz.speedMul || 1;
+    zm.dmgMul = sz.dmgMul || 1;
+    zm.shellMul = sz.shellMul || 1;
     zm.log = clone(sz.log || []);
     zm.warned = false;
 
@@ -302,6 +305,7 @@
     if (ctx.gameMode !== "zombie" || !ctx.sim || !ctx.sim.state.zm) { C.active = false; return; }
     C.active = true; Z.lang = lang(); C._justSaved = false;
     addWeaponsToTable();
+    if (C.run && C.run.difficulty && Z.waves && Z.waves.setDifficulty) Z.waves.setDifficulty(ctx.sim, C.run.difficulty);
     if (C.run && C.run._resume) {
       var snap = C.run._resume;
       delete C.run._resume;
@@ -371,6 +375,15 @@
       if (e.playerId !== me()) return;
       var R = { money: L("钱不够", "Not enough money"), zone: L("回到商店区域才能买", "Go back to the shop"), phase: L("只能在休息时间购买", "Only between waves"), full: L("备弹已满", "Reserve full"), noGun: L("先买这把枪", "Buy that gun first"), groundCap: L("地上的枪太多了", "Too many ground guns"), lowerTier: L("不能买比身上更低级的护甲", "Lower tier than the one you wear"), armorFull: L("护甲是满的", "Armour is already full"), stashFull: L("军火库武器已满（上限 12 把）", "Stash is full (max 12 weapons)"), stashEmpty: L("军火库里没有可切换的武器", "No weapons in stash to switch"), armoryOnly: L("仅限军械车厢内使用军火库与快捷弹药", "Only available inside the Armory car") };
       var h = C.ctx.modules.hud; if (h && h.toast) h.toast(T(R[e.reason] || L("买不了", "Can't buy")), "bad");
+    });
+    ev.on("zombie:playerHit", function (e) {
+      if (e.playerId === me() && e.from && Z.ui.hitDir) Z.ui.hitDir(e.from);
+    });
+    ev.on("zombie:station", function (e) {
+      if (e.reroll && e.by === me()) {
+        var h = C.ctx.modules && C.ctx.modules.hud;
+        if (h && h.toast) h.toast(T(L("已重随大站改装（-${c}）", "Station mods rerolled (-${c})"), { c: e.cost || 400 }), "");
+      }
     });
     ev.on("zombie:armor", function (e) {
       if (e.playerId !== me()) return;

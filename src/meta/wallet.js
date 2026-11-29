@@ -48,7 +48,8 @@
       add(draw ? MATCH.draw : won ? MATCH.win : MATCH.loss, draw ? T("平局", "draw") : won ? T("对局胜利", "match won") : T("打完一局", "match played"));
     }));
     ev.on("zombie:end", once(function (e) {
-      var n = Math.min(MATCH.cap, (e.wave || 0) * MATCH.zombieWave + Math.floor((e.kills || 0) / MATCH.zombieKills));
+      var base = (e.wave || 0) * MATCH.zombieWave + Math.floor((e.kills || 0) / MATCH.zombieKills);
+      var n = Math.min(MATCH.cap, Math.round(base * (e.shellMul || 1)));
       add(n, M.fmt(T("撑到第 {w} 波", "reached wave {w}"), { w: e.wave || 0 }));
     }));
   }

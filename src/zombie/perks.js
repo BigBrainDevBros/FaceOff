@@ -39,11 +39,30 @@
     return pool.slice(0, Z.cfg.perks.offered);
   }
 
+  var REROLL_PRICE = 400;
+
   function openStation(sim, stationIdx) {
     var st = sim.state, zm = st.zm;
     var opts = options(zm.seed, stationIdx, taken(st));
-    zm.station = { idx: stationIdx, options: opts, picks: {} };
+    zm.station = { idx: stationIdx, options: opts, picks: {}, rerolled: false };
     sim._fo.emit("zombie:station", { idx: stationIdx, options: opts.slice() });
+  }
+
+  function reroll(sim, p) {
+    var st = sim.state, zm = st.zm, s = zm.station;
+    if (!s || st.match.phase !== "intermission") return false;
+    if (s.rerolled || s.picks[p.id] != null) return false;
+    if (p.money < REROLL_PRICE) { sim._fo.emit("eco:buyFailed", { playerId: p.id, item: "!perk_reroll", reason: "money" }); return false; }
+    var excl = taken(st).concat(s.options);
+    var fresh = options(zm.seed, s.idx + 97, excl);
+    if (fresh.length < Z.cfg.perks.offered) fresh = options(zm.seed, s.idx + 97, taken(st));
+    if (!fresh.length) return false;
+    p.money -= REROLL_PRICE;
+    if (zm.pl[p.id]) zm.pl[p.id].spent += REROLL_PRICE;
+    s.options = fresh;
+    s.rerolled = true;
+    sim._fo.emit("zombie:station", { idx: s.idx, options: fresh.slice(), reroll: true, by: p.id, cost: REROLL_PRICE });
+    return true;
   }
 
   function pick(sim, p, k) {
@@ -85,5 +104,5 @@
     });
   }
 
-  Z.perks = { LIST: LIST, BY: BY, options: options, openStation: openStation, pick: pick, closeStation: closeStation, bind: bind, taken: taken };
+  Z.perks = { LIST: LIST, BY: BY, REROLL_PRICE: REROLL_PRICE, options: options, openStation: openStation, reroll: reroll, pick: pick, closeStation: closeStation, bind: bind, taken: taken };
 })(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});
