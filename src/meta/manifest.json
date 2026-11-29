@@ -3,7 +3,7 @@
   "files": [
     "core.js",
     "wallet.js",
-    "skins.js",
+    "skins.js","knife.js",
     "tutorial.js",
     "feedback.js",
     "touch.js",
