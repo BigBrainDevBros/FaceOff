@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 <<<<<<< HEAD
-  var T0 = performance.now(), TOTAL = 11309739;
+  var T0 = performance.now(), TOTAL = 11314165;
 =======
   var T0 = performance.now(), TOTAL = 12265854;
 >>>>>>> b19f087 (feat: add tactical radar)
