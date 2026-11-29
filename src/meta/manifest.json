@@ -2,7 +2,7 @@
   "version": 1,
   "files": [
     "core.js",
-    "dev.js",
+    "account.js",
     "wallet.js",
     "career.js",
     "skins.js",

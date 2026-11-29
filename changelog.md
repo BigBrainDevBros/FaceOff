@@ -10,6 +10,7 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 
 ### Added
 
+- Added online accounts (`src/meta/account.js`, database script `tools/accounts.sql`): register and sign in with a user name and a password against a Supabase project; shells, paints, knives, tutorials and career numbers follow the account. Replaces the temporary hard-coded developer account: `DEV` is now an ordinary account flagged in the database, and no password is in the source. `tools/account-test.js` (39 checks) runs against an in-memory stand-in.
 - Added a temporary developer account (`src/meta/dev.js`, "Account" chip in the menu dock): signing in as `DEV` makes every gun paint and every knife usable in this browser. The credentials are hard-coded at the owner's request and are to be replaced; it is not real authentication.
 - Added permanent 4-map AI vision, visual-collision alignment, anti-seam, and material penetration CI test suite (`tools/vision-penetration-test.js`, 44 assertions across `depot`, `patio`, `range`, `skyline`) wired into `.github/workflows/ci.yml`.
 - Train map, photo-texture look: a real evening sky (ambientCG EveningSkyHDRI046B, CC0) as the visible sky and as the light for reflections, and visual-only detail in every car: window frames, skirting, ceiling and wall panel seams, seat cushions with headrests and armrests, luggage racks, aisle carpets, table and bar tops, rack rails and crate battens. Collision, navigation and rules are unchanged.

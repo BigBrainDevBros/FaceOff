@@ -83,6 +83,7 @@ jobs:
           node tools/zombie-balance.js --game "$tmp/assets/game.js" --ci
           node tools/zombie-models.js --check
           node tools/knife-check.js
+          node tools/account-test.js
 
       - name: Verify Commit Message Conventions
         env:
