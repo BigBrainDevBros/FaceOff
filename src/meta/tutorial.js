@@ -28,10 +28,13 @@
   function draw() {
     if (!S) return;
     var st = S.def.steps[S.i], n = S.def.steps.length;
-    S.box.className = "fm-tut" + (S.flash ? " ok" : "");
+    S.box.className = "fm-tut" + (S.flash ? " ok" : "") + (S.box.classList.contains("side") ? " side" : "");
+    // on a touch screen a step may carry its own wording (d[2] / d[3]) and the footer becomes two buttons
+    var touch = M.touch && M.touch.active(), d = touch && st.d[2] ? T(st.d[2], st.d[3] || st.d[2]) : T(st.d[0], st.d[1]);
     S.box.innerHTML = "<div class='hd'><i>" + T("教学", "TUTORIAL") + " " + (S.i + 1) + "/" + n + "</i><b>" + M.esc(T(st.t[0], st.t[1])) + "</b></div>" +
-      "<p>" + keys(M.esc(T(st.d[0], st.d[1]))) + "</p><div class='bar'><i style='width:" + Math.round(Math.min(1, S.p) * 100) + "%'></i></div>" +
-      "<div class='ft'>" + keys(T("[F10] 跳过这一步 · [Shift]+[F10] 关闭教学", "[F10] skip this step · [Shift]+[F10] close the tutorial")) + "</div>";
+      "<p>" + keys(M.esc(d)) + "</p><div class='bar'><i style='width:" + Math.round(Math.min(1, S.p) * 100) + "%'></i></div>" +
+      "<div class='ft'>" + (touch ? "<button data-t='skip'>" + T("跳过这一步", "Skip step") + "</button><button data-t='close'>" + T("关闭教学", "Close") + "</button>"
+        : keys(T("[F10] 跳过这一步 · [Shift]+[F10] 关闭教学", "[F10] skip this step · [Shift]+[F10] close the tutorial"))) + "</div>";
   }
   function bind() {
     if (!S) return;
@@ -84,6 +87,8 @@
     if (!ctx.game || !ctx.game.inMatch) { S.box.style.display = "none"; return; }
     S.box.style.display = "";
     if (S.def.mode && !S.def.mode(ctx)) { finish(false); return; } // left for another mode
+    // touch screens are small: while a shop or panel is open the box moves out of its way
+    if (M.touch && M.touch.active()) S.box.classList.toggle("side", !!(ctx.hud.buyOpen || document.querySelector(".zb-panel") || document.querySelector(".fm-veil")));
     bind();
     if (S.wait > 0) { S.wait -= dt; if (S.wait <= 0) next(); return; }
     var st = S.def.steps[S.i];
@@ -94,12 +99,23 @@
       if (v) { S.c += v === true ? 1 : v; var p = S.c / (st.need || 1); if (Math.abs(p - S.p) > 0.02 || p >= 1) { S.p = p; if (p >= 1) return done(); draw(); } }
     }
   }
+  function skip(close) {
+    if (!S) return;
+    if (close) { M.toast(T("教学已关闭，可以从主菜单重新开始", "Tutorial closed; restart it from the main menu")); finish(false); }
+    else if (S.wait <= 0) { S.flash = false; next(); }
+  }
   document.addEventListener("keydown", function (e) {
     if (e.code !== "F10" || !S) return;
     e.preventDefault(); e.stopPropagation();
-    if (e.shiftKey) { M.toast(T("教学已关闭，可以从主菜单重新开始", "Tutorial closed; restart it from the main menu")); finish(false); }
-    else if (S.wait <= 0) { S.flash = false; next(); }
+    skip(e.shiftKey);
   }, true);
+  function tapFooter(e) { // touch screens: the two footer buttons
+    var b = e.target.closest ? e.target.closest("button[data-t]") : null; if (!b || !S || !S.box.contains(b)) return;
+    e.preventDefault(); e.stopPropagation();
+    skip(b.dataset.t === "close");
+  }
+  document.addEventListener("touchend", tapFooter, true);
+  document.addEventListener("click", tapFooter, true);
 
   // ---- the basic tutorial --------------------------------------------------------
   function mine(e) { return e.playerId === M.localId(); }
@@ -108,27 +124,27 @@
     id: "basic", reward: 150,
     mode: function (ctx) { return ctx.gameMode !== "zombie"; },
     steps: [
-      { t: ["移动", "Move"], d: ["[W][A][S][D] 走动，[空格] 跳。在场地里走一小圈。", "[W][A][S][D] to move, [Space] to jump. Walk around a little."], need: 8,
+      { t: ["移动", "Move"], d: ["[W][A][S][D] 走动，[空格] 跳。在场地里走一小圈。", "[W][A][S][D] to move, [Space] to jump. Walk around a little.", "左手在屏幕左半边按住拖动来移动：轻推是静步，推到底是跑。右手拖动右半边转视角。走一小圈。", "Drag on the left half to move: a light push walks quietly, a full push runs. Drag the right half to look. Walk around a little."], need: 8,
         poll: function (c, m) { var p = M.me(); if (!p) return 0; var d = m.x == null ? 0 : Math.hypot(p.pos[0] - m.x, p.pos[2] - m.z); m.x = p.pos[0]; m.z = p.pos[2]; return d < 2 ? d : 0; } },
-      { t: ["开火", "Shoot"], d: ["移动鼠标瞄准，按住 [鼠标左键] 开火。打 3 发。", "Aim with the mouse, hold [LMB] to fire. Fire 3 shots."], need: 3,
+      { t: ["开火", "Shoot"], d: ["移动鼠标瞄准，按住 [鼠标左键] 开火。打 3 发。", "Aim with the mouse, hold [LMB] to fire. Fire 3 shots.", "按住右下角的「开火」。按住的同时还能拖动它来跟枪。打 3 发。", "Hold FIRE at the bottom right. You can drag it while holding to keep tracking. Fire 3 shots."], need: 3,
         on: { "weapon:fire": function (e) { return mine(e) && !e.melee; } } },
-      { t: ["急停再开枪", "Stop, then shoot"], d: ["这个游戏和 CS 一样：跑着打不准。松开方向键站稳，再开 3 枪。", "Like CS, you cannot hit while running. Let go of the movement keys, then fire 3 shots."], need: 3,
+      { t: ["急停再开枪", "Stop, then shoot"], d: ["这个游戏和 CS 一样：跑着打不准。松开方向键站稳，再开 3 枪。", "Like CS, you cannot hit while running. Let go of the movement keys, then fire 3 shots.", "这个游戏和 CS 一样：跑着打不准。左手松开摇杆站稳，再开 3 枪。", "Like CS, you cannot hit while running. Let go of the stick, then fire 3 shots."], need: 3,
         on: { "weapon:fire": function (e) { return mine(e) && !e.melee && speed() < 0.8; } } },
-      { t: ["换弹", "Reload"], d: ["按 [R] 换弹。换弹时不能开枪，找掩体再换。", "Press [R] to reload. You cannot shoot while reloading, so do it behind cover."],
+      { t: ["换弹", "Reload"], d: ["按 [R] 换弹。换弹时不能开枪，找掩体再换。", "Press [R] to reload. You cannot shoot while reloading, so do it behind cover.", "点「换弹」。换弹时不能开枪，找掩体再换。", "Tap RLD. You cannot shoot while reloading, so do it behind cover."],
         on: { "weapon:reloadStart": mine } },
-      { t: ["压枪", "Control the spray"], d: ["连射时枪口会往上跳。按住 [鼠标左键] 连打 8 发，同时把鼠标慢慢往下拉。", "The muzzle climbs during a spray. Hold [LMB] for 8 shots while pulling the mouse down."], need: 8,
+      { t: ["压枪", "Control the spray"], d: ["连射时枪口会往上跳。按住 [鼠标左键] 连打 8 发，同时把鼠标慢慢往下拉。", "The muzzle climbs during a spray. Hold [LMB] for 8 shots while pulling the mouse down.", "连射时枪口会往上跳。按住「开火」连打 8 发，同时把手指慢慢往下拖。", "The muzzle climbs during a spray. Hold FIRE for 8 shots while dragging your finger down."], need: 8,
         on: { "weapon:fire": function (e) { return mine(e) && !e.melee && (e.shotIndex || 0) >= 1 ? 1 : 0; } } },
-      { t: ["下蹲", "Crouch"], d: ["按住 [C] 下蹲：更准，也更难被打中头。蹲 1 秒。", "Hold [C] to crouch: steadier aim and a smaller target. Crouch for 1 second."], need: 1,
+      { t: ["下蹲", "Crouch"], d: ["按住下蹲键（默认 [左Ctrl]）：更准，也更难被打中头。蹲 1 秒。", "Hold the crouch key ([Left Ctrl] by default): steadier aim and a smaller target. Crouch for 1 second.", "点「蹲」切换下蹲：更准，也更难被打中头。蹲 1 秒。", "Tap DUCK to toggle crouching: steadier aim and a smaller target. Crouch for 1 second."], need: 1,
         poll: function (c, m, dt) { var p = M.me(); return p && p.crouch ? dt : 0; } },
-      { t: ["开镜", "Aim down sights"], d: ["按 [鼠标右键] 开镜或机瞄，远距离更准。", "Press [RMB] to aim down sights for long range."],
+      { t: ["开镜", "Aim down sights"], d: ["按 [鼠标右键] 开镜或机瞄，远距离更准。", "Press [RMB] to aim down sights for long range.", "点「瞄准」开镜或机瞄，再点一次收回。远距离更准。", "Tap AIM to look down the sights, tap again to stop. Better at long range."],
         on: { "weapon:ads": function (e) { return mine(e) && e.on && !e.auto; } } },
-      { t: ["切换武器", "Switch weapons"], d: ["[1] 主武器，[2] 手枪，[3] 刀，[4] 道具。切换 2 次。", "[1] primary, [2] pistol, [3] knife, [4] utility. Switch twice."], need: 2,
+      { t: ["切换武器", "Switch weapons"], d: ["[1] 主武器，[2] 手枪，[3] 刀，[4] 道具。切换 2 次。", "[1] primary, [2] pistol, [3] knife, [4] utility. Switch twice.", "右上角的 1 2 3 4：主武器、手枪、刀、道具。切换 2 次。", "The 1 2 3 4 buttons at the top right: primary, pistol, knife, utility. Switch twice."], need: 2,
         on: { "weapon:switch": mine } },
-      { t: ["购买", "Buy"], d: ["每回合开始有购买时间。按 [B] 打开商店，买任意一样东西。钱靠击杀和回合结算来。", "Each round starts with buy time. Press [B] and buy anything. Money comes from kills and round results."],
+      { t: ["购买", "Buy"], d: ["每回合开始有购买时间。按 [B] 打开商店，买任意一样东西。钱靠击杀和回合结算来。", "Each round starts with buy time. Press [B] and buy anything. Money comes from kills and round results.", "每回合开始有购买时间，这时屏幕上方会出现「商店」按钮。点开买任意一样东西。钱靠击杀和回合结算来。", "Each round starts with buy time, when a SHOP button appears at the top. Open it and buy anything. Money comes from kills and round results."],
         on: { "eco:buy": mine } },
       { t: ["打中对手", "Hit the opponent"], d: ["找到对面的人机，打中他一次。爆头伤害高得多。", "Find the bot and hit it once. Headshots do far more damage."],
         on: { "player:damage": function (e) { return e.attacker === M.localId() && e.victim !== M.localId(); } } },
-      { t: ["完成", "Done"], d: ["先赢 9 回合的人获胜。打完这局，或者按 [Esc] 回主菜单。僵尸模式有它自己的教学。", "First to 9 rounds wins. Finish this match or press [Esc] for the menu. Zombie mode has its own tutorial."], info: 7 }
+      { t: ["完成", "Done"], d: ["先赢 9 回合的人获胜。打完这局，或者按 [Esc] 回主菜单。僵尸模式有它自己的教学。", "First to 9 rounds wins. Finish this match or press [Esc] for the menu. Zombie mode has its own tutorial.", "先赢 9 回合的人获胜。打完这局，或者点上方的暂停键回主菜单。僵尸模式有它自己的教学。", "First to 9 rounds wins. Finish this match or tap the pause button for the menu. Zombie mode has its own tutorial."], info: 7 }
     ]
   };
   var pendingBasic = false;

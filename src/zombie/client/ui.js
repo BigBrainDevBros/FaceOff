@@ -770,7 +770,7 @@
     // hint line
     var hint = "";
     var b = c.input.bindings ? c.input.bindings() : {}, kb = c.input.codeLabel ? c.input.codeLabel(b.buy || "KeyB") : "B";
-    if (!U.shopOpen && !U.stashOpen && !U.el.panel && !c.hud.paused && c.game && c.game.inMatch && ph !== "matchEnd" && ph !== "victory" && typeof document !== "undefined" && document.pointerLockElement == null) {
+    if (!U.shopOpen && !U.stashOpen && !U.el.panel && !c.hud.paused && c.game && c.game.inMatch && ph !== "matchEnd" && ph !== "victory" && typeof document !== "undefined" && document.pointerLockElement == null && !document.documentElement.classList.contains("fm-touch")) {
       hint = "<b style='color:#ffd166'>" + T(L("点击画面恢复鼠标锁定", "Click screen to resume aim")) + "</b>";
     } else if (ph === "intermission") {
       hint = sim.canShop(me) ? T(L("按 {k} 打开商店 · 按 {i} 管理军火库", "Press {k} for shop · {i} for stash"), { k: "<span class='k'>" + kb + "</span>", i: "<span class='k'>I</span>" }) :
