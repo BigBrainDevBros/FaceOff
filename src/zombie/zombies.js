@@ -141,6 +141,11 @@
       var c = tcfg(z.type), age = time - z.t;
       if (z.st === "in") { if (age >= (z.ent === "roof" ? 0.9 : z.ent === "side" ? 0.7 : 0.8)) { z.st = "walk"; z.t = time; } else continue; }
       if (z.st === "stun") { if (time >= z.su) { z.st = "walk"; z.t = time; } else continue; }
+      // training dummies (course.js): 1 stands still, 2 paces left and right; neither attacks
+      if (z.hold) {
+        if (z.hold === 2) { var hx = z.bx + Math.sin((time - z.t0) * 0.9) * 2.4; z.ph += Math.abs(hx - z.pos[0]) * 2.2; z.pos[0] = lib.r3(hx); }
+        continue;
+      }
       // nearest living player
       var tgt = null, td = 1e9;
       for (var k = 0; k < players.length; k++) {
