@@ -10,6 +10,7 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 
 ### Added
 
+- Added a temporary developer account (`src/meta/dev.js`, "Account" chip in the menu dock): signing in as `DEV` makes every gun paint and every knife usable in this browser. The credentials are hard-coded at the owner's request and are to be replaced; it is not real authentication.
 - Added permanent 4-map AI vision, visual-collision alignment, anti-seam, and material penetration CI test suite (`tools/vision-penetration-test.js`, 44 assertions across `depot`, `patio`, `range`, `skyline`) wired into `.github/workflows/ci.yml`.
 - Train map, photo-texture look: a real evening sky (ambientCG EveningSkyHDRI046B, CC0) as the visible sky and as the light for reflections, and visual-only detail in every car: window frames, skirting, ceiling and wall panel seams, seat cushions with headrests and armrests, luggage racks, aisle carpets, table and bar tops, rack rails and crate battens. Collision, navigation and rules are unchanged.
 - Added a photo-texture look for the generated zombie maps (train and training camp): eight CC0 materials from ambientCG baked to 0.9 MB by `tools/textures.py` (sources in `docs/textures.md`), world-scaled UVs and embedded textures in the generated GLB, see-through windows, ceiling lamps with lights in the train cars. Added a "Picture" menu chip (`src/meta/gfx.js`) to switch between photo textures and flat colours and to set the black outlines to full, thin or off on every map. The 1v1 maps and the base bundle are not changed.

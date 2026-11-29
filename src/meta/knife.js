@@ -187,7 +187,7 @@
     return (S.geo[k.id] = out);
   }
   function current() { var k = byId[M.data.knife]; return k && owned(k.id) ? k : byId.stock; }
-  function owned(id) { return id === "stock" || (M.data.knives || []).indexOf(id) >= 0; }
+  function owned(id) { return id === "stock" || (M.dev && M.dev.on()) || (M.data.knives || []).indexOf(id) >= 0; } // the developer account owns every knife
 
   // the pistol grip of the USP in its own frame: where the middle of the fist is
   function fistCentre(u) {
