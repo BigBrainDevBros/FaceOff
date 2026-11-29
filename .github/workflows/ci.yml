@@ -61,6 +61,12 @@ jobs:
           python3 tools/pack.py verify --check-roundtrip
           echo "Asset packs, boot.js sync, and deterministic packaging verified."
 
+      - name: Run Static Geometry, Navmesh & Collision Regression Checks
+        run: |
+          node --check tools/regression.mjs
+          node tools/regression.mjs --static
+          echo "Static physics, hitbox, navmesh, and collision checks passed."
+
       - name: Sim Regression Check
         run: |
           tmp="$(mktemp -d)"
