@@ -9,7 +9,7 @@
   var V = { g: null, active: false, speed: 0, dist: 0 };
   var LOOP = 48; // one floor every 12 m, four floors per loop
 
-  Z.liftMap.register = async function (ctx) { if (Z.mapGen) Z.mapGen.register(ctx, Z.liftMap.build()); };
+  Z.liftMap.register = async function (ctx) { if (Z.mapGen) await Z.mapGen.register(ctx, Z.liftMap.build()); };
 
   function build(ctx) {
     var THREE = ctx.THREE, g = new THREE.Group(); g.name = "zombie.liftview";

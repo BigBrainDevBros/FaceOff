@@ -22,50 +22,85 @@
     [[0, 1, 0], [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]]], [[0, -1, 0], [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]],
     [[0, 0, 1], [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]], [[0, 0, -1], [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]]]
   ];
-  function glb(vis, mats, look) {
+  // tex (optional): { classOf: { matName: textureId }, bytes: { id: { c, n, r } }, def: { id: { tile, metal, rough } }, gain(id) }
+  // With it every box whose material has a texture class gets world-scaled UVs and a textured
+  // PBR material (the vertex colour stays as the tint); the meshes are marked keepMaterial so
+  // the game does not turn them into its flat toon material.
+  function glb(vis, mats, look, tex) {
     var byCar = {};
-    vis.forEach(function (v) { if (v.mat && mats[v.mat]) (byCar[v.car] = byCar[v.car] || []).push(v); });
-    var chunks = [], off = 0, views = [], acc = [], meshes = [], nodes = [];
-    function view(arr, target) {
+    vis.forEach(function (v) {
+      if (!v.mat || !mats[v.mat]) return;
+      var t = tex && tex.classOf[v.mat] || "";
+      if (t && !(tex.def[t] && (tex.def[t].plain || tex.bytes[tex.def[t].src || t]))) t = "";
+      var c = (byCar[v.car] = byCar[v.car] || {}); (c[t] = c[t] || []).push(v);
+    });
+    var chunks = [], off = 0, views = [], acc = [], meshes = [], nodes = [], materials = [], images = [], textures = [], matOf = {};
+    function view(arr, target, noPad) {
       var bytes = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
-      views.push({ buffer: 0, byteOffset: off, byteLength: bytes.length, target: target });
-      chunks.push(bytes); off += bytes.length;
+      var v = { buffer: 0, byteOffset: off, byteLength: bytes.length }; if (target) v.target = target;
+      views.push(v); chunks.push(bytes); off += bytes.length;
       var pad = (4 - (off % 4)) % 4; if (pad) { chunks.push(new Uint8Array(pad)); off += pad; }
       return views.length - 1;
     }
+    function material(t) {
+      if (matOf[t] != null) return matOf[t];
+      if (!t) { materials.push({ name: tex ? "M_plain" : "M_env", pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: tex ? 0.6 : 1 } }); return (matOf[t] = materials.length - 1); }
+      var d = tex.def[t];
+      if (d.plain) { // untextured class, e.g. glass
+        materials.push({ name: "T_" + t, alphaMode: d.alpha < 1 ? "BLEND" : "OPAQUE", pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, d.alpha == null ? 1 : d.alpha], metallicFactor: d.metal, roughnessFactor: d.rough } });
+        return (matOf[t] = materials.length - 1);
+      }
+      var k = tex.gain(t), b = tex.bytes[d.src || t], ti = textures.length;
+      ["c", "n", "r"].forEach(function (key) { images.push({ bufferView: view(b[key]), mimeType: "image/jpeg" }); textures.push({ sampler: 0, source: images.length - 1 }); });
+      materials.push({ name: "T_" + t, pbrMetallicRoughness: { baseColorFactor: [k, k, k, 1], baseColorTexture: { index: ti }, metallicRoughnessTexture: { index: ti + 2 }, metallicFactor: d.metal, roughnessFactor: d.rough },
+        normalTexture: { index: ti + 1 } });
+      return (matOf[t] = materials.length - 1);
+    }
     Object.keys(byCar).sort().forEach(function (car) {
-      var list = byCar[car], n = list.length * 24;
-      var P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), I = new Uint16Array(list.length * 36);
-      var mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9], vi = 0, ii = 0;
-      list.forEach(function (v) {
-        var b = v.b, col = mats[v.mat].map(lin);
-        FACES.forEach(function (f) {
-          var base = vi;
-          f[1].forEach(function (k) {
-            for (var a = 0; a < 3; a++) {
-              var val = k[a] ? b[a + 3] : b[a];
-              P[vi * 3 + a] = val; N[vi * 3 + a] = f[0][a]; C[vi * 3 + a] = col[a];
-              if (val < mn[a]) mn[a] = val; if (val > mx[a]) mx[a] = val;
-            }
-            vi++;
+      var prims = [];
+      Object.keys(byCar[car]).sort().forEach(function (t) {
+        var list = byCar[car][t], n = list.length * 24, tile = t && !tex.def[t].plain ? tex.def[t].tile : 0;
+        var P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), U = tile ? new Float32Array(n * 2) : null, I = new Uint16Array(list.length * 36);
+        var mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9], vi = 0, ii = 0;
+        list.forEach(function (v) {
+          var b = v.b, col = mats[v.mat].map(lin);
+          FACES.forEach(function (f) {
+            var base = vi, ax = f[0][0] ? 0 : f[0][1] ? 1 : 2; // face axis
+            f[1].forEach(function (k) {
+              var p = [0, 0, 0];
+              for (var a = 0; a < 3; a++) {
+                var val = k[a] ? b[a + 3] : b[a]; p[a] = val;
+                P[vi * 3 + a] = val; N[vi * 3 + a] = f[0][a]; C[vi * 3 + a] = col[a];
+                if (val < mn[a]) mn[a] = val; if (val > mx[a]) mx[a] = val;
+              }
+              if (U) { // walls: (along, up); floors and ceilings: (x, z)
+                U[vi * 2] = (ax === 0 ? p[2] : p[0]) / tile; U[vi * 2 + 1] = (ax === 1 ? p[2] : -p[1]) / tile;
+              }
+              vi++;
+            });
+            I[ii++] = base; I[ii++] = base + 1; I[ii++] = base + 2; I[ii++] = base; I[ii++] = base + 2; I[ii++] = base + 3;
           });
-          I[ii++] = base; I[ii++] = base + 1; I[ii++] = base + 2; I[ii++] = base; I[ii++] = base + 2; I[ii++] = base + 3;
         });
+        var a0 = acc.length, attr = { POSITION: a0 + 1, NORMAL: a0 + 2, COLOR_0: a0 + 3 };
+        acc.push({ bufferView: view(I, 34963), componentType: 5123, count: I.length, type: "SCALAR" });
+        acc.push({ bufferView: view(P, 34962), componentType: 5126, count: n, type: "VEC3", min: mn, max: mx });
+        acc.push({ bufferView: view(N, 34962), componentType: 5126, count: n, type: "VEC3" });
+        acc.push({ bufferView: view(C, 34962), componentType: 5126, count: n, type: "VEC3" });
+        if (U) { acc.push({ bufferView: view(U, 34962), componentType: 5126, count: n, type: "VEC2" }); attr.TEXCOORD_0 = a0 + 4; }
+        prims.push({ attributes: attr, indices: a0, mode: 4, material: material(t) });
       });
-      var a0 = acc.length;
-      acc.push({ bufferView: view(I, 34963), componentType: 5123, count: I.length, type: "SCALAR" });
-      acc.push({ bufferView: view(P, 34962), componentType: 5126, count: n, type: "VEC3", min: mn, max: mx });
-      acc.push({ bufferView: view(N, 34962), componentType: 5126, count: n, type: "VEC3" });
-      acc.push({ bufferView: view(C, 34962), componentType: 5126, count: n, type: "VEC3" });
-      meshes.push({ name: "CAR_" + car, primitives: [{ attributes: { POSITION: a0 + 1, NORMAL: a0 + 2, COLOR_0: a0 + 3 }, indices: a0, mode: 4, material: 0 }] });
+      var mesh = { name: "CAR_" + car, primitives: prims };
+      if (tex) mesh.extras = { keepMaterial: true, noInk: true };
+      meshes.push(mesh);
       nodes.push({ name: "CAR_" + car, mesh: meshes.length - 1, extras: { noInk: true, car: +car } });
     });
     var json = {
       asset: { version: "2.0", generator: "faceoff trainview" },
       scene: 0, scenes: [{ nodes: nodes.map(function (n, i) { return i; }), extras: { faceoff: { id: "train", look: look } } }],
       nodes: nodes, meshes: meshes, accessors: acc, bufferViews: views, buffers: [{ byteLength: off }],
-      materials: [{ name: "M_env", pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 1 } }]
+      materials: materials
     };
+    if (textures.length) { json.images = images; json.textures = textures; json.samplers = [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }]; }
     var js = new TextEncoder().encode(JSON.stringify(json)), jl = Math.ceil(js.length / 4) * 4, total = 12 + 8 + jl + 8 + off;
     var out = new Uint8Array(total), dv = new DataView(out.buffer);
     dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
@@ -78,35 +113,46 @@
 
   Z.trainMap.glb = function () { var b = Z.trainMap.build(); return glb(b.vis, b.mats, b.json.look); };
 
-  // put a generated map (map.json + GLB) into the single-file asset memory and the map table (zombie mode only)
-  function registerGenerated(ctx, b) {
+  // put a generated map (map.json + GLB) into the single-file asset memory and the map table (zombie mode only).
+  // b.tex = { matName: textureId } turns on the textured look for that map (client/tex.js).
+  async function registerGenerated(ctx, b) {
     var g = ctx.game, id = b.json.id, mem = window.__FO_SINGLE && window.__FO_SINGLE.mem;
     if (!mem) return; // dev build without the asset memory: zombie mode falls back to the range
     if (!mem["assets/maps/" + id + "/map.json"]) {
+      var tex = null;
+      if (b.tex && Z.tex && Z.tex.enabled()) { var bytes = await Z.tex.load(); if (bytes) tex = { classOf: b.tex, bytes: bytes, def: Z.tex.DEF, gain: Z.tex.gain }; }
       mem["assets/maps/" + id + "/map.json"] = new Blob([JSON.stringify(b.json)], { type: "application/json" });
-      mem["assets/maps/" + id + "/" + b.json.glb] = new Blob([glb(b.vis, b.mats, b.json.look)], { type: "model/gltf-binary" });
+      mem["assets/maps/" + id + "/" + b.json.glb] = new Blob([glb(b.vis, b.mats, b.json.look, tex)], { type: "model/gltf-binary" });
+      b.textured = !!tex;
     }
     if (g && g.maps && !g.maps.some(function (m) { return m.id === id; }))
       g.maps.push({ id: id, name: b.json.name, en: b.json.en, desc: b.json.desc, theme: b.json.meta.theme, thumb: null, modes: ["zombie"] });
   }
   Z.mapGen = { glb: glb, register: registerGenerated };
-  Z.trainMap.register = async function (ctx) { registerGenerated(ctx, Z.trainMap.build()); };
+  // texture class of every train material (glass, rails and lamps stay plain)
+  var TRAIN_TEX = { shell: "metal", roof: "metal", lining: "paint", glass: "glass", rack: "metal", console: "metal", hatch: "metal", under: "metal", gun: "metal",
+    floor: "plate", deck: "plate", seat: "fabric", bar: "planks", crate: "planks", crate2: "planks", counter: "planks", table: "planks" };
+  Z.trainMap.register = async function (ctx) { var b = Z.trainMap.build(); b.tex = TRAIN_TEX; await registerGenerated(ctx, b); };
 
   // ---- scenery -------------------------------------------------------------------
   var LEN = 240; // scenery loop length (m)
+  var H_IN = 2.5; // ceiling height inside a car (trainmap.js H)
   function build(ctx) {
     var THREE = ctx.THREE, g = new THREE.Group(); g.name = "zombie.trainview";
     var lam = function (c) { return new THREE.MeshLambertMaterial({ color: c }); };
     var ink = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide });
-    function inked(geo, mat, s) { var m = new THREE.Mesh(geo, mat); var o = new THREE.Mesh(geo, ink); o.scale.setScalar(s || 1.04); m.add(o); return m; }
+    // textured look (client/tex.js): photo materials instead of flat colours, and no black hulls
+    var real = !!(Z.tex && Z.trainMap.build().textured);
+    var tx = function (id, c, size) { return real ? Z.tex.material(ctx, id, c, size) : lam(c); };
+    function inked(geo, mat, s) { var m = new THREE.Mesh(geo, mat); if (real) { m.receiveShadow = true; return m; } var o = new THREE.Mesh(geo, ink); o.scale.setScalar(s || 1.04); m.add(o); return m; }
     // moving layer: everything that scrolls with the ground
     var mov = new THREE.Group(); g.add(mov); V.mov = mov;
     var rs = { s: 7 }, rnd = function () { return Z.lib.rnd(rs); };
-    var ground = new THREE.Mesh(new THREE.PlaneGeometry(LEN * 2, 120), lam(0x2b3a2e)); ground.rotation.x = -Math.PI / 2; ground.position.y = -1.62; g.add(ground);
-    var bed = new THREE.Mesh(new THREE.BoxGeometry(LEN * 2, 0.12, 4.2), lam(0x4b4642)); bed.position.y = -1.56; g.add(bed);
+    var ground = new THREE.Mesh(new THREE.PlaneGeometry(LEN * 2, 120), tx("road", 0x3a4a38, [LEN * 2, 120])); ground.rotation.x = -Math.PI / 2; ground.position.y = -1.62; g.add(ground);
+    var bed = new THREE.Mesh(new THREE.BoxGeometry(LEN * 2, 0.12, 4.2), tx("concrete", 0x6a645d, [LEN * 2, 4.2])); bed.position.y = -1.56; g.add(bed);
     // sleepers and poles, instanced, repeated twice so the loop is seamless
     var slG = new THREE.BoxGeometry(0.25, 0.08, 3.2), nSl = Math.round(LEN / 1.2) * 2;
-    var sl = new THREE.InstancedMesh(slG, lam(0x3a2d22), nSl), d = new THREE.Object3D();
+    var sl = new THREE.InstancedMesh(slG, tx("planks", 0x5a4634, [0.6, 3.2]), nSl), d = new THREE.Object3D();
     for (var i = 0; i < nSl; i++) { d.position.set(-LEN + i * 1.2, -1.47, 0); d.updateMatrix(); sl.setMatrixAt(i, d.matrix); }
     mov.add(sl);
     var rail = new THREE.Mesh(new THREE.BoxGeometry(LEN * 2, 0.1, 0.08), lam(0x6d7075));
@@ -134,11 +180,11 @@
     }
     // station: platform, kiosk, roof, lamp posts (on the shop side, -z)
     var stn = new THREE.Group(); g.add(stn); V.station = stn;
-    var plat = inked(new THREE.BoxGeometry(60, 1.25, 4), lam(0x8d8a83), 1.005); plat.position.set(0, -0.95, -4.05); stn.add(plat);
+    var plat = inked(new THREE.BoxGeometry(60, 1.25, 4), tx("concrete", 0xa9a59c, [60, 4]), 1.005); plat.position.set(0, -0.95, -4.05); stn.add(plat);
     var edge = new THREE.Mesh(new THREE.BoxGeometry(60, 0.02, 0.4), lam(0xd9b13b)); edge.position.set(0, -0.31, -2.25); stn.add(edge);
-    var kiosk = inked(new THREE.BoxGeometry(3, 2.4, 2), lam(0x8a3b2e)); kiosk.position.set(6, 0.9, -4.6); stn.add(kiosk);
+    var kiosk = inked(new THREE.BoxGeometry(3, 2.4, 2), real ? tx("plaster", 0xffffff, [3, 2.4]) : lam(0x8a3b2e)); kiosk.position.set(6, 0.9, -4.6); stn.add(kiosk);
     var sign = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.5, 0.06), new THREE.MeshBasicMaterial({ color: 0xe8d9a8 })); sign.position.set(6, 1.5, -3.57); stn.add(sign);
-    var canopy = inked(new THREE.BoxGeometry(40, 0.15, 3.4), lam(0x3c4250), 1.01); canopy.position.set(0, 3.4, -4.4); stn.add(canopy);
+    var canopy = inked(new THREE.BoxGeometry(40, 0.15, 3.4), tx("roof", 0x6b7180, [40, 3.4]), 1.01); canopy.position.set(0, 3.4, -4.4); stn.add(canopy);
     for (i = -3; i <= 3; i++) {
       var post = new THREE.Mesh(new THREE.BoxGeometry(0.15, 3.8, 0.15), lam(0x2a2d33)); post.position.set(i * 6, 1.5, -5.6); stn.add(post);
       var lamp = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.3), new THREE.MeshBasicMaterial({ color: 0xffe2a0 })); lamp.position.set(i * 6, 3.3, -4.4); stn.add(lamp);
@@ -146,7 +192,8 @@
     stn.visible = false;
     // tunnel: dark tube around the train with scrolling lamps
     var tun = new THREE.Group(); g.add(tun); V.tunnel = tun;
-    var tm = new THREE.MeshLambertMaterial({ color: 0x15161b, side: THREE.DoubleSide });
+    var tm = real ? tx("concrete", 0x3a3b40, [160, 8]) : new THREE.MeshLambertMaterial({ color: 0x15161b, side: THREE.DoubleSide });
+    tm.side = THREE.DoubleSide;
     [[0, 4.3, -3.2, 0.1], [0, 4.3, 3.2, 0.1]].forEach(function (w) { var m = new THREE.Mesh(new THREE.BoxGeometry(160, 8, 0.3), tm); m.position.set(28, 1.6, w[2]); tun.add(m); });
     var top = new THREE.Mesh(new THREE.BoxGeometry(160, 0.3, 6.7), tm); top.position.set(28, 5.6, 0); tun.add(top);
     var tl = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: 0xffb25a }), 40);
@@ -162,6 +209,20 @@
       grp.position.set(c.lever[0], c.lever[1], c.lever[2] - 0.1); grp.userData.handle = handle;
       trainG.add(grp); return grp;
     });
+    // textured look: ceiling lamps with real (shadowless) lights, two per car; they go with their car
+    V.lamps = [];
+    if (Z.tex && Z.trainMap.build().textured) {
+      var lampMat = new THREE.MeshBasicMaterial({ color: 0xfff0cf }), few = ctx.settings && ctx.settings.get && ctx.settings.get("quality") === "low";
+      lay.cars.forEach(function (c, ci) {
+        var n = few ? 1 : Math.max(1, Math.round((c.x1 - c.x0) / 7));
+        for (var q = 0; q < n; q++) {
+          var x = c.x0 + (c.x1 - c.x0) * (q + 0.5) / n, grp = new THREE.Group();
+          var box = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 0.28), lampMat); box.position.set(x, H_IN - 0.03, 0); grp.add(box);
+          var pl = new THREE.PointLight(0xffdcae, 9, 9, 2); pl.position.set(x, H_IN - 0.35, 0); pl.castShadow = false; grp.add(pl);
+          grp.userData.car = ci; trainG.add(grp); V.lamps.push(grp);
+        }
+      });
+    }
     V.walls = lay.couplings.map(function (c) {
       var w = inked(new THREE.BoxGeometry(0.12, 2.5, 3.4), lam(0x5a6066), 1.01); w.position.set(c.wallX - 0.06, 1.25, 0); w.visible = false; trainG.add(w); return w;
     });
@@ -182,12 +243,16 @@
   function carNodes(ctx) {
     var root = ctx.scene && ctx.scene.getObjectByName("map:train"), out = [];
     if (!root) return out;
-    root.traverse(function (o) { var m = /^CAR_(\d)$/.exec(o.name || ""); if (m && o.isMesh) out[+m[1]] = o; });
-    // thin ink per car so a dropped car takes its outline with it
+    // a car is one mesh in the flat look and a group of meshes (one per texture) in the textured look
+    root.traverse(function (o) { var m = /^CAR_(\d)$/.exec(o.name || ""); if (m && (o.isMesh || o.isGroup)) out[+m[1]] = o; });
+    if (Z.tex && Z.trainMap.build().textured) Z.tex.finish(ctx, root);
+    // flat look: thin ink per car so a dropped car takes its outline with it
     out.forEach(function (o) {
       if (!o || o.userData.zbInk) return;
+      o.userData.zbInk = true; o.userData.home = o.position.clone();
+      if (!o.isMesh || Z.trainMap.build().textured) return;
       var THREE = ctx.THREE, e = new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 35), new THREE.LineBasicMaterial({ color: 0x07080c }));
-      e.matrixAutoUpdate = false; o.add(e); o.userData.zbInk = e; o.userData.home = o.position.clone();
+      e.matrixAutoUpdate = false; o.add(e); o.userData.zbInk = e;
     });
     return out;
   }
@@ -253,6 +318,7 @@
       if (f.o.position.x - f.o.userData.home.x < -90) f.o.visible = false;
     });
     V.walls.forEach(function (w, k) { w.visible = k === t.cut - 1; });
+    (V.lamps || []).forEach(function (g) { g.visible = g.userData.car <= 4 - t.cut; });
     V.levers.forEach(function (lv, k) {
       lv.visible = k === t.cut && t.cut < Z.cfg.train.maxDecouples;
       var p = t.lever && k === t.cut ? t.lever.prog / Z.cfg.train.leverSeconds : 0;

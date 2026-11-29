@@ -1,0 +1,46 @@
+{
+ "materials": {
+  "concrete": {
+   "bytes": 170385,
+   "source": "Concrete049",
+   "tint": true
+  },
+  "fabric": {
+   "bytes": 99777,
+   "source": "Fabric086",
+   "tint": true
+  },
+  "metal": {
+   "bytes": 61332,
+   "source": "Metal027",
+   "tint": true
+  },
+  "planks": {
+   "bytes": 126651,
+   "source": "Planks040",
+   "tint": true
+  },
+  "plaster": {
+   "bytes": 157412,
+   "source": "PaintedPlaster010",
+   "tint": false
+  },
+  "plate": {
+   "bytes": 131247,
+   "source": "DiamondPlate008C",
+   "tint": true
+  },
+  "road": {
+   "bytes": 79496,
+   "source": "Road012A",
+   "tint": true
+  },
+  "roof": {
+   "bytes": 102368,
+   "source": "RoofingTiles013A",
+   "tint": true
+  }
+ },
+ "mean": 0.7,
+ "size": 512
+}
