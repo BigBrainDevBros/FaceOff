@@ -42,5 +42,10 @@
   }
  },
  "mean": 0.7,
- "size": 512
+ "size": 512,
+ "sky": {
+  "bytes": 66231,
+  "range": 24.0,
+  "source": "EveningSkyHDRI046B"
+ }
 }
