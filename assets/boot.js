@@ -1,11 +1,7 @@
 // ---- 单文件加载器：并行解包内嵌资源 → 内存表 → 按需生成 blob URL → 启动 game.js ----
 (function () {
   'use strict';
-<<<<<<< HEAD
   var T0 = performance.now(), TOTAL = 11314165;
-=======
-  var T0 = performance.now(), TOTAL = 12265854;
->>>>>>> b19f087 (feat: add tactical radar)
   var boot = document.getElementById('boot'), bt = document.getElementById('boot-t');
   var pr = document.createElement('div'); pr.className = 'pr'; pr.innerHTML = '<i></i>';
   var pn = document.createElement('div'); pn.className = 'pn';
