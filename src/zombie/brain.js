@@ -252,15 +252,22 @@
         }
       }
       const L = mate >= 0 && S.players[mate];
-      const followRange = (ord && ord.type === 'follow') ? 3.8 : (isPro ? 6.5 : 6);
+      const leaderHurt = !!(L && L.alive && L.hp < 45);
+      const followRange = (ord && ord.type === 'follow') ? 3.8 : (leaderHurt && isPro ? 4.4 : isPro ? 6.5 : 6);
       if (L && L.alive && dN > (isPro ? 3.8 : 5)) {
         const d = Math.hypot(L.pos[0] - p.pos[0], L.pos[2] - p.pos[2]) + Math.abs(L.pos[1] - p.pos[1]) * 2;
         if (d > followRange) { moveCmd(cmd, toward(sim, p, L.pos[0], L.pos[1], L.pos[2])); return true; }
+        // Staggered tactical spacing: step aside if stacked directly on top of the human player
+        if (isPro && d < 1.55) {
+          const sx = p.pos[0] - L.pos[0], sz = p.pos[2] - L.pos[2], sl = Math.hypot(sx, sz) || 1;
+          moveCmd(cmd, [sx / sl, sz / sl]);
+          return true;
+        }
       }
       return false;
     }
 
-    // Pro active utility throwing (HE / Molotov into dense zombie clusters at safe distance from players)
+    // Pro active utility throwing: Flashbangs (revive rescue / boss windup / swarm stun), Decoys (horde peel), HE & Molotov
     function tryUtility(sim, p, cmd) {
       if (!isPro || !p.inv.utility || !p.inv.utility.length) return false;
       const S = sim.state;
@@ -278,10 +285,35 @@
         return true;
       }
       st.utilThrow = null;
-      if (S.time - st.lastUtilAt < 6 || S.tick % 20 !== 0) return false;
+      if (S.time - st.lastUtilAt < 5 || S.tick % 16 !== 0) return false;
+      const L = leaderOf(sim), zm = S.zm;
+      // 1. Emergency Flashbang to stun zombies swarming a downed teammate or charging boss
+      if (p.inv.utility.includes('flash')) {
+        const downL = L && zm.pl[L.id] && zm.pl[L.id].down ? L : null;
+        if (downL && crowd(sim, downL, 4.5) >= 2 && Math.hypot(downL.pos[0] - p.pos[0], downL.pos[2] - p.pos[2]) < 15) {
+          st.utilThrow = { u: 'flash', pos: downL.pos.slice(), until: S.time + 0.85 };
+          cmd.select = 'flash';
+          return true;
+        }
+        const boss = S.enemies.find((z) => z.type === 'boss' && (z.st === 'wind' || z.st === 'charge') && Math.hypot(z.pos[0] - p.pos[0], z.pos[2] - p.pos[2]) < 14);
+        if (boss) {
+          st.utilThrow = { u: 'flash', pos: boss.pos.slice(), until: S.time + 0.85 };
+          cmd.select = 'flash';
+          return true;
+        }
+      }
+      // 2. Decoy to peel a dense horde away from a hurt teammate or self
+      if (p.inv.utility.includes('decoy') && (crowd(sim, p, 7) >= 6 || (L && L.alive && L.hp < 50 && crowd(sim, L, 6) >= 4))) {
+        const away = S.enemies.find((z) => z.st !== 'dead' && z.st !== 'in' && Math.hypot(z.pos[0] - p.pos[0], z.pos[2] - p.pos[2]) > 8 && Math.hypot(z.pos[0] - p.pos[0], z.pos[2] - p.pos[2]) < 18);
+        if (away) {
+          st.utilThrow = { u: 'decoy', pos: away.pos.slice(), until: S.time + 0.85 };
+          cmd.select = 'decoy';
+          return true;
+        }
+      }
+      // 3. HE / Molotov into dense zombie clusters at safe distance from players
       const u = p.inv.utility.includes('he') ? 'he' : p.inv.utility.includes('molotov') ? 'molotov' : null;
       if (!u) return false;
-      const L = leaderOf(sim);
       let best = null, bn = 3;
       for (const z of S.enemies) {
         if (z.st === 'dead' || z.st === 'in') continue;
@@ -361,16 +393,17 @@
         const prim = p.inv.primary;
         // 1. Reserve ammo budget if ammo is not free
         const ammoKeep = freeAmmo ? 0 : (prim && c.weapons[prim] ? c.weapons[prim].magazinePrice * 2 : 60);
-        // 2. Weapon progression tailored to upcoming wave & funds
+        // 2. Weapon progression tailored to upcoming wave, map tightness & funds
         let targetGun = null;
         if (!prim) {
           if (money - ammoKeep >= c.weapons.negev.price && isHordeNext) targetGun = 'negev';
           else if (money - ammoKeep >= c.weapons.ak47.price) targetGun = 'ak47';
           else if (money - ammoKeep >= c.weapons.p90.price && nextWave >= 4) targetGun = 'p90';
+          else if (c.weapons.nova && money - ammoKeep >= c.weapons.nova.price && nextWave >= 2 && nextWave <= 4) targetGun = 'nova';
           else if (p.inv.secondary !== 'deagle' && money >= c.weapons.deagle.price + (freeAmmo ? 0 : 60) && nextWave <= 3) targetGun = 'deagle';
         } else if (prim !== 'negev' && (nextWave >= 8 || isHordeNext) && money - ammoKeep >= c.weapons.negev.price) {
           targetGun = 'negev';
-        } else if (prim === 'p90' && (hasArmoredNext || isBossNext) && money - ammoKeep >= c.weapons.ak47.price) {
+        } else if ((prim === 'p90' || prim === 'nova') && (hasArmoredNext || isBossNext) && money - ammoKeep >= c.weapons.ak47.price) {
           targetGun = 'ak47';
         } else if (p.inv.secondary !== 'deagle' && prim && curArmor >= 1 && money >= c.weapons.deagle.price + 600) {
           targetGun = 'deagle';
@@ -401,9 +434,11 @@
           }
         }
 
-        // 5. Tactical utility (HE for wave 3+, Molotov for wave 6+ / horde)
+        // 5. Tactical utility (HE wave 3+, Flashbang wave 4+ for rescue/boss stun, Molotov wave 6+, Decoy wave 9+ horde peel)
         if (nextWave >= 3 && !p.inv.utility.includes('he') && can(c.utility.he.price)) out.push('he');
+        if (nextWave >= 4 && !p.inv.utility.includes('flash') && can(c.utility.flash.price)) out.push('flash');
         if ((nextWave >= 6 || isHordeNext) && !p.inv.utility.includes('molotov') && can(c.utility.molotov.price)) out.push('molotov');
+        if (nextWave >= 9 && !p.inv.utility.includes('decoy') && can(c.utility.decoy.price)) out.push('decoy');
         if (sim.state.players.length === 1 && nextWave >= 4 && !zm.pl[p.id].charges && can(c.selfRevive.price)) out.push('revive');
         return out.slice(0, 8);
       }
@@ -531,10 +566,11 @@
       cmd.yaw = Math.atan2(-dx, -dz) + st.errY * err - (((p.fs.recoilY || 0) + punchY) * Math.PI / 180) * recComp;
       cmd.pitch = Math.atan2(dy, hd) + st.errP * err - (((p.fs.recoilP || 0) + punchP) * Math.PI / 180) * recComp;
 
-      // Survival movement: boss charge sidestep / exploder blast escape / open-ground kiting
+      // Survival movement: boss charge sidestep / exploder blast escape / reload cover retreat / open-ground kiting
       const d = t.d;
       const hazard = evadeHazard(sim, p);
-      const close = !!hazard || d < 5.5 * sk.kite || crowd(sim, p, 4.0) >= 3;
+      const reloadingNear = isPro && p.fs.reloadEndsAt > S.time && d < 10.5;
+      const close = !!hazard || reloadingNear || d < 5.5 * sk.kite || crowd(sim, p, 4.0) >= 3;
       if (hazard) {
         moveCmd(cmd, hazard);
         st.flee = null;
@@ -555,7 +591,7 @@
       const relThresh = isPro ? 0.5 : 0.4;
       if (am.mag < sim.data.weapons[wid].mag * relThresh && am.reserve > 0 && d > (isPro ? 6.5 : 7) && !p.fs.reloadEndsAt) { cmd.buttons |= RELOAD; return cmd; }
       const def = sim.data.weapons[wid];
-      const maxRange = def.class === 'pistol' ? (isPro ? 18 : 13) : def.class === 'smg' ? (isPro ? 22 : 16) : 40;
+      const maxRange = def.class === 'shotgun' ? 14.5 : def.class === 'pistol' ? (isPro ? 18 : 13) : def.class === 'smg' ? (isPro ? 22 : 16) : 40;
       // Don't detonate a non-fusing exploder right next to the leader
       const L = leaderOf(sim);
       const unsafeExploder = isPro && z.type === 'exploder' && z.st !== 'fuse' && ((L && L.alive && Math.hypot(z.pos[0] - L.pos[0], z.pos[2] - L.pos[2]) < 2.8) || d < 2.5);
