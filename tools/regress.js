@@ -14,6 +14,11 @@ const game = path.resolve(opt('--game', 'build/unpacked/assets/game.js'));
 const maps = path.resolve(opt('--maps', path.dirname(game)));
 const baselinePath = path.join(__dirname, 'regress-baseline.json');
 const TICKS = +opt("--ticks", 60000);
+if (args.includes('--write-baseline') && (args.includes('--only') || TICKS !== 60000 ||
+    args.includes('--no-determinism') || args.includes('--with-zombie'))) {
+  console.error('Write the baseline with the full standard suite and repeat-run checks enabled.');
+  process.exit(2);
+}
 const CASES = [];
 for (const mode of ['classic', 'mirror', 'escalation'])
   for (const [map, a, b, seed] of [['range', 'easy', 'hard', 1], ['range', 'hard', 'hard', 7], ['depot', 'normal', 'hard', 3]])
