@@ -27,7 +27,7 @@ jobs:
 
       - name: Validate JavaScript Syntax
         run: |
-          for file in js/*.js assets/*.js src/zombie/*.js src/zombie/*/*.js tools/*.js; do
+          for file in js/*.js assets/*.js src/zombie/*.js src/zombie/*/*.js src/meta/*.js tools/*.js; do
             [ -f "$file" ] || continue
             node --check "$file"
             echo "Validated syntax: $file"
