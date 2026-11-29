@@ -301,6 +301,8 @@
       var snap = C.run._resume;
       delete C.run._resume;
       if (applySave(ctx.sim, snap)) {
+        var M0 = globalThis._foM;
+        if (M0 && M0.skins) { try { M0.skins.refresh(); } catch (e) {} }
         var h = ctx.modules && ctx.modules.hud;
         if (h && h.toast) h.toast(T(L("已恢复存档 · 准备迎接第 {w} 波", "Save restored · ready for Wave {w}"), { w: ctx.sim.state.zm.wave + 1 }), "");
       }
@@ -324,15 +326,30 @@
       Z.ui.announce(T(L("第 {w} 波", "WAVE {w}"), { w: e.wave }), e.boss ? T(L("Boss 出现！", "BOSS INCOMING!")) : e.horde ? T(L("大尸潮来袭", "THE HORDE IS HERE")) : T(L("{n} 只僵尸", "{n} zombies"), { n: e.count }), e.boss || e.horde, 2600);
     });
     ev.on("zombie:clear", function (e) { Z.ui.announce(T(L("清场！", "WAVE CLEARED")), T(L("清场奖金 +${b}", "Clear bonus +${b}"), { b: e.bonus }), false, 2400); });
-    ev.on("zombie:break", function (e) { if (e.station) setTimeout(function () { Z.ui.announce(T(L("大站停车", "BIG STATION")), T(L("按 B 在商店里选一个改装", "Press B: pick a mod in the shop")), false, 3000); }, 2600); });
+    ev.on("zombie:break", function (e) {
+      if (e.wave > 1 && canSave(C.ctx)) saveProgress(C.ctx);
+      if (e.station) setTimeout(function () { Z.ui.announce(T(L("大站停车", "BIG STATION")), T(L("按 B 在商店里选一个改装", "Press B: pick a mod in the shop")), false, 3000); }, 2600);
+    });
     ev.on("zombie:warn", function () { Z.ui.announce(T(L("尸潮逼近", "THEY'RE COMING")), T(L("3 秒后发车", "3 seconds")), true, 2000); });
     ev.on("eco:reward", function (e) { if (e.playerId === me() && e.reason === "zkill" && !(Z.fx && Z.fx.reward(e))) Z.ui.moneyPop("+$" + e.amount + (e.weapon === "knife" ? " ×2" : "")); });
     ev.on("zombie:damage", function (e) { if (e.by === me() && e.weapon !== "molotov") Z.ui.hitmarker(e.headshot ? "hs" : ""); });
     // kill hit marker, streak, corpses, shards, hit/kill sounds, multikill: Z.fx binds its own listeners
     ev.on("zombie:pickup", function (e) { if (e.playerId === me()) Z.ui.moneyPop(T(L("+{n} 发 {w}", "+{n} {w} rounds"), { n: e.rounds, w: e.weapon })); });
     ev.on("zombie:perk", function (e) { if (e.playerId === me()) Z.ui.announce(T(Z.perks.BY[e.perk].name), T(Z.perks.BY[e.perk].desc), false, 2400); });
+    ev.on("zombie:order", function (e) {
+      if (e.playerId !== me()) return;
+      var h = C.ctx.modules && C.ctx.modules.hud;
+      if (!h || !h.toast) return;
+      if (e.order === "follow") h.toast(T(L("战术指令：队友跟随", "Order: Teammate Follow Me")), "");
+      else if (e.order === "hold") h.toast(T(L("战术指令：队友坚守此地", "Order: Teammate Hold Position")), "");
+      else h.toast(T(L("已取消战术指令", "Tactical order cleared")), "");
+    });
     ev.on("zombie:stash", function (e) {
       if (e.playerId !== me()) return;
+      if (e.action === "cycle" || e.action === "equip") {
+        var M1 = globalThis._foM;
+        if (M1 && M1.skins) { try { M1.skins.refresh(); } catch (err) {} }
+      }
       var h = C.ctx.modules && C.ctx.modules.hud, N = Z.data.ITEM_NAMES;
       if (!h || !h.toast) return;
       var wn = e.weapon ? T(N[e.weapon] || L(e.weapon, e.weapon)) : "";
@@ -340,6 +357,9 @@
       else if (e.action === "put") h.toast(T(L("已存入军火库：{w}", "Stored in stash: {w}"), { w: wn }), "");
       else if (e.action === "ammoTake") h.toast(T(L("从军火库补充 +{n} 发 {w}", "Withdrew +{n} {w} rounds from stash"), { n: e.rounds, w: wn }), "");
       else if (e.action === "sweep") h.toast(T(L("已收纳 {n} 把地面武器到军火库", "Swept {n} ground weapon(s) into stash"), { n: e.count }), "");
+      else if (e.action === "sell") h.toast(T(L("出售 {w} +${r}", "Sold {w} +${r}"), { w: wn, r: e.refund }), "");
+      else if (e.action === "discard") h.toast(T(L("已丢弃 {w}", "Discarded {w}"), { w: wn }), "");
+      else if (e.action === "topup") h.toast(T(L("已补满备弹（{n} 弹匣 -${c}）", "Topped up ammo ({n} mags -${c})"), { n: e.mags, c: e.cost }), "");
     });
     ev.on("eco:buyFailed", function (e) {
       if (e.playerId !== me()) return;

@@ -9,7 +9,7 @@
 (function (Z) {
   "use strict";
   var L = Z.lib.L, T = Z.lib.T;
-  var U = { ctx: null, root: null, el: {}, shopOpen: false, stashOpen: false, lobbyOpen: false, msgs: [], lastHud: "", lastQsw: "", end: null, confirmId: null, confirmUntil: 0, lastBuyAt: 0, lastBuyId: "" };
+  var U = { ctx: null, root: null, el: {}, shopOpen: false, stashOpen: false, lobbyOpen: false, msgs: [], lastHud: "", lastQsw: "", lastBoss: "", lastMate: "", lastZone: "", end: null, confirmId: null, confirmUntil: 0, lastBuyAt: 0, lastBuyId: "" };
 
   var CSS = [
     "#zb-root{position:fixed;inset:0;pointer-events:none;z-index:60;font-family:'fo-bc','fo-sc',system-ui,sans-serif;color:#e8f1ff}",
@@ -27,6 +27,26 @@
     ".zb-qsw.on{display:flex}",
     ".zb-qsw .k{display:inline-block;border:1px solid #29405f;background:#16243a;color:#9be26a;padding:0 5px;font-weight:800;margin-right:3px}",
     ".zb-qsw b{color:#fff}",
+    ".zb-zone{position:absolute;left:18px;bottom:120px;background:#0e261ad9;border:2px solid #9be26a;box-shadow:2px 2px 0 #000;padding:3px 9px;font-size:11px;font-weight:800;letter-spacing:.08em;color:#9be26a;display:none;white-space:nowrap}",
+    ".zb-zone.on{display:block}",
+    ".zb-mate{position:absolute;left:18px;bottom:152px;background:#0b1424d9;border:2px solid #000;box-shadow:3px 3px 0 #000;padding:5px 10px;font-size:12px;color:#cfe3ff;display:none;align-items:center;gap:8px;white-space:nowrap}",
+    ".zb-mate.on{display:flex}.zb-mate.down{border-color:#ff3b2f;background:#2b0d12e6}",
+    ".zb-mate b{color:#fff}.zb-mate .hp{color:#9be26a;font-weight:800}.zb-mate.down .hp{color:#ff5a5a}",
+    ".zb-mate .ord{display:inline-block;padding:1px 6px;background:#16243a;border:1px solid #29405f;color:#ffd166;font-size:10px;font-weight:800;letter-spacing:.06em}",
+    ".zb-mate .k{display:inline-block;border:1px solid #29405f;background:#16243a;color:#8fb3d9;padding:0 4px;font-weight:800;font-size:10px}",
+    ".zb-boss{position:absolute;left:50%;top:82px;transform:translateX(-50%);width:min(420px,78vw);background:#0b1424e6;border:2px solid #000;box-shadow:3px 3px 0 #000;padding:6px 10px;display:none}",
+    ".zb-boss.on{display:block}.zb-boss.charging{border-color:#ff3b2f;box-shadow:0 0 12px #ff3b2faa,3px 3px 0 #000}",
+    ".zb-boss-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;letter-spacing:.08em;margin-bottom:4px}",
+    ".zb-boss-head b{color:#ff5a5a}.zb-boss-head .chg{font-style:normal;background:#ff3b2f;color:#fff;padding:1px 6px;font-size:10px;letter-spacing:.1em;animation:zbchg .35s infinite alternate}",
+    "@keyframes zbchg{from{opacity:.65}to{opacity:1}}",
+    ".zb-boss-bar{height:8px;background:#1b0c10;border:1px solid #000;overflow:hidden}",
+    ".zb-boss-bar i{display:block;height:100%;background:linear-gradient(90deg,#d92b2b,#ff6b3d);transition:width .12s}",
+    ".zb-it-acts{display:flex;gap:5px;margin-top:6px}",
+    ".zb-mini{pointer-events:auto;cursor:pointer;border:1px solid #000;background:#1d2d45;color:#cfe3ff;font:inherit;font-size:10px;font-weight:800;padding:2px 6px}",
+    ".zb-mini:hover{background:#2d4568}.zb-mini.sell{background:#1b3b24;color:#9be26a}.zb-mini.sell:hover{background:#265332}",
+    ".zb-mini.drop{background:#3a1d1d;color:#ffb4a8}.zb-mini.drop:hover{background:#522727}",
+    ".zb-runs{margin:8px 0 2px;background:#08101c;border:2px solid #1d2d45;padding:6px 10px}",
+    ".zb-runs summary{cursor:pointer;font-size:12px;font-weight:800;letter-spacing:.1em;color:#8fb3d9;user-select:none}",
     ".zb-ann{position:absolute;left:50%;top:28%;transform:translate(-50%,-50%);text-align:center;opacity:0;transition:opacity .25s}",
     ".zb-ann.on{opacity:1}.zb-ann b{display:block;font-size:56px;font-weight:900;color:#fff;-webkit-text-stroke:2px #000;text-shadow:5px 5px 0 #000;letter-spacing:.04em}",
     ".zb-ann em{display:block;font-style:normal;font-size:18px;color:#9be26a;text-shadow:0 2px 0 #000;margin-top:6px}",
@@ -102,8 +122,11 @@
     var st = h("style"); st.textContent = CSS; document.head.appendChild(st);
     U.root = h("div"); U.root.id = "zb-root"; document.body.appendChild(U.root);
     U.el.hud = h("div", "zb-hud"); U.root.appendChild(U.el.hud);
+    U.el.boss = h("div", "zb-boss"); U.root.appendChild(U.el.boss);
     U.el.hint = h("div", "zb-hint"); U.root.appendChild(U.el.hint);
     U.el.qsw = h("div", "zb-qsw"); U.root.appendChild(U.el.qsw);
+    U.el.zone = h("div", "zb-zone"); U.root.appendChild(U.el.zone);
+    U.el.mate = h("div", "zb-mate"); U.root.appendChild(U.el.mate);
     U.el.ann = h("div", "zb-ann", "<b></b><em></em>"); U.root.appendChild(U.el.ann);
     U.el.money = h("div", "zb-money"); U.root.appendChild(U.el.money);
     U.el.streak = h("div", "zb-streak", "<b></b><em></em><i><u></u></i>"); U.root.appendChild(U.el.streak);
@@ -117,7 +140,7 @@
   }
 
   function setHudVisible(on) {
-    ["hud", "hint", "qsw", "ann", "money", "hm", "down", "rev", "streak", "call"].forEach(function (k) { if (U.el[k]) U.el[k].style.display = on ? "" : "none"; });
+    ["hud", "boss", "hint", "qsw", "zone", "mate", "ann", "money", "hm", "down", "rev", "streak", "call"].forEach(function (k) { if (U.el[k]) U.el[k].style.display = on ? "" : "none"; });
     document.body.classList.toggle("zb-on", !!on);
   }
 
@@ -186,12 +209,21 @@
         "<div class='zb-row' style='margin-top:8px'><button class='zb-btn zb-go zb-resume'>" + T(L("继续存档", "Resume saved run")) + "</button>" +
         "<button class='zb-btn zb-warn zb-discard'>" + T(L("删除存档", "Discard save")) + "</button></div></div>";
     }
+    var runsHtml = "";
+    if (best && Array.isArray(best.runs) && best.runs.length) {
+      var rowsR = best.runs.slice(0, 8).map(function (r) {
+        var res = r.win ? T(L("通关", "Win")) : T(L("第 {w} 波", "W{w}"), { w: r.wave || 0 });
+        return "<tr><td>" + esc(r.map || "?") + "</td><td>" + esc(res) + "</td><td>" + (r.kills | 0) + "</td><td>" + esc(r.date || "") + "</td></tr>";
+      }).join("");
+      runsHtml = "<details class='zb-runs'><summary>" + T(L("最近战绩（{n} 场）", "RECENT RUNS ({n})"), { n: Math.min(8, best.runs.length) }) + "</summary>" +
+        "<table class='zb-tbl' style='margin-top:6px'><thead><tr><th>" + T(L("地图", "Map")) + "</th><th>" + T(L("结果", "Result")) + "</th><th>" + T(L("击杀", "Kills")) + "</th><th>" + T(L("日期", "Date")) + "</th></tr></thead><tbody>" + rowsR + "</tbody></table></details>";
+    }
     p.innerHTML = "<h2>" + T(L("僵尸模式", "ZOMBIES")) + "<small>ZOMBIES</small></h2>" +
-      "<p>" + T(L("守住 15 波尸潮。按 B 开商店，按 I 管理军火库，按 Q 快速切枪，按 H 补充备弹；存活退出自动存档。", "Hold out for 15 waves. Press B for shop, I for stash, Q to quick-switch stashed guns, H to refill ammo; leaving alive auto-saves.")) + "</p>" +
+      "<p>" + T(L("守住 15 波尸潮。按 B 开商店，按 I 管理军火库，按 Q 快速切枪，按 H 补充备弹；X/V/C 指挥 AI 队友；存活退出或大站休整自动存档。", "Hold out for 15 waves. Press B for shop, I for stash, Q to quick-switch, H to refill ammo; X/V/C for AI teammate orders; auto-saves at station breaks & on leave.")) + "</p>" +
       saveHtml +
       "<h3>" + T(L("模式", "MODE")) + "</h3><div class='zb-row zb-modes'></div>" +
       "<h3>" + T(L("地图", "MAP")) + "</h3><div class='zb-row zb-maps'></div>" +
-      "<h3>" + T(L("最高纪录", "BEST")) + "</h3><p class='zb-best'></p>" +
+      "<h3>" + T(L("最高纪录", "BEST")) + "</h3><p class='zb-best'></p>" + runsHtml +
       "<div class='zb-row' style='margin-top:18px'><button class='zb-btn zb-go zb-start'>" + T(L("开始", "Start")) + "</button>" + (Z.daily ? "<button class='zb-btn zb-dailyb'>" + T(L("每日挑战", "Daily challenge")) + "<small>" + T(L("全员同一张图同一个种子", "same seed for everyone today")) + "</small></button>" : "") + "<button class='zb-btn zb-back'>" + T(L("返回", "Back")) + "</button></div>";
     var modes = [
       { id: "solo", n: L("单人", "Solo"), d: L("可以买自救针", "self-revive available") },
@@ -440,22 +472,36 @@
     html += loadoutBar(st, me);
     html += "<p>" + T(L("战斗中按 Q 快速轮换军火库武器，按 H 直接补充当前武器备弹。", "Press Q in combat to quick-switch stashed weapons, H to refill current weapon from banked ammo.")) + "</p>";
 
-    // Quick store / sweep bar
+    // Quick store / sweep / ammo top-up bar
+    var needsAmmo = [me.inv.primary, me.inv.secondary].some(function (wid) {
+      var wc = wid && Z.cfg.weapons[wid], am = wid && me.ammo && me.ammo[wid];
+      return !!(wc && am && am.reserve < wc.reserveMax);
+    });
     html += "<div class='zb-row' style='margin:8px 0'>";
     if (me.inv.primary) html += "<button class='zb-btn' data-sact='!stash_put_primary'>" + T(L("存入主武器（{w}）", "Store Primary ({w})"), { w: esc(T(N[me.inv.primary] || L(me.inv.primary, me.inv.primary))) }) + "</button>";
     if (me.inv.secondary) html += "<button class='zb-btn' data-sact='!stash_put_secondary'>" + T(L("存入手枪（{w}）", "Store Pistol ({w})"), { w: esc(T(N[me.inv.secondary] || L(me.inv.secondary, me.inv.secondary))) }) + "</button>";
+    if (canShop && needsAmmo) html += "<button class='zb-btn zb-go' style='font-size:15px;padding:9px 14px' data-sact='!stash_ammo_topup'>" + T(L("一键补满随身备弹", "Top Up All Carried Ammo")) + "</button>";
     if (canShop && st.drops.length > 0) html += "<button class='zb-btn' data-sact='!stash_sweep'>" + T(L("一键收纳地面枪械", "Sweep Ground Guns")) + "</button>";
     html += "</div>";
 
-    // Stored weapons
+    // Stored weapons (sorted: primary first, then weapon name, then total ammo desc)
     html += "<h3>" + T(L("已存放武器（{n}/{m} · 点击装备/互换）", "STORED WEAPONS ({n}/{m} · click to equip/swap)"), { n: stash.weapons.length, m: Z.shop.STASH_MAX_WEAPONS || 12 }) + "</h3>";
     if (!stash.weapons.length) {
       html += "<p style='opacity:.75'>" + T(L("军火库暂无武器。可存入当前武器，或在休整期直接购买存入。", "No weapons stored yet. Store an equipped gun or buy directly into stash during breaks.")) + "</p>";
     } else {
+      var sorted = stash.weapons.slice().sort(function (a, b) {
+        if (a.slot !== b.slot) return a.slot === "primary" ? -1 : 1;
+        if (a.weapon !== b.weapon) return a.weapon < b.weapon ? -1 : 1;
+        return (b.mag + b.reserve) - (a.mag + a.reserve);
+      });
       html += "<div class='grid'>";
-      stash.weapons.forEach(function (sw) {
+      sorted.forEach(function (sw) {
         var slotLbl = sw.slot === "primary" ? T(L("主武器", "Primary")) : T(L("手枪", "Pistol"));
-        html += "<div class='zb-it' data-sact='!stash_equip_" + sw.id + "'><b>" + esc(T(N[sw.weapon] || L(sw.weapon, sw.weapon))) + "</b><span>" + sw.mag + "/" + sw.reserve + "</span><small>" + esc(slotLbl) + " · " + T(L("点击装备", "Click to equip")) + "</small></div>";
+        var wcS = Z.cfg.weapons[sw.weapon], refund = wcS && wcS.price ? Math.round(wcS.price * 0.5) : 0;
+        var acts = "<div class='zb-it-acts'>" +
+          (canShop && refund > 0 ? "<button class='zb-mini sell' data-sact='!stash_sell_" + sw.id + "'>" + T(L("出售 +${p}", "Sell +${p}"), { p: refund }) + "</button>" : "") +
+          "<button class='zb-mini drop' data-sact='!stash_drop_" + sw.id + "'>" + T(L("丢弃", "Discard")) + "</button></div>";
+        html += "<div class='zb-it' data-sact='!stash_equip_" + sw.id + "'><b>" + esc(T(N[sw.weapon] || L(sw.weapon, sw.weapon))) + "</b><span>" + sw.mag + "/" + sw.reserve + "</span><small>" + esc(slotLbl) + " · " + T(L("点击装备", "Click to equip")) + "</small>" + acts + "</div>";
       });
       html += "</div>";
     }
@@ -491,7 +537,7 @@
 
     p.innerHTML = html;
     p.scrollTop = prevScroll;
-    p.querySelectorAll("[data-sact]").forEach(function (e) { e.onclick = function () { buy(e.getAttribute("data-sact")); }; });
+    p.querySelectorAll("[data-sact]").forEach(function (e) { e.onclick = function (ev) { ev.stopPropagation(); buy(e.getAttribute("data-sact")); }; });
     var bs = p.querySelector(".zb-backshop"); if (bs) bs.onclick = function () { openShop(); };
     var se = p.querySelector(".zb-saveexit"); if (se) se.onclick = function () { closePanel(); Z.client.saveAndQuit(); };
     p.querySelector(".zb-close").onclick = closeShop;
@@ -556,6 +602,11 @@
           else if (hudQ && hudQ.toast) hudQ.toast(T(L("军火库暂无该武器备弹", "No banked ammo for this weapon in stash")), "bad");
         }
         return;
+      }
+      if (simQ && simQ.state.players.length > 1) {
+        if (e.code === "KeyX") { e.preventDefault(); e.stopImmediatePropagation(); buy("!order_follow"); return; }
+        if (e.code === "KeyV") { e.preventDefault(); e.stopImmediatePropagation(); buy("!order_hold"); return; }
+        if (e.code === "KeyC") { e.preventDefault(); e.stopImmediatePropagation(); buy("!order_clear"); return; }
       }
     }
   }
@@ -632,6 +683,31 @@
     var html = parts.join("");
     if (html !== U.lastHud) { U.el.hud.innerHTML = html; U.lastHud = html; }
 
+    // Boss HP bar & charge telegraph
+    if (U.el.boss) {
+      var boss = null;
+      if (ph === "combat" && st.enemies) {
+        for (var bi = 0; bi < st.enemies.length; bi++) {
+          var bz = st.enemies[bi];
+          if (bz && bz.t === "boss" && bz.st !== "dead" && bz.hp > 0) { boss = bz; break; }
+        }
+      }
+      var bossHtml = "", charging = false;
+      if (boss) {
+        var bpct = Math.max(0, Math.min(100, Math.round(boss.hp / Math.max(1, boss.max) * 100)));
+        charging = boss.st === "charge" || boss.st === "windup" || boss.st === "lunge" || (boss.ch > 0);
+        bossHtml = "<div class='zb-boss-head'><b>" + T(L("巨型 Boss", "BOSS")) + "</b><span>" + Math.ceil(boss.hp) + " / " + boss.max + "</span>" +
+          (charging ? "<em class='chg'>" + T(L("冲锋预警！", "CHARGING!")) + "</em>" : "") +
+          "</div><div class='zb-boss-bar'><i style='width:" + bpct + "%'></i></div>";
+      }
+      if (bossHtml !== U.lastBoss) {
+        U.el.boss.innerHTML = bossHtml;
+        U.el.boss.classList.toggle("on", !!bossHtml);
+        U.el.boss.classList.toggle("charging", charging);
+        U.lastBoss = bossHtml;
+      }
+    }
+
     // Minimal quick-switch / quick-ammo HUD pill (only visible inside Armory car)
     if (U.el.qsw) {
       var stash = Z.shop && Z.shop.ensureStash ? Z.shop.ensureStash(st, me) : null;
@@ -653,6 +729,41 @@
         U.el.qsw.innerHTML = qswHtml;
         U.el.qsw.classList.toggle("on", !!qswHtml);
         U.lastQsw = qswHtml;
+      }
+    }
+
+    // Subtle Armory Car / Shop Zone badge
+    if (U.el.zone) {
+      var zoneHtml = (inArmNow && me.alive && !dn && ph !== "matchEnd" && ph !== "victory") ?
+        T(sim._zr && sim._zr.train ? L("军械车厢 · 商店/军火库可用", "ARMORY CAR · SHOP & STASH") : L("军械区 · 商店/军火库可用", "ARMORY ZONE · SHOP & STASH")) : "";
+      if (zoneHtml !== U.lastZone) {
+        U.el.zone.textContent = zoneHtml;
+        U.el.zone.classList.toggle("on", !!zoneHtml);
+        U.lastZone = zoneHtml;
+      }
+    }
+
+    // AI Teammate Status Chip + tactical order indicator
+    if (U.el.mate) {
+      var mate = null;
+      for (var mi = 0; mi < st.players.length; mi++) if (st.players[mi].id !== me.id) { mate = st.players[mi]; break; }
+      var mateHtml = "", mateDown = false;
+      if (mate && ph !== "matchEnd" && ph !== "victory") {
+        var mps = zm.pl[mate.id];
+        mateDown = !!(mps && mps.down);
+        var mw = mate.inv.primary || mate.inv.secondary || "knife";
+        var mName = Z.data.ITEM_NAMES[mw] ? T(Z.data.ITEM_NAMES[mw]) : mw;
+        var ord = zm.order && zm.order.type ? (zm.order.type === "hold" ? T(L("驻守", "HOLD")) : T(L("跟随", "FOLLOW"))) : T(L("自主", "AUTO"));
+        mateHtml = "<b>" + T(L("队友", "ALLY")) + "</b> <span class='hp'>" + (mateDown ? T(L("倒地！", "DOWN!")) : (Math.ceil(mate.hp) + " HP")) + "</span>" +
+          (mate.armor > 0 && !mateDown ? " · " + Math.round(mate.armor) + "A" : "") +
+          " · " + esc(mName) + " <span class='ord'>" + esc(ord) + "</span>" +
+          " <span class='k'>X</span><span class='k'>V</span>";
+      }
+      if (mateHtml !== U.lastMate) {
+        U.el.mate.innerHTML = mateHtml;
+        U.el.mate.classList.toggle("on", !!mateHtml);
+        U.el.mate.classList.toggle("down", mateDown);
+        U.lastMate = mateHtml;
       }
     }
 
