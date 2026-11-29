@@ -43,9 +43,24 @@
         out[id] = { c: f[0], n: f[1], r: f[2] };
       }));
       S.bytes = out; S.index = idx;
+      if (idx.sky) { try { await loadSky(idx.sky); } catch (e) { console.warn("[zombie] sky image not available", e); S.sky = null; } }
       return out;
     })().catch(function (e) { console.warn("[zombie] textures not available, using the flat look", e); S.bytes = null; return null; });
     return S.loading;
+  }
+  // sky photo (sky_c.jpg) and its light (sky_e.png: top half colour / M with gamma 2, bottom half M; see tools/textures.py)
+  async function loadSky(info) {
+    var c = await bin("assets/zombie/tex/sky_c.jpg"), e = await bin("assets/zombie/tex/sky_e.png");
+    var bmp = await createImageBitmap(new Blob([e], { type: "image/png" }), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+    var w = bmp.width, h = bmp.height / 2, cv = document.createElement("canvas"); cv.width = w; cv.height = h * 2;
+    var x = cv.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, 0, 0);
+    var px = x.getImageData(0, 0, w, h * 2).data, out = new Float32Array(w * h * 4), R = info.range || 24;
+    for (var i = 0; i < w * h; i++) {
+      var m = px[(i + w * h) * 4] / 255; m = m * m * R;
+      for (var k = 0; k < 3; k++) { var v = px[i * 4 + k] / 255; out[i * 4 + k] = v * v * m; }
+      out[i * 4 + 3] = 1;
+    }
+    S.sky = { jpg: c, hdr: out, w: w, h: h };
   }
   function gain(id) { var m = S.index && S.index.materials[src(id)]; return m && m.tint ? 1 / S.index.mean : (DEF[id] && DEF[id].gain) || 1; }
 
@@ -61,11 +76,23 @@
     try { t.anisotropy = Math.min(4, ctx.renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
     return (S.tex[key] = t);
   }
-  // a small environment for reflections: sky above, warm band at the horizon, dark ground
+  // environment for reflections: the sky photo's light when there is one, else a plain
+  // gradient (sky above, warm band at the horizon, dark ground)
   function env(ctx) {
     if (S.env || !ctx.THREE.PMREMGenerator) return S.env;
     try {
-      var THREE = ctx.THREE, sc = new THREE.Scene(), look = (ctx.mapJson && ctx.mapJson.look) || {};
+      var THREE = ctx.THREE, pm = new THREE.PMREMGenerator(ctx.renderer);
+      if (S.sky) {
+        var half = THREE.DataUtils && THREE.DataUtils.toHalfFloat, src = S.sky.hdr, data = src;
+        if (half) { data = new Uint16Array(src.length); for (var q = 0; q < src.length; q++) data[q] = THREE.DataUtils.toHalfFloat(Math.min(src[q], 60000)); }
+        var t = new THREE.DataTexture(data, S.sky.w, S.sky.h, THREE.RGBAFormat, half ? THREE.HalfFloatType : THREE.FloatType);
+        t.mapping = THREE.EquirectangularReflectionMapping; t.flipY = true;
+        t.magFilter = t.minFilter = half ? THREE.LinearFilter : THREE.NearestFilter; t.needsUpdate = true;
+        if ("colorSpace" in t && THREE.LinearSRGBColorSpace) t.colorSpace = THREE.LinearSRGBColorSpace;
+        S.env = pm.fromEquirectangular(t).texture; S.envFromSky = true; t.dispose(); pm.dispose();
+        return S.env;
+      }
+      var sc = new THREE.Scene(), look = (ctx.mapJson && ctx.mapJson.look) || {};
       var top = new THREE.Color(look.sky || "#7c8fb0"), band = new THREE.Color(look.skyBand || "#d8c8b0"), gnd = new THREE.Color("#2a2b2e");
       var g = new THREE.SphereGeometry(10, 24, 12), P = g.attributes.position, C = new Float32Array(P.count * 3), c = new THREE.Color();
       for (var i = 0; i < P.count; i++) {
@@ -75,10 +102,28 @@
       }
       g.setAttribute("color", new THREE.BufferAttribute(C, 3));
       sc.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
-      var pm = new THREE.PMREMGenerator(ctx.renderer);
       S.env = pm.fromScene(sc, 0.04).texture; pm.dispose(); g.dispose();
     } catch (e) { console.warn("[zombie] no environment map", e); S.env = null; }
     return S.env;
+  }
+  // The sky photo as a dome round the map. The picture's sun is in the middle of the image;
+  // the dome is turned so that it stands where the game's sun light comes from.
+  function skyDome(ctx) {
+    if (!S.sky || !enabled()) return null;
+    var THREE = ctx.THREE, img = new Image(), t = new THREE.Texture(img);
+    img.onload = function () { t.needsUpdate = true; };
+    img.src = URL.createObjectURL(new Blob([S.sky.jpg], { type: "image/jpeg" }));
+    if ("colorSpace" in t && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    var m = new THREE.Mesh(new THREE.SphereGeometry(320, 32, 16), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));
+    m.scale.x = -1; m.name = "zombie.sky"; m.renderOrder = -10; m.frustumCulled = false;
+    m.userData.noInk = true; m.userData.noShadow = true; m.userData.keepMaterial = true;
+    return m;
+  }
+  function sunYaw(ctx) { // rotation about y that puts the image centre (-x on the mirrored dome) on the sun
+    var d = null;
+    ctx.scene.traverse(function (o) { if (!d && o.isDirectionalLight && o.visible) d = o.position.clone().sub(o.target.position); });
+    if (!d) return 0;
+    return Math.atan2(d.z, -d.x);
   }
   // The game lights its flat materials with a stepped ramp that never goes fully dark. A
   // physically lit surface in the shade of a roof would be nearly black, so textured
@@ -104,7 +149,7 @@
       t.repeat.set((size ? size[0] : d.tile) / d.tile, (size ? size[1] : d.tile) / d.tile);
       if (k === "c") m.map = t; else if (k === "n") m.normalMap = t; else { m.roughnessMap = t; m.metalnessMap = t; m.aoMap = null; }
     });
-    m.envMap = env(ctx); m.envMapIntensity = 0.9; fill(m);
+    m.envMap = env(ctx); m.envMapIntensity = S.envFromSky ? 1.6 : 0.9; fill(m);
     return m;
   }
   // after a textured map was loaded: shadows, reflections and sharper sampling on its materials
@@ -117,12 +162,12 @@
       o.receiveShadow = true; n++;
       var m = o.material;
       if (m.userData._zbTex) return;
-      m.userData._zbTex = true; m.envMap = e; m.envMapIntensity = 0.9;
+      m.userData._zbTex = true; m.envMap = e; m.envMapIntensity = S.envFromSky ? 1.6 : 0.9;
       fill(m);
       [m.map, m.normalMap, m.roughnessMap].forEach(function (t) { if (t) { t.anisotropy = aniso; t.needsUpdate = true; } });
       m.needsUpdate = true;
     });
     return n;
   }
-  Z.tex = { IDS: IDS, DEF: DEF, src: src, enabled: enabled, load: load, bytes: function () { return S.bytes; }, gain: gain, material: material, finish: finish, env: env, state: S };
+  Z.tex = { IDS: IDS, DEF: DEF, src: src, enabled: enabled, load: load, bytes: function () { return S.bytes; }, gain: gain, material: material, finish: finish, env: env, skyDome: skyDome, sunYaw: sunYaw, state: S };
 })(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});

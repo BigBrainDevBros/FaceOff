@@ -131,7 +131,7 @@
   Z.mapGen = { glb: glb, register: registerGenerated };
   // texture class of every train material (glass, rails and lamps stay plain)
   var TRAIN_TEX = { shell: "metal", roof: "metal", lining: "paint", glass: "glass", rack: "metal", console: "metal", hatch: "metal", under: "metal", gun: "metal",
-    floor: "plate", deck: "plate", seat: "fabric", bar: "planks", crate: "planks", crate2: "planks", counter: "planks", table: "planks" };
+    floor: "plate", deck: "plate", seat: "fabric", trim: "metal", frame: "metal", cushion: "fabric", top: "planks", carpet: "fabric", bar: "planks", crate: "planks", crate2: "planks", counter: "planks", table: "planks" };
   Z.trainMap.register = async function (ctx) { var b = Z.trainMap.build(); b.tex = TRAIN_TEX; await registerGenerated(ctx, b); };
 
   // ---- scenery -------------------------------------------------------------------
@@ -268,11 +268,17 @@
     if (!V.g) V.g = build(ctx);
     if (V.g.parent !== ctx.scene) ctx.scene.add(V.g);
     V.g.visible = true; V.cars = carNodes(ctx); resetCars();
+    // textured look: the sky photo replaces the game's gradient sky while this map is shown
+    if (Z.tex && Z.trainMap.build().textured && Z.tex.state.sky) {
+      if (!V.sky) { V.sky = Z.tex.skyDome(ctx); if (V.sky) V.g.add(V.sky); }
+      if (V.sky) { V.sky.rotation.y = Z.tex.sunYaw(ctx); V.gameSky = ctx.scene.getObjectByName("look.sky"); if (V.gameSky) V.gameSky.visible = false; }
+    }
     V.lastCut = 0; V.speed = 0; V.dist = 0; V.active = true;
   }
   function stop() {
     if (!V.g) return;
     V.active = false; V.g.visible = false;
+    if (V.gameSky) { V.gameSky.visible = true; V.gameSky = null; }
     resetCars();
   }
 
