@@ -227,7 +227,7 @@
       const m = Math.max(Math.abs(a), Math.abs(b)) || 1;
       cmd.fwd = Math.round(a / m); cmd.strafe = Math.round(b / m);
     }
-    // teammate duties in a wave: revive a downed player, otherwise maintain tactical spacing near the leader
+    // teammate duties in a wave: revive a downed player, execute tactical orders (hold/follow), or maintain spacing near leader
     function mateDuty(sim, p, cmd, dN) {
       const S = sim.state, zm = S.zm, rc = sim.zombie.cfg.revive;
       let down = null, dd = 1e9;
@@ -241,10 +241,21 @@
         else moveCmd(cmd, toward(sim, p, down.pos[0], down.pos[1], down.pos[2]));
         return true;
       }
+      // Execute player tactical radio orders (Hold Position / Follow Me)
+      const ord = zm.order;
+      if (ord && ord.type === 'hold' && ord.pos) {
+        if (sim._zr && sim._zr.cutX != null && ord.pos[0] < sim._zr.cutX) { zm.order = null; }
+        else if (dN > 3.2) {
+          const dh = Math.hypot(ord.pos[0] - p.pos[0], ord.pos[2] - p.pos[2]) + Math.abs(ord.pos[1] - p.pos[1]) * 2;
+          if (dh > 2.6) { moveCmd(cmd, toward(sim, p, ord.pos[0], ord.pos[1], ord.pos[2])); return true; }
+          return false;
+        }
+      }
       const L = mate >= 0 && S.players[mate];
-      if (L && L.alive && dN > (isPro ? 4.2 : 5)) {
+      const followRange = (ord && ord.type === 'follow') ? 3.8 : (isPro ? 6.5 : 6);
+      if (L && L.alive && dN > (isPro ? 3.8 : 5)) {
         const d = Math.hypot(L.pos[0] - p.pos[0], L.pos[2] - p.pos[2]) + Math.abs(L.pos[1] - p.pos[1]) * 2;
-        if (d > (isPro ? 6.5 : 6)) { moveCmd(cmd, toward(sim, p, L.pos[0], L.pos[1], L.pos[2])); return true; }
+        if (d > followRange) { moveCmd(cmd, toward(sim, p, L.pos[0], L.pos[1], L.pos[2])); return true; }
       }
       return false;
     }

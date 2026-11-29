@@ -273,11 +273,61 @@
       if (swept > 0) sim._fo.emit("zombie:stash", { playerId: p.id, action: "sweep", count: swept });
       return;
     }
+
+    if (cmd.slice(0, 5) === "sell_") {
+      if (!shopOpen(st)) return fail("phase");
+      var sId = +cmd.slice(5), sIdx = -1;
+      for (var si = 0; si < stash.weapons.length; si++) if (stash.weapons[si].id === sId) { sIdx = si; break; }
+      if (sIdx < 0) return fail("unknown");
+      var sEnt = stash.weapons.splice(sIdx, 1)[0], sWc = Z.cfg.weapons[sEnt.weapon];
+      var refund = sWc ? Math.round((sWc.price || 0) * 0.5) : 0;
+      if (refund > 0) Z.combat.addMoney(sim, p, refund, "zsell", { weapon: sEnt.weapon });
+      sim._fo.emit("zombie:stash", { playerId: p.id, action: "sell", weapon: sEnt.weapon, refund: refund });
+      return;
+    }
+
+    if (cmd.slice(0, 5) === "drop_") {
+      var dId = +cmd.slice(5), dI = -1;
+      for (var di = 0; di < stash.weapons.length; di++) if (stash.weapons[di].id === dId) { dI = di; break; }
+      if (dI < 0) return fail("unknown");
+      var dEnt = stash.weapons.splice(dI, 1)[0];
+      sim._fo.emit("zombie:stash", { playerId: p.id, action: "discard", weapon: dEnt.weapon });
+      return;
+    }
+
+    if (cmd === "ammo_topup") {
+      if (!shopOpen(st)) return fail("phase");
+      var mags = 0, cost = 0, list = [p.inv.primary, p.inv.secondary];
+      for (var li = 0; li < list.length; li++) {
+        var lw = list[li], lwc = lw && Z.cfg.weapons[lw], lam = lw && p.ammo[lw];
+        if (!lwc || !lam) continue;
+        while (lam.reserve < lwc.reserveMax && p.money >= lwc.magazinePrice) {
+          p.money -= lwc.magazinePrice;
+          if (st.zm.pl[p.id]) st.zm.pl[p.id].spent += lwc.magazinePrice;
+          lam.reserve = Math.min(lwc.reserveMax, lam.reserve + lwc.magazineRounds);
+          mags++; cost += lwc.magazinePrice;
+        }
+      }
+      if (mags === 0) return fail("full");
+      sim._fo.emit("zombie:stash", { playerId: p.id, action: "topup", mags: mags, cost: cost });
+      return;
+    }
+  }
+
+  function orderAction(sim, p, cmd) {
+    var st = sim.state, zm = st.zm;
+    if (!zm || !p.alive) return;
+    if (cmd === "follow") zm.order = { type: "follow", by: p.id, at: st.time };
+    else if (cmd === "hold") zm.order = { type: "hold", by: p.id, pos: p.pos.slice(), at: st.time };
+    else if (cmd === "clear") zm.order = null;
+    else return;
+    sim._fo.emit("zombie:order", { playerId: p.id, order: zm.order ? zm.order.type : "clear" });
   }
 
   function action(sim, p, a) {
     var st = sim.state, zm = st.zm;
     if (a.slice(0, 6) === "stash_") return stashAction(sim, p, a.slice(6));
+    if (a.slice(0, 6) === "order_") return orderAction(sim, p, a.slice(6));
     if (a.slice(0, 4) === "perk") return Z.perks.pick(sim, p, +a.slice(4));
     if (a === "endless" && st.match.phase === "victory") return Z.waves.goEndless(sim);
     if (a === "finish" && st.match.phase === "victory") return Z.waves.finish(sim, "win");
