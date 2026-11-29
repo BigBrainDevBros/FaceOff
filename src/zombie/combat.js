@@ -104,10 +104,12 @@
     }
     if (!hits.length) return false;
     hits.sort(function (a, b) { return a.t - b.t || a.z.id - b.z.id; });
-    var awp = wid === "awp", pen = Z.cfg.awpPenetration, pred = sim._fo.pred();
+    var awp = wid === "awp", pen = Z.cfg.awpPenetration, wpen = !awp && Z.cfg.weaponPenetration && Z.cfg.weaponPenetration[wid], pred = sim._fo.pred();
+    if (rs === 0) shot.mul = 1;
     for (var k = 0; k < hits.length; k++) {
       var hh = hits[k], zz = hh.z, dist = travelled + hh.t, dmg;
       var to = [o[0] + d[0] * hh.t, o[1] + d[1] * hh.t, o[2] + d[2] * hh.t];
+      var pierced = shot.n > 0;
       if (awp) {
         // AWP: the bullet goes through bodies and heads. A body costs one of `bodyTargets`
         // (an armoured one costs `armoredThickness`); a head costs nothing, so a line taken
@@ -122,11 +124,24 @@
         else if (!head) dmg *= Z.zombies.tcfg(zz.type).bodyMul;
         shot.n++;
         if (!head) shot.slot += zz.type === "armored" ? pen.armoredThickness : 1;
-      } else dmg = bulletDamage(st, p, def, wid, hh.part, zz, dist, wallMul);
+      } else {
+        if (wpen && (shot.n >= wpen.maxTargets || shot.slot >= wpen.maxTargets)) return true;
+        dmg = bulletDamage(st, p, def, wid, hh.part, zz, dist, wallMul) * (shot.mul || 1);
+        shot.n++;
+        if (wpen) {
+          shot.slot += zz.type === "armored" ? (wpen.armoredCost || 2) : 1;
+          shot.mul = (shot.mul || 1) * (hh.part === "head" ? (wpen.headFalloff || 0.75) : (wpen.bodyFalloff || 0.6));
+        }
+      }
       var dealt = pred ? 0 : damageZombie(sim, zz, dmg, p, wid, hh.part, { dist: dist, dir: d, hitPos: to, push: pushFor(wid, hh.part) });
-      traces.push({ to: to, hit: "player", victim: -1, zombie: zz.id, part: hh.part, damage: Math.round(dealt), penetrated: false, distance: +dist.toFixed(2) });
+      traces.push({ to: to, hit: "player", victim: -1, zombie: zz.id, part: hh.part, damage: Math.round(dealt), penetrated: pierced, distance: +dist.toFixed(2) });
       if (!pred) p.stats.hits++;
-      if (!awp) return true;
+      if (!awp) {
+        if (!wpen) return true;
+        if (zz.type === "boss" && wpen.bossStops) return true;
+        if (shot.n >= wpen.maxTargets || shot.slot >= wpen.maxTargets) return true;
+        continue;
+      }
       if (zz.type === "boss" && pen.bossStops) return true;
       if (shot.n >= pen.maxTargets + (hasPerk(st, p.id, "awp") ? 1 : 0)) return true;
     }
@@ -147,7 +162,9 @@
         var dx = z.pos[0] - p.pos[0], dz = z.pos[2] - p.pos[2], l = Math.hypot(dx, dz), rr = Z.zombies.tcfg(z.type).radius;
         if (l < V.range + rr + 0.15 && l > 0.001 && Math.abs(z.pos[1] - p.pos[1]) < 1.4 && (dx * d[0] + dz * d[2]) / l > 0.75) {
           var t = Math.max(0, l - rr);
-          if (!best || t < best.t) best = { z: z, t: t, part: "body" };
+          var vol = Z.zombies.volumes(z), rx = o[0] + d[0] * t - vol.hx, ry = o[1] + d[1] * t - vol.hy, rz = o[2] + d[2] * t - vol.hz;
+          var part = Math.hypot(rx, ry, rz) <= vol.hr + 0.12 ? "head" : "body";
+          if (!best || t < best.t) best = { z: z, t: t, part: part };
         }
       }
     }
@@ -155,7 +172,7 @@
     var fs = p.fs, heavy = V === mc.heavy;
     var first = !heavy && V.first != null && st.time - fs.lastShotAt > 0.8;
     var dmg = (heavy ? V.damage : first ? V.first : V.damage) * (1 + 0.06 * Math.max(0, st.zm.wave - 1));
-    if (best.part === "head") dmg *= 1.5;
+    if (best.part === "head") dmg = Z.cfg.knifeHeadshotInstantKill ? Math.max(dmg, best.z.hp + 1) : dmg * 1.5;
     var pred = sim._fo.pred();
     flushShot(sim);
     var hp0 = [o[0] + d[0] * best.t, o[1] + d[1] * best.t, o[2] + d[2] * best.t];
