@@ -31,6 +31,7 @@
     var can = M.wallet.canSign(), r = M.wallet.nextReward(), tb = M.data.tut.basic === "done";
     var html = "<button class='fm-chip' data-a='wardrobe'><b>" + M.data.shells + "</b> " + T("弹壳", "SHELLS") + "<i>" + T("衣柜", "WARDROBE") + "</i></button>" +
       "<button class='fm-chip" + (can ? " go" : "") + "' data-a='sign'>" + (can ? M.fmt(T("签到 +{n}", "SIGN IN +{n}"), { n: r.amount }) : M.fmt(T("已签到 · 连续 {n} 天", "SIGNED · DAY {n}"), { n: M.data.sign.streak })) + "</button>" +
+      (M.career ? "<button class='fm-chip' data-a='career'>" + T("生涯战绩", "CAREER") + "</button>" : "") +
       "<button class='fm-chip" + (tb ? "" : " go") + "' data-a='tutorial'>" + T("新手教程", "TUTORIAL") + (tb ? "<i>" + T("已完成", "DONE") + "</i>" : "") + "</button>" +
       "<button class='fm-chip' data-a='feedback'>" + T("反馈问题", "FEEDBACK") + "<i>F9</i></button>";
     if (d._html !== html) { d.innerHTML = html; d._html = html; }
@@ -41,6 +42,7 @@
     var a = b.dataset.a;
     if (a === "sign") { M.wallet.signIn(); refresh(); }
     if (a === "wardrobe") M.skins.open();
+    if (a === "career" && M.career) M.career.open();
     if (a === "feedback") M.feedback.open();
     if (a === "tutorial") offer(true);
   }
