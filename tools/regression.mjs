@@ -72,7 +72,7 @@ function loadHeadlessSim(mem) {
     throw new Error("Could not locate VR({canvas:...}) bootstrap in assets/game.js");
   }
   const stmtStart = gameSrc.lastIndexOf(";", bootIdx);
-  gameSrc = gameSrc.slice(0, stmtStart + 1) + "\nglobalThis.__FO_SIM = { Bi, Td, vT, IT };\n";
+  gameSrc = gameSrc.slice(0, stmtStart + 1) + "\nglobalThis.__FO_SIM = { Bi, Td, vT, IT, sv3v3 };\n";
 
   const noop = () => {};
   const fakeEl = () => ({
@@ -473,8 +473,41 @@ if (!isMainThread) {
   }
   const out = [];
   for (const task of tasks) {
-    const res = runOneMatch(simMod, mapCache[task.mapId], task.diff0, task.diff1, task.seed);
-    out.push({ matchupKey: task.matchupKey, swapped: task.swapped, ...res });
+    if (task.is3v3) {
+      const { Bi, Td, vT, IT, sv3v3 } = simMod;
+      const map = Td(structuredClone(mapCache[task.mapId]));
+      const players = sv3v3(Bi, { spectate: true, seed: task.seed });
+      const sim = vT({ data: Bi, map, seed: task.seed, players, options: { gameMode: "3v3" } });
+      const bots = IT(sim, {
+        botIds: [0, 1, 2, 3, 4, 5],
+        difficulty: [task.diff0, task.diff0, task.diff0, task.diff1, task.diff1, task.diff1],
+        seed: task.seed,
+      });
+      let ffHe = 0, utilThrown = 0;
+      sim.events.on("util:throw", () => utilThrown++);
+      sim.events.on("player:damage", (ev) => {
+        if (ev.weapon === "he" && ev.attacker != null && ev.attacker !== ev.victim &&
+            sim.state.players[ev.attacker].team === sim.state.players[ev.victim].team) ffHe++;
+      });
+      const tStart = performance.now();
+      const cmds = {};
+      let ticks = 0, buyElapsed = 0, lastPhase = sim.state.match.phase;
+      while (sim.state.match.phase !== "matchEnd" && ticks < 180000) {
+        const m = sim.state.match;
+        if (m.phase !== lastPhase) { lastPhase = m.phase; buyElapsed = 0; }
+        if (m.phase === "buy") { buyElapsed += sim.dt; if (buyElapsed >= 2.2 && m.timeLeft > 0.05) m.timeLeft = 0.02; }
+        else if (m.phase === "end" && m.timeLeft > 0.05) m.timeLeft = 0.02;
+        bots.commands(cmds);
+        sim.step(cmds);
+        ticks++;
+      }
+      const ms = performance.now() - tStart;
+      const stuck = bots.debug().reduce((s, d) => s + (d.stats?.stuck || 0), 0);
+      out.push({ is3v3: true, mapId: task.mapId, swapped: task.swapped, winner: sim.state.match.winner, score: sim.state.match.score.slice(), utilThrown, ffHe, stuck, ms, ticks });
+    } else {
+      const res = runOneMatch(simMod, mapCache[task.mapId], task.diff0, task.diff1, task.seed);
+      out.push({ matchupKey: task.matchupKey, swapped: task.swapped, ...res });
+    }
   }
   parentPort.postMessage(out);
 } else {
@@ -485,7 +518,8 @@ if (!isMainThread) {
     const idx = args.indexOf(flag);
     return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : fallback;
   };
-  const matchesPerMatchup = Math.max(1, parseInt(getArg("--matches", "20"), 10) || 20);
+  const benchMode = getArg("--mode", "1v1");
+  const matchesPerMatchup = Math.max(1, parseInt(getArg("--matches", benchMode === "3v3" ? "8" : "20"), 10) || 20);
   const workerCount = Math.max(
     1,
     Math.min(
@@ -512,6 +546,35 @@ if (!isMainThread) {
     if (jsonOutPath) {
       fs.writeFileSync(jsonOutPath, JSON.stringify({ staticResults, staticMs, passed: allPassed }, null, 2));
     }
+    process.exit(allPassed ? 0 : 1);
+  }
+
+  if (benchMode === "3v3") {
+    const tasks3v3 = [];
+    for (let k = 0; k < matchesPerMatchup; k++) {
+      const swapped = k % 2 === 1;
+      tasks3v3.push({ is3v3: true, mapId: MAPS[k % MAPS.length], diff0: swapped ? "hard" : "normal", diff1: swapped ? "normal" : "hard", swapped, seed: 3001 + k });
+    }
+    console.log(`=== HEADLESS 3v3 TEAM BENCHMARK (${tasks3v3.length} matches: 3x normal vs 3x hard, ${workerCount} workers) ===`);
+    const t3 = performance.now();
+    const buckets3 = Array.from({ length: Math.min(workerCount, tasks3v3.length) }, () => []);
+    tasks3v3.forEach((t, idx) => buckets3[idx % buckets3.length].push(t));
+    const res3 = (await Promise.all(buckets3.map((tasks) => new Promise((resolve, reject) => {
+      const w = new Worker(__filename, { workerData: { tasks, repoRoot: REPO_ROOT } });
+      w.on("message", resolve);
+      w.on("error", reject);
+      w.on("exit", (code) => { if (code !== 0) reject(new Error(`Worker exited with code ${code}`)); });
+    })))).flat();
+    let hardWins = 0, normWins = 0, totalStuck = 0, totalFf = 0, totalUtil = 0, totalMs = 0, totalTicks = 0;
+    for (const r of res3) {
+      const hardSlot = r.swapped ? 0 : 1;
+      if (r.winner === hardSlot) hardWins++; else if (r.winner !== null) normWins++;
+      totalStuck += r.stuck; totalFf += r.ffHe; totalUtil += r.utilThrown; totalMs += r.ms; totalTicks += r.ticks;
+      console.log(`  [${r.mapId.padEnd(7)}] score=${r.score.join("-")} hardWon=${r.winner === hardSlot} util=${r.utilThrown} stuck=${r.stuck} ffHE=${r.ffHe} ${(r.ms / r.ticks).toFixed(2)}ms/tick`);
+    }
+    const ok3 = hardWins > normWins && totalFf === 0 && totalStuck / res3.length <= 1.0;
+    if (!ok3) allPassed = false;
+    console.log(`\n[3v3 SUMMARY] hard ${hardWins}-${normWins} normal | util=${totalUtil} | stuck=${totalStuck} | ffHE=${totalFf} | avg ${(totalMs / totalTicks).toFixed(2)}ms/tick | ${((performance.now() - t3) / 1000).toFixed(2)}s | ${allPassed ? "PASS" : "FAIL"}`);
     process.exit(allPassed ? 0 : 1);
   }
 
