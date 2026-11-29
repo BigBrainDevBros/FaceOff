@@ -24,9 +24,9 @@ module.exports = [
   },
   {
     id: 'P13', title: 'All zombie-mode players on team 0',
-    before: 'team:$,isBot',
-    after: 'team:_foMc?0:$,isBot',
-    why: 'Co-op: both humans are on the same team, so `_foEnemy` (P11) finds no human enemy and friendly fire by bullets is off.',
+    before: 'team:(I.team!=null?I.team:$%2),isBot',
+    after: 'team:_foMc?0:(I.team!=null?I.team:$%2),isBot',
+    why: 'Co-op: both humans are on the same team, so `_foEnemy` (P11) finds no human enemy and friendly fire by bullets is off. (Anchor updated after the 3v3 mode changed the default team expression from `$` to `I.team!=null?I.team:$%2`.)',
   },
   {
     id: 'P14', title: 'Match state machine hook',
@@ -35,6 +35,7 @@ module.exports = [
     why: 'Zombie waves replace the 1v1 round machine (`YS`), which ended a round instantly with one player. The hook returns the same kind of event list, which `Ge` emits.',
   },
   {
+    reworked: true,
     id: 'P15', title: 'Hitscan trace hook',
     before: 'r.hitbox):null;if(Ri&&Ri.t<oc){',
     after: 'r.hitbox):null;if(_foMc&&_foMc.trace&&_foMc.trace(Ze,I,$,Y,ke,We,oc,Ai,Fo,St,rs,Me,Se))break;if(Ri&&Ri.t<oc){',
@@ -87,5 +88,17 @@ module.exports = [
     before: 'counts(n){return!n.spectate&&n.localId>=0&&!n.params.has("auto")}',
     after: 'counts(n){return n.gameMode!=="zombie"&&!n.spectate&&n.localId>=0&&!n.params.has("auto")}',
     why: 'The account module records every match against "the opponent" (players[1-id]) for career stats and rank. Zombie runs have no opponent and must not change 1v1 stats; they keep their own records (localStorage, zombie module).',
+  },
+  {
+    id: 'P24', title: 'Client: HUD icons for zombie-only items',
+    before: 'function Zs(n,e=""){let t=n+"|"+e;if(bb[t])return bb[t];let i="";if(Ig[n])i=Ig[n];',
+    after: 'function Zs(n,e=""){let t=n+"|"+e;if(bb[t])return bb[t];let i="",_zi=!Ig[n]&&!s6[n]&&!i6[n]?_foCall("icon",n):null;_zi&&(_zi.name&&(Aa[n]=_zi.name),_zi.nade?Ig[n]=_zi.nade:(s6[n]={base:n},i6[n]=_zi));if(Ig[n])i=Ig[n];',
+    why: 'The inventory strip draws item silhouettes from tables inside the bundle (`Ig` grenades, `s6` / `i6` guns). The Negev, the P90, the decoy and the molotov are not in them, so their slots were blank. Only for ids the tables do not know, the hook `_foHooks.icon(id)` may return `{nade: "<path .../>"}` or `{body: [polygon point strings], cut: "path"}`, plus an optional `name` for the held-utility label table (`Aa`); with no zombie runtime loaded `_foCall` returns undefined and nothing changes.',
+  },
+  {
+    id: 'P25', title: 'Client: thrown-grenade pool accepts new kinds',
+    before: 'let M=i[x.kind];if(!M)continue;m=M.find(',
+    after: 'let M=i[x.kind];if(!M&&e[x.kind]){M=i[x.kind]=[];for(let _l=0;_l<t;_l++){let _c=e[x.kind].clone();_c.visible=!1,_c.name="utilProj_"+x.kind,n.add(_c),M.push({o:_c,id:-1,axis:new O(1,0,0),spin:0,seen:0})}}if(!M)continue;m=M.find(',
+    why: 'The pool of thrown-grenade meshes is built once for smoke / flash / he, so a thrown decoy or molotov was invisible in flight. When a projectile of another kind appears and the utility effects module has a template for it (`utilityFx.models[kind]`, added by `src/zombie/client/guns.js`), the pool for that kind is created on first use exactly like the built-in ones. The base game only ever has the three built-in templates, so nothing changes there.',
   },
 ];

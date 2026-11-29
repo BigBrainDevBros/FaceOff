@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 // Applies tools/bundle-patches.js to a base game.js.
 // usage: node tools/apply-patches.js [--base build/base/game.js] [--out build/unpacked/assets/game.js] [--check]
-//   --check  only verify that every `before` occurs exactly once in base (or every `after` once in out)
-// Base = assets/game.js of main after round 1 (unpack the main packs with tools/pack.py unpack).
+//   --check  only verify that every patch is either applicable (`before` occurs once) or already present
+// Base = any assets/game.js that contains P1-P10 (unpack the packs with tools/pack.py unpack); patches
+// that are already in the base are skipped, so the script can be re-run on the current game.js.
+// A patch marked `reworked: true` in tools/bundle-patches.js is one whose hook was later rewritten
+// inside the bundle by another change (its text here is historical); it is skipped when neither
+// form is found.
 const fs = require('fs'), path = require('path');
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -16,20 +20,18 @@ if (args.includes('--doc')) {
   process.exit(0);
 }
 let src = fs.readFileSync(base, 'utf8');
-if (count(src, patches[0].after) === 1 && count(src, patches[0].before) === 0) {
-  // already patched: verify all
-  const bad = patches.filter(p => count(src, p.after) !== 1);
-  if (bad.length) { console.error('partially patched base; offending: ' + bad.map(p => p.id).join(',')); process.exit(1); }
-  console.log('base already contains all ' + patches.length + ' patches');
-  process.exit(0);
-}
 const before = src.length;
+let applied = 0, present = 0;
+const reworked = [];
 for (const p of patches) {
-  const n = count(src, p.before);
-  if (n !== 1) { console.error(`${p.id}: anchor found ${n} times`); process.exit(1); }
+  const nb = count(src, p.before), na = count(src, p.after);
+  if (na === 1) { present++; continue; } // already in the base (an `after` may contain its `before`)
+  if (nb === 0 && na === 0 && p.reworked) { reworked.push(p.id); continue; } // hook rewritten by a later bundle change
+  if (nb !== 1) { console.error(`${p.id}: anchor found ${nb} times (patched form found ${na} times)`); process.exit(1); }
   src = src.replace(p.before, () => p.after);
+  applied++;
 }
 if (args.includes('--check')) { console.log('all ' + patches.length + ' anchors unique'); process.exit(0); }
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, src);
-console.log(`applied ${patches.length} patches: ${before} -> ${src.length} bytes (+${src.length - before})`);
+console.log(`applied ${applied} patches (${present} already present${reworked.length ? ', reworked upstream: ' + reworked.join(' ') : ''}): ${before} -> ${src.length} bytes (+${src.length - before})`);

@@ -78,6 +78,7 @@ jobs:
           node tools/zombie-features-test.js --game "$tmp/assets/game.js"
           node tools/zombie-determinism-test.js --game "$tmp/assets/game.js"
           node tools/zombie-balance.js --game "$tmp/assets/game.js" --ci
+          node tools/zombie-models.js --check
 
       - name: Verify Commit Message Conventions
         env:

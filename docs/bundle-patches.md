@@ -206,7 +206,7 @@ Why: Task 4. `state.enemies=[]` exists only in zombie mode so the 1v1 state/snap
 Source of truth: `tools/bundle-patches.js` (applied by `node tools/apply-patches.js`, whole rebuild by `tools/build-zombie.sh`). The section below is generated from it by `node tools/apply-patches.js --doc`; do not edit it by hand. Every new branch is gated by `_foMc` (zombie ModeConfig active), `gm==="zombie"` or `st.enemies` (zombie-only state key), so classic/mirror/escalation run the old code; `node tools/regress.js --check` and `--check --with-zombie` prove it on 9 full matches.
 
 <!-- round2:begin -->
-Patch count: 14. Size: 1844400 -> 1845909 bytes (+1509).
+Patch count: 16. The bundle is now 1848318 bytes. P15 was rewritten inside the bundle by the later 3v3 change, so its text below is historical.
 
 ### P11. Enemy lookup by team in zombie mode
 
@@ -261,16 +261,16 @@ Why: Lets the zombie ModeConfig hand the sim a cloned data table (extra weapons 
 Before:
 
 ```js
-team:$,isBot
+team:(I.team!=null?I.team:$%2),isBot
 ```
 
 After:
 
 ```js
-team:_foMc?0:$,isBot
+team:_foMc?0:(I.team!=null?I.team:$%2),isBot
 ```
 
-Why: Co-op: both humans are on the same team, so `_foEnemy` (P11) finds no human enemy and friendly fire by bullets is off.
+Why: Co-op: both humans are on the same team, so `_foEnemy` (P11) finds no human enemy and friendly fire by bullets is off. (Anchor updated after the 3v3 mode changed the default team expression from `$` to `I.team!=null?I.team:$%2`.)
 
 ### P14. Match state machine hook
 
@@ -431,5 +431,37 @@ counts(n){return n.gameMode!=="zombie"&&!n.spectate&&n.localId>=0&&!n.params.has
 ```
 
 Why: The account module records every match against "the opponent" (players[1-id]) for career stats and rank. Zombie runs have no opponent and must not change 1v1 stats; they keep their own records (localStorage, zombie module).
+
+### P24. Client: HUD icons for zombie-only items
+
+Before:
+
+```js
+function Zs(n,e=""){let t=n+"|"+e;if(bb[t])return bb[t];let i="";if(Ig[n])i=Ig[n];
+```
+
+After:
+
+```js
+function Zs(n,e=""){let t=n+"|"+e;if(bb[t])return bb[t];let i="",_zi=!Ig[n]&&!s6[n]&&!i6[n]?_foCall("icon",n):null;_zi&&(_zi.name&&(Aa[n]=_zi.name),_zi.nade?Ig[n]=_zi.nade:(s6[n]={base:n},i6[n]=_zi));if(Ig[n])i=Ig[n];
+```
+
+Why: The inventory strip draws item silhouettes from tables inside the bundle (`Ig` grenades, `s6` / `i6` guns). The Negev, the P90, the decoy and the molotov are not in them, so their slots were blank. Only for ids the tables do not know, the hook `_foHooks.icon(id)` may return `{nade: "<path .../>"}` or `{body: [polygon point strings], cut: "path"}`, plus an optional `name` for the held-utility label table (`Aa`); with no zombie runtime loaded `_foCall` returns undefined and nothing changes.
+
+### P25. Client: thrown-grenade pool accepts new kinds
+
+Before:
+
+```js
+let M=i[x.kind];if(!M)continue;m=M.find(
+```
+
+After:
+
+```js
+let M=i[x.kind];if(!M&&e[x.kind]){M=i[x.kind]=[];for(let _l=0;_l<t;_l++){let _c=e[x.kind].clone();_c.visible=!1,_c.name="utilProj_"+x.kind,n.add(_c),M.push({o:_c,id:-1,axis:new O(1,0,0),spin:0,seen:0})}}if(!M)continue;m=M.find(
+```
+
+Why: The pool of thrown-grenade meshes is built once for smoke / flash / he, so a thrown decoy or molotov was invisible in flight. When a projectile of another kind appears and the utility effects module has a template for it (`utilityFx.models[kind]`, added by `src/zombie/client/guns.js`), the pool for that kind is created on first use exactly like the built-in ones. The base game only ever has the three built-in templates, so nothing changes there.
 
 <!-- round2:end -->
