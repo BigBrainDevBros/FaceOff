@@ -23,13 +23,15 @@
       "magazineRounds": 12,
       "reserveMax": 60,
       "startingPistol": true,
-      "freeMagazinesPerWave": 1
+      "freeMagazinesPerWave": 1,
+      "damageMultiplier": 1.3
     },
     "deagle": {
       "price": 300,
       "magazinePrice": 30,
       "magazineRounds": 7,
-      "reserveMax": 42
+      "reserveMax": 42,
+      "damageMultiplier": 1.3
     },
     "p90": {
       "price": 900,
@@ -41,7 +43,8 @@
       "price": 1100,
       "magazinePrice": 80,
       "magazineRounds": 30,
-      "reserveMax": 150
+      "reserveMax": 150,
+      "damageMultiplier": 1.3
     },
     "negev": {
       "price": 1500,
@@ -58,9 +61,9 @@
     }
   },
   "headshotMultipliers": {
-    "usp": 4,
-    "deagle": 4,
-    "ak47": 4,
+    "usp": 2.5,
+    "deagle": 2.5,
+    "ak47": 2.5,
     "p90": 2,
     "awp": 2,
     "negev": 1.5,
@@ -71,6 +74,38 @@
     "wildShots": 12,
     "wildExtraDeg": 2.6,
     "settledAimPull": 0.75
+  },
+  "hitReact": {
+    "push": {
+      "usp": 0.08,
+      "deagle": 0.3,
+      "p90": 0.05,
+      "ak47": 0.18,
+      "negev": 0.07,
+      "awp": 0.9,
+      "knife": 0.25
+    },
+    "headPushMul": 1.5,
+    "typePushMul": {
+      "armored": 0.4,
+      "boss": 0
+    },
+    "pushStep": 0.1,
+    "deathForceMul": 2,
+    "awpDeathForceMin": 2.5,
+    "blastDeathForce": {
+      "he": 3,
+      "exploder": 3,
+      "molotov": 0
+    },
+    "stagger": {
+      "time": 0.25,
+      "speedMul": 0.45,
+      "typeTimeMul": {
+        "armored": 0.5,
+        "boss": 0
+      }
+    }
   },
   "awpPenetration": {
     "reference": "currentWaveNormalZombieMaxHp",
@@ -91,30 +126,30 @@
   },
   "utility": {
     "he": {
-      "price": 300,
+      "price": 150,
       "maxPerKind": 2,
       "zombieDamage": 260,
       "radius": 5.5
     },
     "flash": {
-      "price": 150,
+      "price": 80,
       "maxPerKind": 2,
       "stun": 2.0,
       "radius": 14
     },
     "smoke": {
-      "price": 200,
+      "price": 100,
       "maxPerKind": 2
     },
     "decoy": {
-      "price": 200,
+      "price": 100,
       "maxPerKind": 2,
       "fuse": 1.2,
       "duration": 8,
       "radius": 16
     },
     "molotov": {
-      "price": 350,
+      "price": 180,
       "maxPerKind": 2,
       "fuse": 1.4,
       "duration": 7,
@@ -131,6 +166,52 @@
     "delay": 1.6,
     "stunRadius": 5
   },
+  "armor": {
+    "note": "Body armour, one piece, no helmet. tiers[0] = no armour. reduce: share of zombie damage absorbed; punch: upward aim punch in degrees per zombie hit (x damage scale).",
+    "tiers": [
+      {
+        "id": null,
+        "price": 0,
+        "reduce": 0,
+        "punch": 4.0
+      },
+      {
+        "id": "armor1",
+        "price": 250,
+        "reduce": 0.15,
+        "punch": 2.4
+      },
+      {
+        "id": "armor2",
+        "price": 600,
+        "reduce": 0.3,
+        "punch": 1.2
+      },
+      {
+        "id": "armor3",
+        "price": 1200,
+        "reduce": 0.45,
+        "punch": 0.3
+      }
+    ],
+    "durability": 100,
+    "wearPerAbsorbed": 1.0,
+    "repairPriceFrac": 0.5,
+    "minRepairPrice": 10,
+    "protects": [
+      "zombie",
+      "exploder",
+      "boss"
+    ],
+    "punch": {
+      "refDamage": 10,
+      "baseScale": 0.75,
+      "perRef": 0.25,
+      "maxScale": 1.6,
+      "cap": 6,
+      "yawFrac": 0.25
+    }
+  },
   "revive": {
     "time": 3.0,
     "radius": 1.6,
@@ -145,8 +226,8 @@
       "fromWave": 10,
       "base": 110,
       "perWave": 15,
-      "maxAlive": 50,
-      "spawnPerSecond": 5,
+      "maxAlive": 110,
+      "spawnPerSecond": 9,
       "hpMul": 0.6
     },
     "maxAlive": 45,

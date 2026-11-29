@@ -26,7 +26,7 @@
       }
       sim._fo.emit("zombie:flashed", { pos: pos.slice() });
     } else if (e.kind === "he") {
-      var r = uc.he.radius, base = uc.he.zombieDamage * Z.zombies.waveHpMul(zm.wave);
+      var r = uc.he.radius, base = uc.he.zombieDamage * Z.zombies.waveHpMul(zm.wave), grp = Z.combat.openBlast(sim, owner ? owner.id : null, "he");
       for (i = 0; i < st.enemies.length; i++) {
         z = st.enemies[i];
         if (z.st === "dead") continue;
@@ -34,8 +34,9 @@
         if (d >= r) continue;
         if (!sim.world.lineClear([pos[0], pos[1] + 0.15, pos[2]], [z.pos[0], z.pos[1] + 0.9, z.pos[2]], { solidOnly: true })) continue;
         var s = 1 - d / r, dmg = base * (0.25 * s + 0.75 * s * s) * (z.type === "armored" ? 0.6 : 1);
-        Z.combat.damageZombie(sim, z, dmg, owner, "he", "body", { blast: true });
+        Z.combat.damageZombie(sim, z, dmg, owner, "he", "body", { blast: true, src: pos });
       }
+      Z.combat.closeBlast(sim, grp);
     } else if (e.kind === "decoy") {
       var g = sim._zr.g, n = Z.nav.nearestNode(g, pos[0], pos[1] + 0.3, pos[2], 4);
       var lure = { id: e.id, pos: [pos[0], pos[1], pos[2]], until: st.time + uc.decoy.duration };
@@ -79,7 +80,7 @@
         var z = st.enemies[k];
         if (z.st === "dead") continue;
         if (Math.hypot(z.pos[0] - f.pos[0], z.pos[2] - f.pos[2]) < mc.radius && Math.abs(z.pos[1] - f.pos[1]) < 1.2)
-          Z.combat.damageZombie(sim, z, mc.zombieDps * dt * Z.zombies.waveHpMul(zm.wave), owner, "molotov", "body", { burn: true });
+          Z.combat.damageZombie(sim, z, mc.zombieDps * dt * Z.zombies.waveHpMul(zm.wave), owner, "molotov", "body", { burn: true, src: f.pos });
       }
       // players: damage once every 0.25 s
       if (st.tick % 15 === 0) for (k = 0; k < st.players.length; k++) {

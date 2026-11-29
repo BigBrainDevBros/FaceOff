@@ -32,11 +32,13 @@
     "client/trainview.js",
     "client/liftview.js",
     "client/look.js",
+    "client/modelkit.js",
     "client/guns.js",
     "client/bot.js",
     "client/net.js",
     "client/daily.js",
     "client/bench.js",
+    "client/fx.js",
     "client/main.js"
   ]
 }

@@ -57,8 +57,17 @@ function newRun(seed = 1) {
     eq(c.magazinePrice, want[w][1], w + ' magazine price');
     eq(c.magazineRounds, want[w][2], w + ' magazine rounds');
   }
-  const hm = { usp: 4, deagle: 4, p90: 2, ak47: 4, negev: 1.5, awp: 2 };
+  const hm = { usp: 2.5, deagle: 2.5, p90: 2, ak47: 2.5, negev: 1.5, awp: 2 };
   for (const w in hm) eq(sim.data.weapons[w].headMul, hm[w], w + ' headshot multiplier (sim data)');
+  for (const w in hm) eq(C.headshotMultipliers[w], hm[w], w + ' headshot multiplier (config)');
+  for (const w of ['usp', 'deagle', 'ak47']) {
+    const m = sim.data.weapons[w].zDamageMul;
+    ok(m >= 1.2 && m <= 1.5 && m === C.weapons[w].damageMultiplier, w + ' zombie damage multiplier in 1.2-1.5 (' + m + ')');
+  }
+  ok(!sim.data.weapons.p90.zDamageMul && !sim.data.weapons.awp.zDamageMul, 'P90 / AWP base damage unchanged');
+  const up = { he: 150, flash: 80, smoke: 100, decoy: 100, molotov: 180 };
+  for (const u in up) eq(C.utility[u].price, up[u], u + ' price');
+  for (const u in up) eq(sim.data.economy.items.find((it) => it.id === u).price, up[u], u + ' shop price');
   eq(Z.cfg.weapons.negev && sim.data.weapons.negev.reloadTime, 5.7, 'Negev reload 5.7 s');
   ok(sim.data.weapons.negev.zDamageMul === 0.75, 'Negev damage x0.75');
   ok(sim.data.weapons.negev.maxSpeedU <= Math.min(...Object.values(sim.data.weapons).filter((w) => w.maxSpeedU).map((w) => w.maxSpeedU)), 'Negev is the slowest gun');
@@ -152,9 +161,15 @@ function awpLine(types, part, perk) {
   for (let i = 0; i < 80; i++) { p.pos = base.slice(); sim.step({ 0: H.cmd({ yaw, pitch, select: 'primary' }) }); }
   zs.forEach((z, i) => { z.pos = at(i); z.st = 'stun'; z.su = 1e9; });
   p.pos = base.slice(); p.vel = [0, 0, 0];
+  const mk = [], deaths = [], dmg = [];
+  sim.events.on('zombie:multikill', (e) => mk.push(e));
+  sim.events.on('zombie:death', (e) => deaths.push(e));
+  sim.events.on('zombie:damage', (e) => dmg.push(e));
   sim.step({ 0: H.cmd({ yaw, pitch, buttons: 1 }) });
   const nm = Z.combat.normalMaxHp(sim.state);
-  return zs.map((z, i) => ({ type: z.type, frac: +((hp0[i] - Math.max(0, z.hp)) / nm).toFixed(2), dead: z.hp <= 0 || z.st === 'dead' }));
+  const out = zs.map((z, i) => ({ type: z.type, frac: +((hp0[i] - Math.max(0, z.hp)) / nm).toFixed(2), dead: z.hp <= 0 || z.st === 'dead' }));
+  out.mk = mk; out.deaths = deaths; out.dmg = dmg;
+  return out;
 }
 {
   // head-level / body-level lines of normal zombies
@@ -163,6 +178,13 @@ function awpLine(types, part, perk) {
   eq(body[2].frac, 0.6, 'AWP body: target 3 takes 60 %');
   eq(body[3].frac, 0.3, 'AWP body: target 4 takes 30 %');
   eq(body[4].frac, 0, 'AWP body: target 5 untouched');
+  eq(body.mk.length, 1, 'AWP double kill: one zombie:multikill per shot');
+  ok(body.mk[0] && body.mk[0].count === 2 && body.mk[0].kind === 'pierce' && body.mk[0].weapon === 'awp' && body.mk[0].by === 0, 'multikill payload ' + JSON.stringify(body.mk[0]));
+  const d0 = body.deaths[0] || {};
+  ok(d0.force >= C.hitReact.awpDeathForceMin && d0.part === 'body' && typeof d0.yaw === 'number' && d0.overkill >= 0 && d0.dir.length === 3 && d0.hitPos.length === 3, 'AWP death payload ' + JSON.stringify(d0));
+  const hurt = body.dmg.find((e) => !e.killed);
+  ok(hurt && hurt.force > 0 && hurt.force <= C.hitReact.push.awp + 1e-9 && Math.abs(Math.hypot(...hurt.dir) - 1) < 0.01, 'AWP hit on a survivor pushes it (force ' + (hurt && hurt.force) + ')');
+  ok(body.dmg.filter((e) => e.killed).length === 2 && body.dmg.filter((e) => e.killed).every((e) => e.force === 0), 'killing hits report killed=true, force 0');
   const head = awpLine(['normal', 'normal', 'normal', 'normal', 'normal'], 'head');
   ok(head[0].dead && head[1].dead && head[2].dead, 'AWP head: targets 1-3 die ' + JSON.stringify(head));
   eq(head[3].frac, 0.6, 'AWP head: target 4 takes 60 %');
@@ -173,6 +195,7 @@ function awpLine(types, part, perk) {
   eq(arm[3].frac, 0, 'AWP: then the bullet stops');
   const boss = awpLine(['boss', 'normal'], 'body');
   ok(boss[0].frac > 0 && boss[1].frac === 0, 'AWP: the boss stops the bullet ' + JSON.stringify(boss));
+  ok(boss.dmg[0] && boss.dmg[0].force === 0, 'the boss is not pushed');
   const perk = awpLine(['normal', 'normal', 'normal', 'normal', 'normal'], 'body', true);
   ok(perk[0].dead && perk[1].dead && perk[2].dead && perk[3].frac === 0.6 && perk[4].frac === 0.3, 'AWP mod pierces one more ' + JSON.stringify(perk));
 }

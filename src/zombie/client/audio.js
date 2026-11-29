@@ -258,6 +258,67 @@
     } else tone(b.ac, b.o, "square", 1800, 1800, 0.08, 0.4, b.t, { lp: 3000 });
   }
 
+  // ---------- hit / kill feedback ----------
+  // body thud, head crack, armour clank; `vol` scales (other players' hits are quieter), `force` adds weight
+  function hitBody(pos, vol, force) {
+    var b = begin(pos, 0.62 * vol, 6); if (!b) return;
+    var w = clamp(0.8 + (force || 0) * 0.05, 0.8, 1.3);
+    burst(b.ac, b.o, "lowpass", 750, 140, 0.8, 0.1, 1.2 * w, b.t, true);
+    tone(b.ac, b.o, "sine", 200, 52, 0.13, 1.1 * w, b.t);
+    burst(b.ac, b.o, "bandpass", 1500, 500, 1.8, 0.045, 0.55, b.t + 0.004); // wet slap
+  }
+  function hitHead(pos, vol) {
+    var b = begin(pos, 0.78 * vol, 8); if (!b) return;
+    burst(b.ac, b.o, "highpass", 2600, 7500, 0.9, 0.07, 1.1, b.t);
+    tone(b.ac, b.o, "triangle", 2300, 900, 0.09, 0.7, b.t);
+    tone(b.ac, b.o, "sine", 720, 170, 0.12, 0.9, b.t);
+    tone(b.ac, b.o, "sine", 3500, 3300, 0.2, 0.28, b.t + 0.005); // ping
+  }
+  function hitArmor(pos, vol) {
+    var b = begin(pos, 0.7 * vol, 7); if (!b) return;
+    tone(b.ac, b.o, "square", 930, 880, 0.14, 0.4, b.t, { lp: 2800, q: 6 });
+    tone(b.ac, b.o, "sine", 2450, 2380, 0.26, 0.3, b.t);
+    burst(b.ac, b.o, "bandpass", 3600, 2000, 3, 0.05, 0.9, b.t);
+    tone(b.ac, b.o, "sine", 150, 70, 0.1, 0.5, b.t);
+  }
+  function hitSnd(kind, pos, vol, force) {
+    if (!A.active) return;
+    if (kind === "head") { if (limited("hh", 0.022)) hitHead(pos, vol); }
+    else if (kind === "armor") { if (limited("ha", 0.06)) hitArmor(pos, vol); }
+    else if (limited("hb", 0.055)) hitBody(pos, vol, force);
+  }
+  // local player's kill confirm: a bell whose pitch rises a step with every kill of the streak
+  function killSnd(step, head, force) {
+    if (!A.active) return;
+    var b = begin(null, head ? 0.5 : 0.4, 4); if (!b) return;
+    var f = 880 * Math.pow(2, clamp(step, 0, 9) * 2 / 12);
+    tone(b.ac, b.o, "sine", f, f, head ? 0.5 : 0.32, 0.55, b.t);
+    tone(b.ac, b.o, "triangle", f * 2, f * 2, 0.2, 0.22, b.t);
+    if (head) tone(b.ac, b.o, "sine", f * 3, f * 3, 0.6, 0.2, b.t + 0.03);
+    if (force > 5) tone(b.ac, b.o, "sine", 75, 30, 0.38, 1.0, b.t);
+  }
+  // headshot kill: the head pops. Louder and different from everything else
+  function headPop(pos, vol) {
+    if (!A.active) return;
+    var b = begin(pos, 1.25 * (vol || 1), 12); if (!b) return;
+    burst(b.ac, b.o, "highpass", 1500, 9000, 0.8, 0.14, 1.1, b.t);
+    tone(b.ac, b.o, "sine", 520, 60, 0.2, 1.3, b.t);
+    tone(b.ac, b.o, "square", 1300, 260, 0.1, 0.35, b.t, { lp: 3500 });
+    tone(b.ac, b.o, "sine", 2700, 2600, 0.45, 0.3, b.t + 0.02);
+    tone(b.ac, b.o, "sine", 4050, 3900, 0.35, 0.18, b.t + 0.04);
+    burst(b.ac, b.o, "bandpass", 700, 300, 1.2, 0.18, 0.7, b.t + 0.04, true); // wet splat
+  }
+  function multikillSnd(count, blast) {
+    if (!A.active) return;
+    var b = begin(null, 0.6, 4); if (!b) return;
+    var n = clamp(count, 2, 6), i, f0 = blast ? 330 : 440, ratio = [1, 1.25, 1.5, 1.875, 2, 2.5];
+    for (i = 0; i < n; i++) tone(b.ac, b.o, "triangle", f0 * ratio[i], f0 * ratio[i], 0.22, 0.5, b.t + i * 0.065);
+    var t1 = b.t + n * 0.065;
+    tone(b.ac, b.o, "sawtooth", f0 * 2, f0 * 2, 0.55, 0.35, t1, { lp: 2400 });
+    tone(b.ac, b.o, "sine", f0 * 3, f0 * 3, 0.7, 0.25, t1);
+    tone(b.ac, b.o, "sine", 90, 38, 0.5, 1.1, b.t);
+  }
+
   // ---------- loops (fire, train) ----------
   function mkLoop(ac, ftype, freq, q, brown) {
     var src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), p = ac.createStereoPanner ? ac.createStereoPanner() : null;
@@ -368,7 +429,7 @@
       var z = findEnemy(e.id); claw(z && z.pos, z && z.type);
     });
     on("zombie:death", function (e) { if (limited("death", 0.05)) deathSnd(e.pos, e.type, e.headshot); });
-    on("zombie:damage", function (e) { if (e.by === localId() && limited("hit", 0.06)) hitTick(e.pos, e.headshot); });
+    // hit sounds / kill confirms come from Z.fx (it knows the hit position, force and streak)
     on("zombie:wave", function (e) { roar(true, !!(e.boss || e.horde)); });
     on("zombie:warn", function () { var ac = getAC(); if (ac) alarm(ac); });
     on("zombie:clear", function () { chime(); });
@@ -428,5 +489,6 @@
     void ctx;
   }
 
-  Z.audio = { install: install, start: start, update: update, stop: stop, state: A };
+  Z.audio = { install: install, start: start, update: update, stop: stop, state: A,
+    hit: hitSnd, kill: killSnd, headPop: headPop, multikill: multikillSnd };
 })(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});

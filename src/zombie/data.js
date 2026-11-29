@@ -19,7 +19,8 @@
     usp: L("USP-S", "USP-S"), deagle: L("沙漠之鹰", "Desert Eagle"), p90: L("P90", "P90"), ak47: L("AK-47", "AK-47"),
     negev: L("内格夫", "Negev"), awp: L("AWP", "AWP"), he: L("高爆手雷", "HE grenade"), flash: L("闪光弹", "Flashbang"),
     smoke: L("烟雾弹", "Smoke"), decoy: L("诱饵弹", "Decoy"), molotov: L("燃烧瓶", "Molotov"),
-    revive: L("自救针", "Self-revive"), car: L("加挂车厢", "Extra carriage")
+    revive: L("自救针", "Self-revive"), car: L("加挂车厢", "Extra carriage"),
+    armor1: L("轻型护甲", "Light armour"), armor2: L("中型护甲", "Medium armour"), armor3: L("重型护甲", "Heavy armour")
   };
 
   function buildData(base) {
@@ -39,9 +40,11 @@
       if (weapons[wid].headMul === hs[wid]) continue;
       weapons[wid] = Object.assign({}, weapons[wid], { headMul: hs[wid] });
     }
-    if (weapons.negev && c.weapons.negev && c.weapons.negev.damageMultiplier) {
-      weapons.negev = Object.assign({}, weapons.negev);
-      weapons.negev.zDamageMul = c.weapons.negev.damageMultiplier;
+    // per-gun zombie damage multiplier (negev 0.75; usp / deagle / ak47 make up for the lower head multiplier)
+    for (var dw in c.weapons) {
+      var dm = c.weapons[dw].damageMultiplier;
+      if (!weapons[dw] || !dm || dm === 1) continue;
+      weapons[dw] = Object.assign({}, weapons[dw], { zDamageMul: dm });
     }
 
     var utility = Object.assign({}, base.utility);
@@ -57,7 +60,13 @@
       deathLoses: [],
       items: shopItems(base)
     });
-    return Object.assign({}, base, { weapons: weapons, utility: utility, economy: economy, zombie: true });
+    // aim punch from zombie hits is applied by Z.coop (armour tiers); the base damage path keeps
+    // decaying it but adds nothing itself (perDamage 0) and must not clamp it below the zombie cap
+    var match = base.match, mv = match && match.movement;
+    if (mv && mv.aimPunch) {
+      match = Object.assign({}, match, { movement: Object.assign({}, mv, { aimPunch: Object.assign({}, mv.aimPunch, { perDamage: 0, max: c.armor.punch.cap }) }) });
+    }
+    return Object.assign({}, base, { match: match, weapons: weapons, utility: utility, economy: economy, zombie: true });
   }
 
   // Shop catalogue (ids are also the buy-command strings).
@@ -72,6 +81,10 @@
     ["he", "flash", "smoke", "decoy", "molotov"].forEach(function (id) {
       out.push({ id: id, kind: "utility", group: "utility", price: c.utility[id].price });
     });
+    for (var t = 1; t < c.armor.tiers.length; t++) {
+      var at = c.armor.tiers[t];
+      out.push({ id: at.id, kind: "armor", group: "gear", price: at.price, tier: t });
+    }
     out.push({ id: "revive", kind: "revive", group: "gear", price: c.selfRevive.price, soloOnly: true });
     return out;
   }
