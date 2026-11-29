@@ -2,7 +2,7 @@
 
 [简体中文](controls-and-maps.zh-cn.md) · [Player Guide](home.md)
 
-Click inside the arena to capture the mouse. Move with WASD, jump with Space and crouch with Ctrl. Tab opens the scoreboard. In a Classic round, B opens the buy menu. F4 ends the buy phase early in a bot match.
+Click inside the arena to capture the mouse. Move with WASD, jump with Space and crouch with Ctrl. Tab opens the scoreboard. In a Classic round, B opens the buy menu, F1–F3 trigger quick-buy presets, and F4 ends the buy phase early in a bot match. Press M to toggle the tactical radar (persisted locally), Z or Middle Mouse to place a tactical ping (plus X for Follow Me and V for Hold Position in 3v3), Left/Right Mouse to cycle spectated teammates when eliminated in 3v3, and F6/F7/F8 in solo practice for the live spray trainer, infinite ammo, and stat reset.
 
 | Arena | How to recognise it |
 | --- | --- |

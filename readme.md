@@ -144,6 +144,10 @@ Rules, controls and developer notes: [docs/zombie-mode.md](docs/zombie-mode.md).
 | Buy menu | `B` |
 | Quick buy: full / eco / rebuy last round | `F1` / `F2` / `F3` |
 | Skip buy phase (bot matches) | `F4` |
+| Toggle tactical radar | `M` |
+| Tactical ping / Follow Me / Hold Position | `Z` or Middle mouse / `X` / `V` |
+| Spray trainer / Infinite ammo / Reset stats (solo practice) | `F6` / `F7` / `F8` |
+| Cycle spectated teammate (3v3 when eliminated) | Left / Right mouse |
 | Scoreboard | `Tab` |
 | Menu | `Esc` |
 
