@@ -10,6 +10,7 @@ These features live in `src/meta/` and are packed into the main packs as `assets
 - `feedback.js`: the feedback panel (`F9`).
 - `wallet.js`: shells, daily sign-in, match payouts.
 - `skins.js`: gun paints and the wardrobe.
+- `touch.js`: touch controls and phone layout.
 - `src/zombie/client/tutorial.js`: the zombie tutorial (in the lazy zombie pack).
 
 ## Tutorials
@@ -29,6 +30,17 @@ There is no server. The panel collects the player's text, version, mode, map, ro
 - Paints cost 200 to 900 shells, are bought once and can be put on any gun. A paint recolours the vertices a gun marks as its signature paint and accent strip (the `pbr` vertex attribute) and nothing else.
 - Everything is stored in this browser only: no sync between devices, and other players do not see your paints. Because a gun geometry is shared per weapon id, every copy of that gun on your screen shows your paint.
 
+## Touch Controls
+
+`touch.js` turns on when the device has a coarse pointer and no mouse, or when the address has `?touch=1`. It adds an on-screen pad during a match and hides it in menus, the shop and the pause screen.
+
+- Left half: a floating stick. A light push walks, a full push runs.
+- Right half: drag to look. The fire button can also be dragged, so you can aim while shooting.
+- Buttons: fire, aim (toggle), jump, crouch (toggle), reload, pick up (hold), weapon slots 1 to 4, shop (only where the shop is open) and pause.
+- The pad presses the same key bindings the keyboard uses, so rebinding still works and the simulation is unchanged.
+- On phones the menu, radar, zombie lobby and shop are scaled down, the weapon list is hidden in favour of the slot buttons, and the tutorial box moves to the bottom centre with tap buttons to skip a step or close it. The tutorials use touch wording.
+- Portrait shows a "rotate your phone" notice. The first run on a touch device sets graphics quality to low.
+
 ## Not Verified
 
-Checked in headless Chromium: menu layout at 1280 x 720, sign-in, wardrobe, paints on the AK-47 and the Negev, the feedback panel with screenshot, both tutorials starting and advancing, the run payout. Not checked: other window sizes and phones, and the Bilibili Toy host.
+Checked in headless Chromium: menu layout at 1280 x 720, sign-in, wardrobe, paints on the AK-47 and the Negev, the feedback panel with screenshot, both tutorials starting and advancing, the run payout. Touch controls were checked only in phone emulation (844 x 390): menu layout, both tutorials, moving, looking, firing, reloading, switching weapons, pausing and buying in the zombie shop. Not checked: a real phone, iOS Safari, real-device frame rate, and the Bilibili Toy host.

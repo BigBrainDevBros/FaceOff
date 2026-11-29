@@ -15,7 +15,7 @@
   "use strict";
   var M = (root._foM = root._foM || {});
   var KEY = "faceoff.meta.v1";
-  var DEF = { v: 1, shells: 0, earned: 0, sign: { last: "", streak: 0, total: 0 }, paints: ["stock"], equip: {}, tut: {}, seen: {} };
+  var DEF = { v: 1, shells: 0, earned: 0, sign: { last: "", streak: 0, total: 0 }, paints: ["stock"], equip: {}, tut: {}, seen: {}, touchSens: 1 };
 
   M.ctx = null;
   M.lang = function () { try { return M.ctx && M.ctx.settings && M.ctx.settings.get("lang") === "en" ? "en" : "zh"; } catch (e) { return "zh"; } };

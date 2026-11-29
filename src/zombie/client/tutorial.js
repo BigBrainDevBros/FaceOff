@@ -22,7 +22,7 @@
     id: "zombie", reward: 150,
     mode: function (ctx) { return ctx.gameMode === "zombie"; },
     steps: [
-      { t: ["子弹要花钱", "Ammo costs money"], d: ["这里的枪不送子弹。列车停在站台时（屏幕上有购买时间倒计时）按 [B] 打开商店，买一个弹匣。起手手枪每波会免费送一个。", "Guns come without ammo here. While the train is at a station (the buy timer is showing) press [B] and buy a magazine. Your starting pistol gets one free magazine per wave."],
+      { t: ["子弹要花钱", "Ammo costs money"], d: ["这里的枪不送子弹。列车停在站台时（屏幕上有购买时间倒计时）按 [B] 打开商店，买一个弹匣。起手手枪每波会免费送一个。", "Guns come without ammo here. While the train is at a station (the buy timer is showing) press [B] and buy a magazine. Your starting pistol gets one free magazine per wave.", "这里的枪不送子弹。列车停在站台时屏幕上方会出现「商店」按钮，点开买一个弹匣。起手手枪每波会免费送一个。", "Guns come without ammo here. While the train is at a station a SHOP button appears at the top: open it and buy a magazine. Your starting pistol gets one free magazine per wave."],
         on: { "eco:buy": function (e) { return mine(e) && item(e).kind === "ammo"; } } },
       { t: ["守住车厢", "Hold the car"], d: ["发车后僵尸从车尾上来，入口会亮红灯预警。打死 3 只。每只都给钱。", "After departure zombies climb in from the rear; entrances flash red first. Kill 3. Every kill pays."], need: 3,
         on: { "zombie:death": mine } },
@@ -34,7 +34,7 @@
       { t: ["囤枪", "Stock up"], d: ["身上只能带一把长枪。多买的枪会掉在脚边，子弹留在枪里，下一波打空了直接捡，比换弹快。买一把主武器试试。", "You carry one long gun. Extra guns you buy drop at your feet with their ammo; grab one when you run dry, faster than reloading. Buy a primary weapon."],
         on: { "eco:buy": function (e) { return mine(e) && item(e).kind === "primary"; } } },
       { t: ["护甲", "Armour"], d: ["商店的装备栏里有三级护甲：减伤，而且被打时枪口不会跳那么高。没护甲挨一下，准星会被打飞。", "The gear row sells three armour tiers: less damage, and hits kick your aim far less. Without armour one hit throws your crosshair off."], info: 9 },
-      { t: ["守不住就脱钩", "Decouple when overrun"], d: ["走到车厢连接处按住 [E] 拉杆 3 秒，甩掉最后一节车厢和上面的僵尸。全程只有 3 次，那节车厢里囤的枪也会一起丢。", "At a coupling hold [E] for 3 seconds to drop the last car and every zombie on it. Three uses per run, and guns stored in that car are lost."], info: 10 },
+      { t: ["守不住就脱钩", "Decouple when overrun"], d: ["走到车厢连接处按住 [E] 拉杆 3 秒，甩掉最后一节车厢和上面的僵尸。全程只有 3 次，那节车厢里囤的枪也会一起丢。", "At a coupling hold [E] for 3 seconds to drop the last car and every zombie on it. Three uses per run, and guns stored in that car are lost.", "走到车厢连接处按住「拾取」3 秒拉杆，甩掉最后一节车厢和上面的僵尸。全程只有 3 次，那节车厢里囤的枪也会一起丢。", "At a coupling hold USE for 3 seconds to drop the last car and every zombie on it. Three uses per run, and guns stored in that car are lost."], info: 10 },
       { t: ["大站和 Boss", "Big stations and bosses"], d: ["第 5、10、15 波前是大站，可以三选一拿一个改装。这几波有 Boss：AWP 对它和重甲是数倍伤害。打完 15 波通关。", "Before waves 5, 10 and 15 you pick one of three mods. Those waves have a boss: the AWP does several times its damage to bosses and armoured zombies. Clear wave 15 to win."], info: 10 }
     ]
   };
