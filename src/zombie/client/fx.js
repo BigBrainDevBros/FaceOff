@@ -123,6 +123,7 @@
     var i = F.splatHead; F.splatHead = (i + 1) % MAXSPLAT;
     SPL.x[i] = x; SPL.y[i] = y + 0.012 + (i % 7) * 0.0012; SPL.z[i] = z; SPL.r[i] = r; SPL.a[i] = rnd(0, 6.28);
     SPL.life[i] = SPL.max[i] = life; SPL.c[i * 3] = col[0]; SPL.c[i * 3 + 1] = col[1]; SPL.c[i * 3 + 2] = col[2];
+    F.splatDirty = true;
   }
   function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
 
@@ -159,23 +160,32 @@
       ca[i * 3] = P[o + 17]; ca[i * 3 + 1] = P[o + 18]; ca[i * 3 + 2] = P[o + 19];
     }
     F.shard.count = F.shardOut.count = F.np;
-    F.shard.instanceMatrix.needsUpdate = F.shardOut.instanceMatrix.needsUpdate = true; F.shard.instanceColor.needsUpdate = true;
+    if (F.np > 0 || F.prevNp > 0) {
+      F.shard.instanceMatrix.needsUpdate = F.shardOut.instanceMatrix.needsUpdate = true;
+      F.shard.instanceColor.needsUpdate = true;
+    }
+    F.prevNp = F.np;
     void THREE;
   }
   function updateSplats(dt) {
-    var d = F.dummy, i, m = F.splat.instanceMatrix.array, ca = F.splat.instanceColor.array, k;
+    if (!F.splatDirty) return;
+    var d = F.dummy, i, m = F.splat.instanceMatrix.array, ca = F.splat.instanceColor.array, k, alive = 0;
     d.rotation.set(0, 0, 0);
     for (i = 0; i < MAXSPLAT; i++) {
       var s = 0;
       if (SPL.life[i] > 0) {
         SPL.life[i] -= dt;
-        s = SPL.life[i] <= 0 ? 0 : SPL.r[i] * Math.min(1, (SPL.max[i] - SPL.life[i]) / 0.12 + 0.2) * clamp(SPL.life[i] / 1.5, 0, 1);
+        if (SPL.life[i] > 0) {
+          alive++;
+          s = SPL.r[i] * Math.min(1, (SPL.max[i] - SPL.life[i]) / 0.12 + 0.2) * clamp(SPL.life[i] / 1.5, 0, 1);
+        }
       }
       d.position.set(SPL.x[i], SPL.y[i], SPL.z[i]); d.rotation.y = SPL.a[i]; d.scale.set(s + 1e-5, 1, s * 0.8 + 1e-5); d.updateMatrix();
       var e = d.matrix.elements; for (k = 0; k < 16; k++) m[i * 16 + k] = e[k];
       ca[i * 3] = SPL.c[i * 3]; ca[i * 3 + 1] = SPL.c[i * 3 + 1]; ca[i * 3 + 2] = SPL.c[i * 3 + 2];
     }
     F.splat.instanceMatrix.needsUpdate = true; F.splat.instanceColor.needsUpdate = true;
+    if (alive === 0) F.splatDirty = false;
   }
 
   // ---------------------------------------------------------------- bursts

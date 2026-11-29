@@ -61,6 +61,7 @@
     fx.disc = new THREE.CircleGeometry(1, 24); fx.disc.rotateX(-Math.PI / 2);
     fx.fireMat = new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.55, depthWrite: false });
     fx.fireCore = new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.8, depthWrite: false });
+    fx.cone = new THREE.ConeGeometry(0.18, 0.7, 5);
     fx.fires = new Map();
     fx.decoyMat = new THREE.MeshBasicMaterial({ color: 0xff2f6d, transparent: true, opacity: 0.5, depthWrite: false });
     fx.ring = new THREE.RingGeometry(0.85, 1, 32); fx.ring.rotateX(-Math.PI / 2);
@@ -88,9 +89,9 @@
     var a = new THREE.Mesh(fx.disc, fx.fireMat); a.scale.setScalar(e.radius); a.position.y = 0.05;
     var b = new THREE.Mesh(fx.disc, fx.fireCore); b.scale.setScalar(e.radius * 0.6); b.position.y = 0.07;
     g.add(a); g.add(b);
-    // flame tongues
+    // flame tongues (share pooled cone geometry to avoid GPU buffer leaks)
     for (var i = 0; i < 10; i++) {
-      var f = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.7, 5), i % 2 ? fx.fireMat : fx.fireCore);
+      var f = new THREE.Mesh(fx.cone, i % 2 ? fx.fireMat : fx.fireCore);
       var ang = i * 2.39, rr = e.radius * (0.2 + 0.7 * ((i * 37) % 10) / 10);
       f.position.set(Math.cos(ang) * rr, 0.35, Math.sin(ang) * rr); f.userData.ph = i;
       g.add(f);
@@ -132,17 +133,20 @@
   // ---- per frame -------------------------------------------------------------
   function frame(ctx) {
     var sim = ctx.sim, st = sim.state, en = st.enemies;
-    // remember positions of the previous tick for interpolation
+    // remember positions of the previous tick for interpolation (reuse pooled Maps to avoid horde GC stutter)
     if (st.tick !== R.lastTick) {
-      var keep = new Map();
+      if (!R.cur) R.cur = new Map();
+      var tmp = R.prev; R.prev = R.cur; R.cur = tmp;
+      R.cur.clear();
       for (var i = 0; i < en.length; i++) {
-        var z = en[i], p = R.cur && R.cur.get(z.id);
-        keep.set(z.id, p || [z.pos[0], z.pos[1], z.pos[2], z.yaw]);
+        var z = en[i], slot = R.prev.get(z.id);
+        if (!slot) R.prev.set(z.id, [z.pos[0], z.pos[1], z.pos[2], z.yaw]);
+        R.cur.set(z.id, [z.pos[0], z.pos[1], z.pos[2], z.yaw]);
       }
-      R.prev = keep;
-      var cur = new Map();
-      for (i = 0; i < en.length; i++) cur.set(en[i].id, [en[i].pos[0], en[i].pos[1], en[i].pos[2], en[i].yaw]);
-      R.cur = cur; R.lastTick = st.tick;
+      if (R.prev.size > en.length + 64) {
+        R.prev.forEach(function (_, id) { if (!R.cur.has(id)) R.prev.delete(id); });
+      }
+      R.lastTick = st.tick;
     }
     var a = ctx.net && ctx.net.role === "client" ? 1 : ctx.alpha || 0;
     var corp = Z.fx ? Z.fx.corpses() : [];

@@ -71,8 +71,16 @@
   }
   M.menu = { refresh: refresh, offer: offer, BLURB: BLURB };
   M.register({ install: function (ctx) {
-    var busy = false;
-    new MutationObserver(function () { if (busy) return; busy = true; try { refresh(); } finally { busy = false; } }).observe(ctx.ui, { childList: true, subtree: true });
+    var busy = false, raf = 0;
+    function schedule() {
+      if (busy || raf) return;
+      if (ctx.game && ctx.game.inMatch && !(ctx.hud && ctx.hud.paused)) return;
+      raf = requestAnimationFrame(function () {
+        raf = 0; busy = true;
+        try { refresh(); } finally { busy = false; }
+      });
+    }
+    new MutationObserver(schedule).observe(ctx.ui, { childList: true, subtree: true });
     refresh();
   } });
 })(typeof globalThis !== "undefined" ? globalThis : window);

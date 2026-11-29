@@ -8,7 +8,7 @@
 (function (Z) {
   "use strict";
   var L = Z.lib.L, T = Z.lib.T;
-  var SKILL = { easy: "low", normal: "mid", medium: "mid", hard: "high", expert: "high", pro: "high" };
+  var SKILL = { easy: "high", normal: "pro", medium: "pro", hard: "pro", expert: "pro", pro: "pro" };
 
   function players(opts) {
     var o = opts || {}, me = { name: o.playerName || T(L("你", "You")), team: 0, isBot: false };
@@ -20,7 +20,7 @@
     var bots = [];
     sim.state.players.forEach(function (p) {
       if (!p.isBot) return;
-      var b = Z.brain.makeBot({ id: p.id, seed: (seed | 0) + 17 * p.id, skill: SKILL[diff] || "mid", mate: 0 });
+      var b = Z.brain.makeBot({ id: p.id, seed: (seed | 0) + 17 * p.id, skill: SKILL[diff] || "pro", perkPolicy: "smart", mate: 0 });
       b.id = p.id;
       bots.push(b);
     });

@@ -119,6 +119,44 @@
     "bossMul": 4,
     "bossStops": true
   },
+  "weaponPenetration": {
+    "usp": {
+      "maxTargets": 2,
+      "bodyFalloff": 0.55,
+      "headFalloff": 0.72,
+      "armoredCost": 2,
+      "bossStops": true
+    },
+    "p90": {
+      "maxTargets": 2,
+      "bodyFalloff": 0.52,
+      "headFalloff": 0.7,
+      "armoredCost": 2,
+      "bossStops": true
+    },
+    "deagle": {
+      "maxTargets": 3,
+      "bodyFalloff": 0.72,
+      "headFalloff": 0.85,
+      "armoredCost": 2,
+      "bossStops": true
+    },
+    "ak47": {
+      "maxTargets": 3,
+      "bodyFalloff": 0.68,
+      "headFalloff": 0.82,
+      "armoredCost": 2,
+      "bossStops": true
+    },
+    "negev": {
+      "maxTargets": 4,
+      "bodyFalloff": 0.65,
+      "headFalloff": 0.8,
+      "armoredCost": 2,
+      "bossStops": true
+    }
+  },
+  "knifeHeadshotInstantKill": true,
   "utility": {
     "he": {
       "price": 150,

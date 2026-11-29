@@ -44,7 +44,7 @@
 
   function newPlayerStats() {
     return { kills: 0, hs: 0, knife: 0, dmg: 0, taken: 0, earned: 0, spent: 0, downs: 0, revives: 0, perks: [], charges: 0, down: null, ready: false,
-      byType: {}, byWeapon: {}, money: [], armorTier: 0 };
+      byType: {}, byWeapon: {}, money: [], armorTier: 0, stash: { weapons: [], ammo: {}, nextId: 1 } };
   }
 
   function init(sim) {
