@@ -1,14 +1,17 @@
 /*
  * src/zombie/client/main.js - client glue: starts runs, forwards the client
- * module callbacks to render / ui / audio, keeps local records.
+ * module callbacks to render / ui / audio, keeps local records and mid-run
+ * voluntary-leave save/resume snapshots.
  */
 (function (Z) {
   "use strict";
   var L = Z.lib.L, T = Z.lib.T;
-  var C = { ctx: null, active: false, run: null, offs: [], added: [] };
+  var C = { ctx: null, active: false, run: null, offs: [], added: [], _justSaved: false };
   var REC_KEY = "fo.zombie.records.v1";
+  var SAVE_KEY = "fo.zombie.save.v1";
 
   function lang() { try { return C.ctx.settings.get("lang") === "en" ? "en" : "zh"; } catch (e) { return "zh"; } }
+  function clone(v) { return JSON.parse(JSON.stringify(v)); }
 
   function install(ctx) {
     C.ctx = ctx; Z.ctx = ctx; Z.lang = lang();
@@ -36,6 +39,203 @@
     Z.ui.openLobby();
   }
 
+  // ---- voluntary-leave save / resume -----------------------------------------
+  function canSave(ctx) {
+    ctx = ctx || C.ctx;
+    if (!C.active || !ctx || !ctx.sim || !ctx.sim.state || !ctx.sim.state.zm) return false;
+    if (C.run && C.run.daily) return false;
+    if (Z.net && Z.net.active && Z.net.active()) return false;
+    var st = ctx.sim.state, me = (ctx.local && ctx.local()) || st.players[0];
+    if (!me || !me.alive || st.match.phase === "matchEnd") return false;
+    var ps = st.zm.pl[me.id];
+    if (ps && ps.down) return false;
+    return true;
+  }
+
+  function buildSnapshot(ctx) {
+    var sim = ctx.sim, st = sim.state, zm = st.zm;
+    var players = st.players.map(function (p) {
+      var ps = zm.pl[p.id] || {};
+      var stash = Z.shop && Z.shop.ensureStash ? Z.shop.ensureStash(st, p) : { weapons: [], ammo: {}, nextId: 1 };
+      return {
+        id: p.id, isBot: !!p.isBot, hp: Math.max(1, Math.round(p.hp || 100)), money: p.money | 0,
+        armor: Math.round(p.armor || 0), armorTier: Z.coop ? Z.coop.armorTier(st, p) : (ps.armorTier || 0),
+        slot: p.slot || "secondary",
+        inv: { primary: p.inv.primary || null, secondary: p.inv.secondary || null, utility: (p.inv.utility || []).slice() },
+        ammo: clone(p.ammo || {}),
+        stats: { kills: p.stats.kills | 0, headshots: p.stats.headshots | 0, damage: p.stats.damage | 0, shots: p.stats.shots | 0, hits: p.stats.hits | 0 },
+        zmPl: {
+          kills: ps.kills | 0, hs: ps.hs | 0, knife: ps.knife | 0, dmg: ps.dmg | 0, taken: ps.taken | 0,
+          earned: ps.earned | 0, spent: ps.spent | 0, downs: ps.downs | 0, revives: ps.revives | 0,
+          perks: (ps.perks || []).slice(), charges: ps.charges | 0,
+          byType: clone(ps.byType || {}), byWeapon: clone(ps.byWeapon || {}), money: (ps.money || []).slice(),
+          stash: clone(stash)
+        }
+      };
+    });
+    var drops = (st.drops || []).map(function (d) {
+      return { weapon: d.weapon, slot: d.slot, mag: d.mag | 0, reserve: d.reserve | 0, pos: d.pos.slice(), zo: d.zo != null ? d.zo : -1 };
+    });
+    return {
+      v: 1,
+      savedAt: Date.now(),
+      mapId: ctx.mapId || (C.run && C.run.mapId) || "train",
+      seed: st.seed | 0,
+      bot: st.players.length > 1 && !!st.players[1].isBot,
+      difficulty: (C.run && C.run.difficulty) || undefined,
+      zm: {
+        wave: zm.wave | 0, endless: !!zm.endless, kills: zm.kills | 0, nextId: zm.nextId || 1,
+        rngS: zm.rng ? zm.rng.s >>> 0 : 1, hpMul: zm.hpMul || 1, speedMul: zm.speedMul || 1,
+        phase: st.match.phase, timeLeft: st.match.timeLeft || 0,
+        station: zm.station ? clone(zm.station) : null,
+        trainCut: zm.train ? zm.train.cut | 0 : 0,
+        log: clone(zm.log || [])
+      },
+      players: players,
+      drops: drops
+    };
+  }
+
+  function saveProgress(ctx) {
+    ctx = ctx || C.ctx;
+    if (!canSave(ctx)) return null;
+    var snap = buildSnapshot(ctx);
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(snap)); } catch (e) { return null; }
+    return snap;
+  }
+
+  function loadSave() {
+    try {
+      var raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return null;
+      var s = JSON.parse(raw);
+      if (!s || s.v !== 1 || !s.zm || !Array.isArray(s.players) || !s.players.length) return null;
+      return s;
+    } catch (e) { return null; }
+  }
+
+  function clearSave() {
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+  }
+
+  function applySave(sim, snap) {
+    if (!sim || !sim.state || !sim.state.zm || !snap || !snap.zm) return false;
+    var st = sim.state, zm = st.zm, sz = snap.zm;
+    st.enemies.length = 0;
+    zm.queue.length = 0;
+    zm.alive = 0;
+    zm.endless = !!sz.endless;
+    zm.kills = sz.kills | 0;
+    zm.nextId = Math.max(1, sz.nextId | 0);
+    if (zm.rng) zm.rng.s = sz.rngS >>> 0;
+    zm.hpMul = sz.hpMul || 1;
+    zm.speedMul = sz.speedMul || 1;
+    zm.log = clone(sz.log || []);
+    zm.warned = false;
+
+    if (sz.phase === "victory") {
+      zm.wave = sz.wave | 0;
+      st.match.round = zm.wave;
+      st.match.phase = "victory";
+      st.match.timeLeft = 0;
+      zm.result = "win";
+      zm.station = null;
+    } else if (sz.phase === "combat") {
+      // Resume cleanly in a 10s prep intermission right before the wave that was in progress
+      zm.wave = Math.max(0, (sz.wave | 0) - 1);
+      st.match.round = zm.wave;
+      st.match.phase = "intermission";
+      st.match.timeLeft = 10;
+      zm.station = null;
+    } else {
+      zm.wave = sz.wave | 0;
+      st.match.round = zm.wave;
+      st.match.phase = "intermission";
+      st.match.timeLeft = Math.max(8, sz.timeLeft || 15);
+      zm.station = sz.station ? clone(sz.station) : null;
+    }
+
+    // Restore decoupled train cars if any
+    if (Z.train && zm.train && sz.trainCut > 0 && sim._zr && sim._zr.layout && sim._zr.layout.couplings) {
+      var L0 = sim._zr.layout;
+      var cut = Math.min(sz.trainCut | 0, L0.couplings.length);
+      for (var cIdx = 0; cIdx < cut; cIdx++) {
+        sim.world.setDynamicEnabled("zt_cut" + cIdx, true);
+      }
+      zm.train.cut = cut;
+      sim._zr.cutX = cut > 0 ? L0.couplings[cut - 1].wallX : null;
+      sim._zr.fieldKey = "";
+    }
+
+    // Restore players (inventory, ammo, money, HP, armor, perks, stash, stats)
+    for (var i = 0; i < st.players.length && i < snap.players.length; i++) {
+      var p = st.players[i], sp = snap.players[i], ps = zm.pl[p.id];
+      p.alive = true;
+      p.hp = Math.max(1, Math.min(100, sp.hp || 100));
+      p.money = Math.max(0, sp.money | 0);
+      if (p.inv.primary) sim._fo.take(p, "primary");
+      if (p.inv.secondary) sim._fo.take(p, "secondary");
+      p.inv.utility = (sp.inv && Array.isArray(sp.inv.utility)) ? sp.inv.utility.slice() : [];
+      if (sp.inv && sp.inv.secondary) {
+        var sam = sp.ammo && sp.ammo[sp.inv.secondary];
+        sim._fo.give(p, sp.inv.secondary, sam ? { mag: sam.mag | 0, reserve: sam.reserve | 0 } : { mag: 0, reserve: 0 });
+      }
+      if (sp.inv && sp.inv.primary) {
+        var pam = sp.ammo && sp.ammo[sp.inv.primary];
+        sim._fo.give(p, sp.inv.primary, pam ? { mag: pam.mag | 0, reserve: pam.reserve | 0 } : { mag: 0, reserve: 0 });
+      }
+      if (sp.ammo) {
+        for (var wid in sp.ammo) {
+          if (p.ammo[wid]) { p.ammo[wid].mag = sp.ammo[wid].mag | 0; p.ammo[wid].reserve = sp.ammo[wid].reserve | 0; }
+        }
+      }
+      var wantSlot = sp.slot && (sp.slot === "knife" || p.inv[sp.slot]) ? sp.slot : (p.inv.primary ? "primary" : p.inv.secondary ? "secondary" : "knife");
+      sim._fo.sw(p, wantSlot, true);
+      if (Z.coop && sp.armorTier > 0 && sp.armor > 0) Z.coop.setArmor(sim, p, sp.armorTier, sp.armor, "restore");
+      else if (Z.coop) Z.coop.setArmor(sim, p, 0, 0, "restore");
+      if (sp.stats) {
+        p.stats.kills = sp.stats.kills | 0; p.stats.headshots = sp.stats.headshots | 0;
+        p.stats.damage = sp.stats.damage | 0; p.stats.shots = sp.stats.shots | 0; p.stats.hits = sp.stats.hits | 0;
+      }
+      if (ps && sp.zmPl) {
+        var zp = sp.zmPl;
+        ps.kills = zp.kills | 0; ps.hs = zp.hs | 0; ps.knife = zp.knife | 0;
+        ps.dmg = zp.dmg | 0; ps.taken = zp.taken | 0; ps.earned = zp.earned | 0; ps.spent = zp.spent | 0;
+        ps.downs = zp.downs | 0; ps.revives = zp.revives | 0;
+        ps.perks = Array.isArray(zp.perks) ? zp.perks.slice() : [];
+        ps.charges = zp.charges | 0; ps.down = null; ps.ready = false;
+        ps.byType = clone(zp.byType || {}); ps.byWeapon = clone(zp.byWeapon || {}); ps.money = (zp.money || []).slice();
+        ps.stash = zp.stash ? clone(zp.stash) : { weapons: [], ammo: {}, nextId: 1 };
+      }
+    }
+
+    // Restore ground guns
+    st.drops.length = 0;
+    if (Array.isArray(snap.drops)) {
+      for (var d = 0; d < snap.drops.length; d++) {
+        var dr = snap.drops[d];
+        var nd = sim._fo.drop({ weapon: dr.weapon, slot: dr.slot, mag: dr.mag | 0, reserve: dr.reserve | 0, attach: null }, dr.pos.slice(), false);
+        nd.zo = dr.zo != null ? dr.zo : -1;
+      }
+    }
+    return true;
+  }
+
+  async function resumeSaved() {
+    var snap = loadSave();
+    if (!snap) return false;
+    await start({ mapId: snap.mapId, bot: !!snap.bot, seed: snap.seed, difficulty: snap.difficulty, _resume: snap });
+    return true;
+  }
+
+  function saveAndQuit() {
+    var snap = saveProgress(C.ctx);
+    C._justSaved = !!snap;
+    var h = C.ctx && C.ctx.modules && C.ctx.modules.hud;
+    if (snap && h && h.toast) h.toast(T(L("进度已保存（第 {w} 波）", "Progress saved (Wave {w})"), { w: Math.max(1, snap.zm.phase === "intermission" ? snap.zm.wave + 1 : snap.zm.wave) }), "");
+    quit();
+  }
+
   // register generated maps (train / lift) in the game's map table and asset memory
   async function ensureMap(id) {
     var g = C.ctx.game;
@@ -50,6 +250,7 @@
     if (opts.seed == null || isNaN(opts.seed)) opts.seed = (Math.random() * 1e9) | 0;
     if (!(await ensureMap(opts.mapId))) opts.mapId = "range";
     C.run = opts;
+    C._justSaved = false;
     Z.ui.closePanel();
     try {
       await c.game.startMatch({ gameMode: "zombie", mapId: opts.mapId, seed: opts.seed, zbot: opts.bot, zdaily: opts.daily || null, difficulty: opts.difficulty });
@@ -61,7 +262,7 @@
       if (c.modules.hud && c.modules.hud.toast) c.modules.hud.toast(T(L("开局失败：", "Start failed: ")) + e.message, "bad");
     }
   }
-  function restart() { var r = Object.assign({}, C.run || {}); if (!r.daily) r.seed = (Math.random() * 1e9) | 0; start(r); }
+  function restart() { var r = Object.assign({}, C.run || {}); delete r._resume; if (!r.daily) r.seed = (Math.random() * 1e9) | 0; start(r); }
   function quit() { var c = C.ctx; c.game.quitMatch(); }
 
   function addWeaponsToTable() {
@@ -94,8 +295,16 @@
   function onMatchStart(ctx) {
     C.ctx = ctx;
     if (ctx.gameMode !== "zombie" || !ctx.sim || !ctx.sim.state.zm) { C.active = false; return; }
-    C.active = true; Z.lang = lang();
+    C.active = true; Z.lang = lang(); C._justSaved = false;
     addWeaponsToTable();
+    if (C.run && C.run._resume) {
+      var snap = C.run._resume;
+      delete C.run._resume;
+      if (applySave(ctx.sim, snap)) {
+        var h = ctx.modules && ctx.modules.hud;
+        if (h && h.toast) h.toast(T(L("已恢复存档 · 准备迎接第 {w} 波", "Save restored · ready for Wave {w}"), { w: ctx.sim.state.zm.wave + 1 }), "");
+      }
+    }
     Z.render.start(ctx);
     if (Z.fx) Z.fx.start(ctx);
     Z.ui.setHudVisible(true);
@@ -120,9 +329,19 @@
     // kill hit marker, streak, corpses, shards, hit/kill sounds, multikill: Z.fx binds its own listeners
     ev.on("zombie:pickup", function (e) { if (e.playerId === me()) Z.ui.moneyPop(T(L("+{n} 发 {w}", "+{n} {w} rounds"), { n: e.rounds, w: e.weapon })); });
     ev.on("zombie:perk", function (e) { if (e.playerId === me()) Z.ui.announce(T(Z.perks.BY[e.perk].name), T(Z.perks.BY[e.perk].desc), false, 2400); });
+    ev.on("zombie:stash", function (e) {
+      if (e.playerId !== me()) return;
+      var h = C.ctx.modules && C.ctx.modules.hud, N = Z.data.ITEM_NAMES;
+      if (!h || !h.toast) return;
+      var wn = e.weapon ? T(N[e.weapon] || L(e.weapon, e.weapon)) : "";
+      if (e.action === "cycle" || e.action === "equip") h.toast(T(L("已切换：{w}（{m}/{r}）", "Equipped: {w} ({m}/{r})"), { w: wn, m: e.mag, r: e.reserve }), "");
+      else if (e.action === "put") h.toast(T(L("已存入军火库：{w}", "Stored in stash: {w}"), { w: wn }), "");
+      else if (e.action === "ammoTake") h.toast(T(L("从军火库补充 +{n} 发 {w}", "Withdrew +{n} {w} rounds from stash"), { n: e.rounds, w: wn }), "");
+      else if (e.action === "sweep") h.toast(T(L("已收纳 {n} 把地面武器到军火库", "Swept {n} ground weapon(s) into stash"), { n: e.count }), "");
+    });
     ev.on("eco:buyFailed", function (e) {
       if (e.playerId !== me()) return;
-      var R = { money: L("钱不够", "Not enough money"), zone: L("回到商店区域才能买", "Go back to the shop"), phase: L("只能在休息时间购买", "Only between waves"), full: L("备弹已满", "Reserve full"), noGun: L("先买这把枪", "Buy that gun first"), groundCap: L("地上的枪太多了", "Too many ground guns"), lowerTier: L("不能买比身上更低级的护甲", "Lower tier than the one you wear"), armorFull: L("护甲是满的", "Armour is already full") };
+      var R = { money: L("钱不够", "Not enough money"), zone: L("回到商店区域才能买", "Go back to the shop"), phase: L("只能在休息时间购买", "Only between waves"), full: L("备弹已满", "Reserve full"), noGun: L("先买这把枪", "Buy that gun first"), groundCap: L("地上的枪太多了", "Too many ground guns"), lowerTier: L("不能买比身上更低级的护甲", "Lower tier than the one you wear"), armorFull: L("护甲是满的", "Armour is already full"), stashFull: L("军火库武器已满（上限 12 把）", "Stash is full (max 12 weapons)"), stashEmpty: L("军火库里没有可切换的武器", "No weapons in stash to switch") };
       var h = C.ctx.modules.hud; if (h && h.toast) h.toast(T(R[e.reason] || L("买不了", "Can't buy")), "bad");
     });
     ev.on("zombie:armor", function (e) {
@@ -134,11 +353,14 @@
       else if (e.change === "repair") h.toast(T(L("护甲已修好", "Armour repaired")), "");
     });
     ev.on("eco:buy", function (e) {
-      if (e.playerId !== me() || e.where !== "ground") return;
-      var h = C.ctx.modules.hud; if (h && h.toast) h.toast(T(L("身上已有同类枪，新枪放在脚下", "Slot full: the new gun is at your feet")), "");
+      if (e.playerId !== me()) return;
+      var h = C.ctx.modules.hud; if (!h || !h.toast) return;
+      if (e.where === "ground") h.toast(T(L("身上已有同类枪，新枪放在脚下", "Slot full: the new gun is at your feet")), "");
+      else if (e.where === "stash") h.toast(T(L("已存入军火库", "Added to stash")), "");
     });
     ev.on("zombie:victory", function () { setTimeout(function () { Z.ui.openEnd({}); }, 1500); });
     ev.on("zombie:end", function (e) {
+      clearSave();
       var info = saveRecord(e);
       if (Z.daily) info = Z.daily.onEnd(C.ctx, e, info) || info;
       setTimeout(function () { Z.ui.openEnd(info); }, 1800);
@@ -170,6 +392,12 @@
   }
   function onMatchEnd(ctx) {
     if (!C.active) return;
+    if (!C._justSaved && canSave(ctx)) {
+      var snap = saveProgress(ctx);
+      var h = ctx && ctx.modules && ctx.modules.hud;
+      if (snap && h && h.toast) h.toast(T(L("已自动保存当前进度", "Run progress saved")), "");
+    }
+    C._justSaved = false;
     C.active = false;
     if (Z.fx) Z.fx.stop();
     Z.render.stop(); Z.ui.setHudVisible(false); Z.ui.closePanel();
@@ -187,7 +415,8 @@
     return start({ mapId: p.get("zmap") || p.get("map") || "train", bot: p.has("zbot"), seed: p.has("seed") ? +p.get("seed") : undefined });
   }
 
-  Z.client = { install: install, open: open, start: start, restart: restart, quit: quit, maps: maps, shopLabel: shopLabel, records: records,
+  Z.client = { install: install, open: open, start: start, restart: restart, quit: quit, maps: maps, mapLabel: mapLabel, shopLabel: shopLabel, records: records,
+    canSave: canSave, saveProgress: saveProgress, loadSave: loadSave, clearSave: clearSave, applySave: applySave, resumeSaved: resumeSaved, saveAndQuit: saveAndQuit,
     onMatchStart: onMatchStart, onMatchEnd: onMatchEnd, update: update, onMapChange: onMapChange, fromParams: fromParams,
     active: function () { return C.active; }, state: C };
 })(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});

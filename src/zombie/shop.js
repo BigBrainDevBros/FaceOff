@@ -100,8 +100,169 @@
     sim._fo.emit("eco:buy", { playerId: p.id, item: id, cost: r.price, money: p.money, where: where });
   }
 
+  var STASH_MAX_WEAPONS = 12, STASH_AMMO_MULT = 3;
+
+  function ensureStash(st, p) {
+    var ps = st.zm && st.zm.pl[p.id];
+    if (!ps) return null;
+    if (!ps.stash) ps.stash = { weapons: [], ammo: {}, nextId: 1 };
+    if (!Array.isArray(ps.stash.weapons)) ps.stash.weapons = [];
+    if (!ps.stash.ammo || typeof ps.stash.ammo !== "object") ps.stash.ammo = {};
+    if (!ps.stash.nextId) ps.stash.nextId = 1;
+    return ps.stash;
+  }
+
+  function stashAmmoCap(wid) {
+    var wc = Z.cfg.weapons[wid];
+    return wc ? wc.reserveMax * STASH_AMMO_MULT : 0;
+  }
+
+  function pullStashAmmo(p, stash, wid) {
+    var wc = Z.cfg.weapons[wid], am = p.ammo[wid];
+    if (!wc || !am) return 0;
+    var banked = stash.ammo[wid] | 0;
+    if (banked <= 0 || am.reserve >= wc.reserveMax) return 0;
+    var take = Math.min(banked, wc.reserveMax - am.reserve);
+    am.reserve += take;
+    stash.ammo[wid] = banked - take;
+    if (stash.ammo[wid] <= 0) delete stash.ammo[wid];
+    return take;
+  }
+
+  function stashAction(sim, p, cmd) {
+    var st = sim.state, stash = ensureStash(st, p);
+    if (!stash || !p.alive) return;
+    var fail = function (r) { sim._fo.emit("eco:buyFailed", { playerId: p.id, item: "!stash_" + cmd, reason: r }); };
+
+    if (cmd === "cycle") {
+      var slot = (p.slot === "secondary" || p.slot === "primary") ? p.slot : (p.inv.primary ? "primary" : "secondary");
+      var idx = -1;
+      for (var i = 0; i < stash.weapons.length; i++) if (stash.weapons[i].slot === slot) { idx = i; break; }
+      if (idx < 0) {
+        // Fallback to any stashed weapon if active slot has none
+        if (!stash.weapons.length) return fail("stashEmpty");
+        idx = 0;
+        slot = stash.weapons[0].slot;
+      }
+      var next = stash.weapons.splice(idx, 1)[0];
+      var curW = p.inv[slot];
+      if (curW) {
+        var curAm = p.ammo[curW] || { mag: 0, reserve: 0 };
+        stash.weapons.push({ id: stash.nextId++, weapon: curW, slot: slot, mag: curAm.mag | 0, reserve: curAm.reserve | 0 });
+        sim._fo.take(p, slot);
+      }
+      sim._fo.give(p, next.weapon, { mag: next.mag, reserve: next.reserve });
+      pullStashAmmo(p, stash, next.weapon);
+      sim._fo.sw(p, slot, true);
+      sim._fo.emit("zombie:stash", { playerId: p.id, action: "cycle", weapon: next.weapon, slot: slot, mag: p.ammo[next.weapon].mag, reserve: p.ammo[next.weapon].reserve });
+      return;
+    }
+
+    if (cmd.slice(0, 4) === "put_") {
+      var slot2 = cmd.slice(4);
+      if (slot2 !== "primary" && slot2 !== "secondary") return fail("unknown");
+      var w2 = p.inv[slot2];
+      if (!w2) return fail("noGun");
+      if (stash.weapons.length >= STASH_MAX_WEAPONS) return fail("stashFull");
+      var am2 = p.ammo[w2] || { mag: 0, reserve: 0 };
+      stash.weapons.push({ id: stash.nextId++, weapon: w2, slot: slot2, mag: am2.mag | 0, reserve: am2.reserve | 0 });
+      sim._fo.take(p, slot2);
+      if (p.slot === slot2) sim._fo.sw(p, p.inv.primary ? "primary" : p.inv.secondary ? "secondary" : "knife", true);
+      sim._fo.emit("zombie:stash", { playerId: p.id, action: "put", weapon: w2, slot: slot2 });
+      return;
+    }
+
+    if (cmd.slice(0, 6) === "equip_") {
+      var targetId = +cmd.slice(6), eIdx = -1;
+      for (var j = 0; j < stash.weapons.length; j++) if (stash.weapons[j].id === targetId) { eIdx = j; break; }
+      if (eIdx < 0) return fail("unknown");
+      var ent = stash.weapons.splice(eIdx, 1)[0];
+      var prevW = p.inv[ent.slot];
+      if (prevW) {
+        var prevAm = p.ammo[prevW] || { mag: 0, reserve: 0 };
+        stash.weapons.push({ id: stash.nextId++, weapon: prevW, slot: ent.slot, mag: prevAm.mag | 0, reserve: prevAm.reserve | 0 });
+        sim._fo.take(p, ent.slot);
+      }
+      sim._fo.give(p, ent.weapon, { mag: ent.mag, reserve: ent.reserve });
+      pullStashAmmo(p, stash, ent.weapon);
+      sim._fo.sw(p, ent.slot, true);
+      sim._fo.emit("zombie:stash", { playerId: p.id, action: "equip", weapon: ent.weapon, slot: ent.slot, mag: p.ammo[ent.weapon].mag, reserve: p.ammo[ent.weapon].reserve });
+      return;
+    }
+
+    if (cmd.slice(0, 4) === "buy_") {
+      var widB = cmd.slice(4), wcB = Z.cfg.weapons[widB];
+      if (!wcB || widB === "usp") return fail("unknown");
+      if (!shopOpen(st)) return fail("phase");
+      if (!inShop(sim, p)) return fail("zone");
+      if (stash.weapons.length >= STASH_MAX_WEAPONS) return fail("stashFull");
+      if (p.money < wcB.price) return fail("money");
+      p.money -= wcB.price;
+      if (st.zm.pl[p.id]) st.zm.pl[p.id].spent += wcB.price;
+      var slB = widB === "deagle" ? "secondary" : "primary";
+      stash.weapons.push({ id: stash.nextId++, weapon: widB, slot: slB, mag: 0, reserve: 0 });
+      sim._fo.emit("eco:buy", { playerId: p.id, item: widB, cost: wcB.price, money: p.money, where: "stash" });
+      sim._fo.emit("zombie:stash", { playerId: p.id, action: "buy", weapon: widB, slot: slB });
+      return;
+    }
+
+    if (cmd.slice(0, 9) === "ammo_buy_") {
+      var widA = cmd.slice(9), wcA = Z.cfg.weapons[widA];
+      if (!wcA) return fail("unknown");
+      if (!shopOpen(st)) return fail("phase");
+      if (!inShop(sim, p)) return fail("zone");
+      var capA = stashAmmoCap(widA), curA = stash.ammo[widA] | 0;
+      if (curA >= capA) return fail("full");
+      if (p.money < wcA.magazinePrice) return fail("money");
+      p.money -= wcA.magazinePrice;
+      if (st.zm.pl[p.id]) st.zm.pl[p.id].spent += wcA.magazinePrice;
+      stash.ammo[widA] = Math.min(capA, curA + wcA.magazineRounds);
+      sim._fo.emit("eco:buy", { playerId: p.id, item: "am_" + widA, cost: wcA.magazinePrice, money: p.money, where: "stash" });
+      sim._fo.emit("zombie:stash", { playerId: p.id, action: "ammoBuy", weapon: widA, banked: stash.ammo[widA] });
+      return;
+    }
+
+    if (cmd.slice(0, 10) === "ammo_take_") {
+      var widT = cmd.slice(10);
+      var took = pullStashAmmo(p, stash, widT);
+      if (took <= 0) return fail("full");
+      sim._fo.emit("zombie:stash", { playerId: p.id, action: "ammoTake", weapon: widT, rounds: took, banked: stash.ammo[widT] || 0 });
+      return;
+    }
+
+    if (cmd.slice(0, 9) === "ammo_put_") {
+      var widP = cmd.slice(9), wcP = Z.cfg.weapons[widP], amP = p.ammo[widP];
+      if (!wcP || !amP || amP.reserve <= 0) return fail("noGun");
+      var capP = stashAmmoCap(widP), curP = stash.ammo[widP] | 0;
+      var move = Math.min(amP.reserve, capP - curP);
+      if (move <= 0) return fail("full");
+      amP.reserve -= move;
+      stash.ammo[widP] = curP + move;
+      sim._fo.emit("zombie:stash", { playerId: p.id, action: "ammoPut", weapon: widP, rounds: move, banked: stash.ammo[widP] });
+      return;
+    }
+
+    if (cmd === "sweep") {
+      if (!shopOpen(st)) return fail("phase");
+      if (!inShop(sim, p)) return fail("zone");
+      var swept = 0;
+      for (var dIdx = st.drops.length - 1; dIdx >= 0 && stash.weapons.length < STASH_MAX_WEAPONS; dIdx--) {
+        var dr = st.drops[dIdx];
+        if (dr.zo != null && dr.zo >= 0 && dr.zo !== p.id) continue;
+        if (Math.hypot(dr.pos[0] - p.pos[0], dr.pos[2] - p.pos[2]) > 4.5 || Math.abs(dr.pos[1] - p.pos[1]) > 1.8) continue;
+        stash.weapons.push({ id: stash.nextId++, weapon: dr.weapon, slot: dr.slot, mag: dr.mag | 0, reserve: dr.reserve | 0 });
+        st.drops.splice(dIdx, 1);
+        sim._fo.emit("drop:remove", { id: dr.id });
+        swept++;
+      }
+      if (swept > 0) sim._fo.emit("zombie:stash", { playerId: p.id, action: "sweep", count: swept });
+      return;
+    }
+  }
+
   function action(sim, p, a) {
     var st = sim.state, zm = st.zm;
+    if (a.slice(0, 6) === "stash_") return stashAction(sim, p, a.slice(6));
     if (a.slice(0, 4) === "perk") return Z.perks.pick(sim, p, +a.slice(4));
     if (a === "endless" && st.match.phase === "victory") return Z.waves.goEndless(sim);
     if (a === "finish" && st.match.phase === "victory") return Z.waves.finish(sim, "win");
@@ -160,7 +321,19 @@
       if (d.mag < def.mag) d.mag++;
       else if (d.reserve < wc.reserveMax) d.reserve++;
     }
+    // Arms cache perk also refills weapons stored in the dedicated stash
+    for (var pid in zm.pl) {
+      var ps = zm.pl[pid];
+      if (!ps || ps.perks.indexOf("stash") < 0 || !ps.stash || !ps.stash.weapons) continue;
+      for (var s = 0; s < ps.stash.weapons.length; s++) {
+        var sw = ps.stash.weapons[s], swc = Z.cfg.weapons[sw.weapon], sdef = sim.data.weapons[sw.weapon];
+        if (!swc || !sdef) continue;
+        if (sw.mag < sdef.mag) sw.mag++;
+        else if (sw.reserve < swc.reserveMax) sw.reserve++;
+      }
+    }
   }
 
-  Z.shop = { buy: buy, check: check, repairPrice: repairPrice, inShop: inShop, knockDrops: knockDrops, updateDrops: updateDrops, placeOnGround: placeOnGround };
+  Z.shop = { buy: buy, check: check, repairPrice: repairPrice, inShop: inShop, knockDrops: knockDrops, updateDrops: updateDrops, placeOnGround: placeOnGround,
+    ensureStash: ensureStash, stashAmmoCap: stashAmmoCap, STASH_MAX_WEAPONS: STASH_MAX_WEAPONS };
 })(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});
