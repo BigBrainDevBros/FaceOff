@@ -26,7 +26,7 @@ PACK_SUFFIX = ");"
 DEFAULT_PACK_COUNT = 3
 COMPRESS_RATIO_THRESHOLD = 0.98
 # Extra source trees packed into the bundle: (repo-relative dir, bundle prefix).
-DEFAULT_EXTRA_SOURCES = [("src/zombie", "assets/zombie")]
+DEFAULT_EXTRA_SOURCES = [("src/zombie", "assets/zombie"), ("src/meta", "assets/meta")]
 # Lazily loaded pack: zombie-mode runtime and resources, fetched only when the player enters
 # zombie mode (see src/zombie/entry.js). Not listed in index.html, not counted in boot.js TOTAL.
 LAZY_PACK = "zombie-pack.js"

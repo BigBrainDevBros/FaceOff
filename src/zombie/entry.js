@@ -1,5 +1,6 @@
 /*
  * src/zombie/entry.js - the only zombie file in the main pack.
+ * It also starts the menu-level extras in src/meta (see loadMeta below).
  *
  * Loaded by the game's client loader module (patch P19). It adds the menu
  * entries (僵尸模式 / 每日挑战) and, on first use, loads the separate zombie pack
@@ -119,10 +120,27 @@
     });
   }
 
+  // ---- menu-level extras (src/meta): tutorials, mode blurbs, feedback, shells and paints ----
+  // Small files in the main pack, evaluated at startup in manifest order. A failure here
+  // must never keep the game from starting, so it is logged and ignored.
+  var metaReady = null;
+  function loadMeta(c) {
+    if (metaReady) return metaReady;
+    metaReady = (async function () {
+      var man = JSON.parse(await text("assets/meta/manifest.json"));
+      for (var i = 0; i < man.files.length; i++) await runScript("assets/meta/" + man.files[i]);
+      if (root._foM && root._foM.install) root._foM.install(c);
+      return root._foM;
+    })().catch(function (e) { console.error("[meta] load failed", e); return null; });
+    return metaReady;
+  }
+  function meta(fn, a, b) { var M = root._foM; if (M && M.ctx && M[fn]) { try { M[fn](a, b); } catch (e) { console.error("[meta] " + fn, e); } } }
+
   // forwarded client-module callbacks (see P19); inactive until the runtime is loaded
   hooks.client = {
     init: function (c) {
       ctx = c;
+      loadMeta(c);
       var st = document.createElement("style");
       st.textContent = STYLE;
       document.head.appendChild(st);
@@ -133,9 +151,9 @@
       if (p && (p.has("zombie") || p.has("zbench") || p.has("zdaily"))) load().then(function () { Z.client.fromParams(p); });
     },
     onMapChange: function (c) { return Z.client && Z.client.onMapChange ? Z.client.onMapChange(c) : undefined; },
-    onMatchStart: function (c) { if (Z.client && Z.client.onMatchStart) Z.client.onMatchStart(c); },
-    onMatchEnd: function (c) { if (Z.client && Z.client.onMatchEnd) Z.client.onMatchEnd(c); },
-    update: function (dt, c) { if (Z.client && Z.client.update) Z.client.update(dt, c); }
+    onMatchStart: function (c) { if (Z.client && Z.client.onMatchStart) Z.client.onMatchStart(c); meta("onMatchStart", c); },
+    onMatchEnd: function (c) { if (Z.client && Z.client.onMatchEnd) Z.client.onMatchEnd(c); meta("onMatchEnd", c); },
+    update: function (dt, c) { if (Z.client && Z.client.update) Z.client.update(dt, c); meta("update", dt, c); }
   };
   Z.entry = { load: load, open: open, lang: lang };
 })();

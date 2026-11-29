@@ -39,6 +39,7 @@
     "client/daily.js",
     "client/bench.js",
     "client/fx.js",
+    "client/tutorial.js",
     "client/main.js"
   ]
 }

@@ -314,6 +314,8 @@
     if (Z.liftView) Z.liftView.start(ctx);
     bind(ctx.sim);
     if (Z.daily) Z.daily.onMatchStart(ctx, C.run);
+    // first zombie run: the zombie tutorial (engine in src/meta/tutorial.js)
+    if (Z.tutorial && !(ctx.net && ctx.net.role === "client")) Z.tutorial.maybeStart(C.run);
   }
 
   function bind(sim) {
