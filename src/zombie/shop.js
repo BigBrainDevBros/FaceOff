@@ -6,6 +6,9 @@
  *   am_<weapon>   one magazine for a gun you carry (reserve capped per gun)
  *   he|flash|smoke|decoy|molotov   utilities (per-kind and total caps)
  *   revive        self-revive charge (solo only)
+ *   armor1..3     body armour (light / medium / heavy): a higher tier replaces the one
+ *                 worn, the same tier repairs it (repairPriceFrac x price x missing share),
+ *                 a lower tier is refused
  *   !perk0..2     pick a mod at a big station
  *   !endless / !finish   after wave 15
  *   !ready        skip the rest of the break (solo, or both players ready)
@@ -44,6 +47,13 @@
       var have = p.inv.utility.filter(function (u) { return u === id; }).length;
       if (have >= c.utility[id].maxPerKind + bonus) return { ok: false, reason: "utilDup", item: item, price: price };
       if (p.inv.utility.length >= c.utility.maxTotal + bonus) return { ok: false, reason: "utilCap", item: item, price: price };
+    } else if (item.kind === "armor") {
+      var cur = Z.coop.armorTier(st, p);
+      if (item.tier < cur) return { ok: false, reason: "lowerTier", item: item, price: price };
+      if (item.tier === cur) {
+        if (p.armor >= c.armor.durability) return { ok: false, reason: "armorFull", item: item, price: price };
+        price = repairPrice(p, item);
+      }
     } else if (item.kind === "revive") {
       if (st.players.length > 1) return { ok: false, reason: "solo", item: item, price: price };
       var ps2 = zm.pl[p.id], cap = c.selfRevive.maxCharges + (ps2.perks.indexOf("medic") >= 0 ? 1 : 0);
@@ -51,6 +61,12 @@
     }
     if (p.money < price) return { ok: false, reason: "money", item: item, price: price };
     return { ok: true, item: item, price: price };
+  }
+
+  // repair: a share of the tier price, scaled by the missing durability
+  function repairPrice(p, item) {
+    var ac = Z.cfg.armor, miss = Math.max(0, ac.durability - (p.armor || 0)) / ac.durability;
+    return Math.max(ac.minRepairPrice || 0, Math.round(item.price * ac.repairPriceFrac * miss));
   }
 
   function placeOnGround(sim, p, weapon, slot, mag, reserve) {
@@ -80,6 +96,7 @@
       am.reserve = Math.min(wc.reserveMax, am.reserve + item.rounds);
     } else if (item.kind === "utility") p.inv.utility.push(item.id);
     else if (item.kind === "revive") ps.charges++;
+    else if (item.kind === "armor") Z.coop.setArmor(sim, p, item.tier, Z.cfg.armor.durability, item.tier === Z.coop.armorTier(st, p) ? "repair" : "buy");
     sim._fo.emit("eco:buy", { playerId: p.id, item: id, cost: r.price, money: p.money, where: where });
   }
 
@@ -145,5 +162,5 @@
     }
   }
 
-  Z.shop = { buy: buy, check: check, inShop: inShop, knockDrops: knockDrops, updateDrops: updateDrops, placeOnGround: placeOnGround };
+  Z.shop = { buy: buy, check: check, repairPrice: repairPrice, inShop: inShop, knockDrops: knockDrops, updateDrops: updateDrops, placeOnGround: placeOnGround };
 })(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});

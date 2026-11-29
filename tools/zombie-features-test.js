@@ -163,6 +163,164 @@ function throwUtil(kind, setup) {
   ok(charged || b.st === 'charge', 'boss charges');
   ok(Math.hypot(g.pos[0] - g0[0], g.pos[2] - g0[2]) > 0.5 || sim.state.drops.indexOf(g) < 0, 'boss knocks the ground gun away');
 }
+// ---- hit reaction (knockback, stagger) and the client events -----------------------------
+{
+  const r = newRun(5); toCombat(r); clearBoard(r.sim);
+  const sim = r.sim, p = r.p, HR = C.hitReact, g = sim._zr.g;
+  const dir = openDir(sim, p.pos);
+  ok(!!dir, 'found an open line for the hit reaction test');
+  const at = (m) => [p.pos[0] + dir[0] * m, p.pos[1], p.pos[2] + dir[1] * m];
+  const d3 = [dir[0], 0, dir[1]];
+  const evs = []; ['zombie:damage', 'zombie:death', 'zombie:multikill', 'eco:reward'].forEach((n) => sim.events.on(n, (e) => evs.push([n, e])));
+  const hit = (z, wid, part, amount) => Z.combat.damageZombie(sim, z, amount == null ? 1 : amount, p, wid, part, { dir: d3, hitPos: [z.pos[0], z.pos[1] + 1, z.pos[2]], push: Z.combat.pushFor(wid, part) });
+  // normal zombie: deagle body hit -> pushed 0.30 m, staggered
+  let z = place(sim, 'normal', at(4)); const x0 = z.pos.slice();
+  evs.length = 0; hit(z, 'deagle', 'body');
+  const moved = Math.hypot(z.pos[0] - x0[0], z.pos[2] - x0[2]);
+  ok(Math.abs(moved - HR.push.deagle) < 0.011, 'deagle pushes ' + HR.push.deagle + ' m (' + moved.toFixed(3) + ')');
+  ok((z.pos[0] - x0[0]) * dir[0] + (z.pos[2] - x0[2]) * dir[1] > 0, 'push goes along the bullet');
+  ok(Math.abs(z.sg - (sim.state.time + HR.stagger.time)) < 1e-9, 'hit staggers for ' + HR.stagger.time + ' s');
+  eq(Z.combat.staggerMul(z, sim.state.time), HR.stagger.speedMul, 'staggered speed factor');
+  const de = evs.find((e) => e[0] === 'zombie:damage')[1];
+  ok(de.dir.length === 3 && de.hitPos.length === 3 && Math.abs(de.force - HR.push.deagle) < 0.011 && de.killed === false, 'zombie:damage payload ' + JSON.stringify(de));
+  // headshot x1.5; stagger is refreshed, not stacked
+  const x1 = z.pos.slice(); const sg1 = z.sg; hit(z, 'ak47', 'head');
+  ok(Math.abs(Math.hypot(z.pos[0] - x1[0], z.pos[2] - x1[2]) - HR.push.ak47 * HR.headPushMul) < 0.011, 'headshot push x' + HR.headPushMul);
+  ok(z.sg === sg1 && Z.combat.staggerMul(z, sim.state.time) === HR.stagger.speedMul, 'stagger refreshed, slow does not stack');
+  // the stagger wears off
+  r.step(Math.ceil(HR.stagger.time / sim.dt) + 1);
+  eq(Z.combat.staggerMul(z, sim.state.time), 1, 'stagger wears off');
+  // a staggered zombie walks slower
+  const walkFor = (stag) => { const q = place(sim, 'normal', at(9)); q.yaw = Math.atan2(dir[0], dir[1]); const a = q.pos.slice(); for (let i = 0; i < 8; i++) { if (stag) q.sg = sim.state.time + 1; r.step(1); } const m = Math.hypot(q.pos[0] - a[0], q.pos[2] - a[2]); q.st = 'dead'; sim.state.zm.alive--; return m; };
+  const mFree = walkFor(false), mStag = walkFor(true);
+  ok(mStag < mFree * 0.6 && mStag > 0, 'staggered zombie is slowed (' + mStag.toFixed(3) + ' vs ' + mFree.toFixed(3) + ')');
+  // armoured 40 % push, half stagger; boss none
+  const a = place(sim, 'armored', at(6)); const ax = a.pos.slice(); hit(a, 'deagle', 'body');
+  ok(Math.abs(Math.hypot(a.pos[0] - ax[0], a.pos[2] - ax[2]) - HR.push.deagle * HR.typePushMul.armored) < 0.011, 'armoured takes 40 % of the push');
+  ok(Math.abs(a.sg - (sim.state.time + HR.stagger.time * 0.5)) < 1e-9, 'armoured: half the stagger');
+  const b = place(sim, 'boss', at(10)); const bx = b.pos.slice(); hit(b, 'awp', 'body');
+  ok(b.pos[0] === bx[0] && b.pos[2] === bx[2] && !b.sg, 'boss: no push, no stagger');
+  // exploder with a lit fuse: not delayed
+  const ex = place(sim, 'exploder', at(7)); ex.st = 'fuse'; ex.t = sim.state.time; hit(ex, 'usp', 'body');
+  ok(!ex.sg, 'lit exploder is not staggered');
+  ex.st = 'dead'; sim.state.zm.alive--;
+  // a push never goes into a wall: find a walkable cell with a wall right behind it
+  let wall = null;
+  for (let i = 0; i < g.N && !wall; i += 1) {
+    if (isNaN(g.hy[i])) continue;
+    const c = Z.nav.nodePos(g, i);
+    for (const v of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (Z.nav.walkable(g, c[0] + v[0] * 0.35, c[1], c[2] + v[1] * 0.35) >= 0 && Z.nav.walkable(g, c[0] + v[0] * 0.75, c[1], c[2] + v[1] * 0.75) < 0 &&
+          Z.nav.walkable(g, c[0] - v[0] * 1.5, c[1], c[2] - v[1] * 1.5) >= 0) { wall = { c, v }; break; }
+    }
+  }
+  ok(!!wall, 'found a wall edge');
+  if (wall) {
+    const w = place(sim, 'normal', wall.c); const w0 = w.pos.slice();
+    Z.combat.damageZombie(sim, w, 1, p, 'awp', 'body', { dir: [wall.v[0], 0, wall.v[1]], push: 0.9 });
+    const dm = Math.hypot(w.pos[0] - w0[0], w.pos[2] - w0[2]);
+    ok(dm < 0.75 && Z.nav.walkable(g, w.pos[0], w.pos[1], w.pos[2]) >= 0, 'push towards a wall is shortened and stays walkable (' + dm.toFixed(2) + ' m)');
+    w.st = 'dead'; sim.state.zm.alive--;
+  }
+  // kill: death payload, reward with pos
+  evs.length = 0;
+  const k = place(sim, 'normal', at(5)); k.hp = 10; hit(k, 'deagle', 'head', 50);
+  const dth = evs.find((e) => e[0] === 'zombie:death'), rw = evs.find((e) => e[0] === 'eco:reward' && e[1].reason === 'zkill'), kd = evs.find((e) => e[0] === 'zombie:damage');
+  ok(dth && dth[1].part === 'head' && dth[1].overkill === 40 && Math.abs(dth[1].force - HR.push.deagle * HR.headPushMul * HR.deathForceMul) < 0.011 && typeof dth[1].yaw === 'number' && dth[1].hitPos.length === 3, 'zombie:death payload ' + JSON.stringify(dth && dth[1]));
+  ok(kd && kd[1].killed === true && kd[1].force === 0, 'killing hit: killed true, force 0');
+  ok(rw && rw[1].pos.length === 3 && rw[1].pos[1] > k.pos[1] + 1, 'eco:reward zkill has a chest-height pos ' + JSON.stringify(rw && rw[1].pos));
+  // HE: one blast multi-kill; molotov kills are not counted
+  for (const q of sim.state.enemies) if (!q.keeper && q.st !== 'dead') { q.st = 'dead'; sim.state.zm.alive--; }
+  evs.length = 0;
+  const c3 = at(6); const trio = [0, 1, 2].map((i) => { const q = place(sim, 'normal', [c3[0] + (i - 1) * 0.5 * dir[1], c3[1], c3[2] - (i - 1) * 0.5 * dir[0]]); q.hp = 5; return q; });
+  Z.items.onDetonate(sim, { kind: 'he', pos: [c3[0], c3[1] + 0.3, c3[2]], owner: 0, id: 9001 });
+  const mk = evs.filter((e) => e[0] === 'zombie:multikill');
+  ok(trio.every((q) => q.st === 'dead'), 'HE kills the trio');
+  ok(mk.length === 1 && mk[0][1].count === 3 && mk[0][1].kind === 'blast' && mk[0][1].weapon === 'he' && mk[0][1].by === 0, 'HE multikill ' + JSON.stringify(mk.map((e) => e[1])));
+  const hd = evs.find((e) => e[0] === 'zombie:death')[1];
+  ok(hd.force === HR.blastDeathForce.he && Math.abs(Math.hypot(...hd.dir) - 1) < 0.01, 'blast death: force and direction from the source ' + JSON.stringify(hd));
+  evs.length = 0;
+  const fire = { id: 9002, pos: at(8), until: sim.state.time + 5, owner: 0 }; sim.state.zm.fires.push(fire);
+  const duo = [place(sim, 'normal', at(8)), place(sim, 'normal', [at(8)[0] + 0.3 * dir[1], at(8)[1], at(8)[2] - 0.3 * dir[0]])]; duo.forEach((q) => { q.hp = 1; q.st = 'stun'; q.su = 1e9; });
+  r.step(2);
+  ok(duo.every((q) => q.st === 'dead') && !evs.some((e) => e[0] === 'zombie:multikill'), 'molotov kills are not a multikill');
+  sim.state.zm.fires.length = 0;
+}
+// ---- body armour: shop, damage reduction, wear, aim punch ------------------------------------
+{
+  const AC = C.armor, T = AC.tiers;
+  const r = newRun(3), sim = r.sim, p = r.p;
+  const evs = []; ['zombie:armor', 'eco:buyFailed', 'eco:buy', 'zombie:playerHit'].forEach((n) => sim.events.on(n, (e) => evs.push([n, e])));
+  const buy = (id) => { r.into(p); evs.length = 0; sim.step(r.cmds({ 0: { buy: [id] } })); const f = evs.find((e) => e[0] === 'eco:buyFailed'); return f ? f[1].reason : 'ok'; };
+  ok(['armor1', 'armor2', 'armor3'].every((id, i) => { const it = sim.data.economy.items.find((x) => x.id === id); return it && it.kind === 'armor' && it.group === 'gear' && it.tier === i + 1 && it.price === T[i + 1].price; }), 'three armour items in the shop');
+  ok(Z.data.ITEM_NAMES.armor1 && Z.data.ITEM_NAMES.armor3, 'armour item names');
+  p.money = 5000;
+  eq(buy('armor1'), 'ok', 'buy light armour');
+  eq(p.money, 5000 - T[1].price, 'light armour price');
+  ok(Z.coop.armorTier(sim.state, p) === 1 && p.armor === AC.durability && p.armorType === 'light' && sim.state.zm.pl[0].armorTier === 1, 'tier 1 worn, full durability, base fields set');
+  ok(evs.some((e) => e[0] === 'zombie:armor' && e[1].change === 'buy' && e[1].tier === 1 && e[1].hp === 100), 'zombie:armor buy event');
+  eq(buy('armor1'), 'armorFull', 'same tier at full durability is refused');
+  p.armor = 50; const m0 = p.money;
+  eq(Z.shop.check(sim, p, 'armor1').price, Math.round(T[1].price * AC.repairPriceFrac * 0.5), 'repair price = 50 % x missing share');
+  eq(buy('armor1'), 'ok', 'repair the same tier');
+  ok(p.armor === 100 && m0 - p.money === Math.round(T[1].price * AC.repairPriceFrac * 0.5) && evs.some((e) => e[0] === 'zombie:armor' && e[1].change === 'repair'), 'repaired to full for the reduced price');
+  const m1 = p.money; eq(buy('armor3'), 'ok', 'upgrade to heavy');
+  ok(Z.coop.armorTier(sim.state, p) === 3 && p.armor === 100 && m1 - p.money === T[3].price, 'heavy replaces light at full price');
+  const m2 = p.money; eq(buy('armor2'), 'lowerTier', 'a lower tier is refused'); eq(p.money, m2, 'refusal costs nothing');
+}
+{
+  // reduction, wear, break, punch ordering, punch moves the shot
+  const AC = C.armor, T = AC.tiers;
+  const hitWith = (tier, amount, weapon) => {
+    const r = newRun(8); toCombat(r); clearBoard(r.sim);
+    const p = r.p, sim = r.sim;
+    if (tier) Z.coop.setArmor(sim, p, tier, AC.durability, 'buy');
+    p.hp = 100; p.punchP = 0; p.punchY = 0;
+    const evs = []; ['zombie:armor', 'zombie:playerHit'].forEach((n) => sim.events.on(n, (e) => evs.push([n, e])));
+    Z.coop.damagePlayer(sim, p, amount, [p.pos[0] + 1, p.pos[1], p.pos[2]], weapon || 'zombie');
+    return { r, p, sim, evs, lost: 100 - p.hp, punchP: p.punchP, punchY: p.punchY };
+  };
+  const res = [0, 1, 2, 3].map((t) => hitWith(t, 20));
+  res.forEach((x, t) => eq(x.lost, Math.round(20 * (1 - T[t].reduce)), 'tier ' + t + ' takes ' + Math.round((1 - T[t].reduce) * 100) + ' % of zombie damage'));
+  ok(res[0].punchP > res[1].punchP && res[1].punchP > res[2].punchP && res[2].punchP > res[3].punchP && res[3].punchP > 0, 'aim punch: none > 1 > 2 > 3 (' + res.map((x) => x.punchP.toFixed(2)).join(' > ') + ')');
+  ok(res.every((x) => Math.abs(x.punchY) <= x.punchP * AC.punch.yawFrac + 1e-9), 'punch is mostly upward, small yaw');
+  const ph = res[2].evs.find((e) => e[0] === 'zombie:playerHit');
+  ok(ph && ph[1].armorTier === 2 && Math.abs(ph[1].punch - res[2].punchP) < 0.002 && ph[1].absorbed === 6 && ph[1].armorHp === 94, 'zombie:playerHit payload ' + JSON.stringify(ph && ph[1]));
+  eq(res[1].p.armor, AC.durability - Math.round(20 * T[1].reduce * AC.wearPerAbsorbed), 'armour wears by the absorbed damage');
+  const boss = hitWith(0, 34, 'boss');
+  ok(boss.punchP > res[0].punchP && boss.punchP <= AC.punch.cap, 'a boss hit punches harder, capped (' + boss.punchP.toFixed(2) + ')');
+  const fire = hitWith(1, 20, 'molotov');
+  ok(fire.lost === 20 && fire.p.armor === 100 && fire.punchP === 0, 'armour does not protect against molotov fire, no punch');
+  // determinism of the punch (zombie RNG)
+  const again = hitWith(2, 20);
+  ok(again.punchP === res[2].punchP && again.punchY === res[2].punchY, 'punch is deterministic');
+  // break
+  const b = hitWith(1, 0.0001); b.p.armor = 2; b.evs.length = 0;
+  Z.coop.damagePlayer(b.sim, b.p, 20, b.p.pos, 'zombie');
+  ok(Z.coop.armorTier(b.sim.state, b.p) === 0 && b.p.armor === 0 && b.p.armorType === null && b.evs.some((e) => e[0] === 'zombie:armor' && e[1].change === 'break' && e[1].tier === 0 && e[1].prev === 1), 'armour breaks at 0 durability');
+  // downed and revived: what is left stays
+  const d = hitWith(2, 0.0001); d.p.armor = 60; d.p.hp = 5;
+  Z.coop.damagePlayer(d.sim, d.p, 50, d.p.pos, 'zombie');
+  const left = d.p.armor;
+  ok(!d.p.alive && left < 60 && left > 0, 'downed with armour left (' + left + ')');
+  Z.coop.revive(d.sim, d.p, 40, 'team');
+  ok(d.p.armor === left && Z.coop.armorTier(d.sim.state, d.p) === 2, 'revived player keeps the armour that was left');
+  // armour persists into the next wave
+  d.sim.state.zm.queue.length = 0; for (const q of d.sim.state.enemies) if (q.st !== 'dead') Z.combat.kill(d.sim, q, null, 'he', 'body');
+  d.r.step(64 * 2);
+  ok(d.sim.state.match.phase === 'intermission' && d.p.armor === left && Z.coop.armorTier(d.sim.state, d.p) === 2, 'armour stays across waves');
+  // the punch moves the shot, not only the camera: fire the same shot with and without a hit
+  const shotY = (hit) => {
+    const r = newRun(9); toCombat(r); clearBoard(r.sim); const p = r.p, sim = r.sim;
+    for (let i = 0; i < 40; i++) r.step(1, { 0: { pitch: 0 } });
+    let dir = null; sim.events.on('weapon:fire', (e) => { if (e.playerId === 0 && !dir) dir = e.dir; });
+    if (hit) Z.coop.damagePlayer(sim, p, 10, p.pos, 'zombie');
+    r.step(1, { 0: { pitch: 0, buttons: 1 } });
+    return dir ? dir[1] : null;
+  };
+  const y0 = shotY(false), y1 = shotY(true);
+  ok(y0 != null && y1 != null && y1 > y0 + Math.sin(1 * Math.PI / 180), 'aim punch kicks the shot up (' + y0 + ' -> ' + y1 + ')');
+}
 // ---- endless ----------------------------------------------------------------------------
 {
   const r = newRun(6); const sim = r.sim, zm = sim.state.zm;

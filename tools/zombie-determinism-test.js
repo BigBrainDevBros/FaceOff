@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Determinism checks for the daily challenge and online duo:
-//  - the daily rules depend only on the UTC date;
+//  - the daily rules depend only on the Beijing-time date (UTC+8);
 //  - a run is a pure function of (seed, daily rules, commands): replaying the recorded
 //    commands (sent through JSON, like the online code does) into a fresh sim gives the
 //    same state hash every 10 s, and a second run of the scripted player too;
@@ -25,7 +25,9 @@ ok(a.seed !== c.seed, 'next day -> new seed');
 ok(a.map === 'train', 'daily map is the train');
 const seen = new Set(); for (let d = 1; d <= 28; d++) seen.add(Z.daily.forDate('2026-02-' + String(d).padStart(2, '0')).mod);
 ok(seen.size >= 4, 'modifiers rotate (' + [...seen].join(',') + ')');
-ok(Z.daily.today(Date.UTC(2026, 10, 28, 23, 59)).date === '2026-11-28' && Z.daily.today(Date.UTC(2026, 10, 29, 0, 1)).date === '2026-11-29', 'the day switches at 00:00 UTC');
+ok(Z.daily.today(Date.UTC(2026, 10, 28, 15, 59)).date === '2026-11-28' && Z.daily.today(Date.UTC(2026, 10, 28, 16, 1)).date === '2026-11-29', 'the day switches at 00:00 Beijing time (16:00 UTC)');
+ok(Z.daily.today(Date.UTC(2026, 10, 28, 23, 59)).date === '2026-11-29' && Z.daily.today(Date.UTC(2026, 10, 28, 0, 1)).date === '2026-11-28', 'UTC midnight does not flip the day');
+ok(Z.daily.today(Date.UTC(2026, 11, 31, 16, 0)).date === '2027-01-01', 'year rolls over at Beijing midnight');
 
 // ---- runs ---------------------------------------------------------------------------------
 function play(players, daily, source) {

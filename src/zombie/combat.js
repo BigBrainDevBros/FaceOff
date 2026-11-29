@@ -9,6 +9,13 @@
  * multiplier x part multiplier (zombie head table) x zombie type body multiplier.
  * AWP: zombie penetration by slots relative to the current wave's normal zombie
  * max HP (config awpPenetration), armoured zombies use two slots, bosses stop it.
+ *
+ * Hit reaction (config hitReact): a bullet / knife hit pushes the zombie along the
+ * horizontal shot direction (only onto walkable cells, never through walls) and
+ * slows it for a moment (z.sg = stagger end time). Bosses take neither, armoured
+ * zombies 40 % of the push and half the stagger.
+ * Multi-kills: kills of one shot or one blast are counted in a kill group kept in
+ * sim._zr (not state); `zombie:multikill` is emitted when the group closes.
  */
 (function (Z) {
   "use strict";
@@ -81,6 +88,7 @@
     if (rs === 0) {
       shot.key = key; shot.slot = 0;
       shapeShot(sim, p, def, wid, d);
+      openShot(sim, p, wid);
     }
     var en = st.enemies, hits = [];
     for (var i = 0; i < en.length; i++) {
@@ -108,7 +116,7 @@
         if (hh.part !== "head") dmg *= Z.zombies.tcfg(zz.type).bodyMul;
         shot.slot += zz.type === "armored" ? pen.armoredThickness : 1;
       } else dmg = bulletDamage(st, p, def, wid, hh.part, zz, dist, wallMul);
-      var dealt = pred ? 0 : damageZombie(sim, zz, dmg, p, wid, hh.part, { dist: dist });
+      var dealt = pred ? 0 : damageZombie(sim, zz, dmg, p, wid, hh.part, { dist: dist, dir: d, hitPos: to, push: pushFor(wid, hh.part) });
       traces.push({ to: to, hit: "player", victim: -1, zombie: zz.id, part: hh.part, damage: Math.round(dealt), penetrated: false, distance: +dist.toFixed(2) });
       if (!pred) p.stats.hits++;
       if (!awp) return true;
@@ -142,7 +150,9 @@
     var dmg = (heavy ? V.damage : first ? V.first : V.damage) * (1 + 0.06 * Math.max(0, st.zm.wave - 1));
     if (best.part === "head") dmg *= 1.5;
     var pred = sim._fo.pred();
-    var dealt = pred ? 0 : damageZombie(sim, best.z, dmg, p, "knife", best.part, { dist: best.t });
+    flushShot(sim);
+    var hp0 = [o[0] + d[0] * best.t, o[1] + d[1] * best.t, o[2] + d[2] * best.t];
+    var dealt = pred ? 0 : damageZombie(sim, best.z, dmg, p, "knife", best.part, { dist: best.t, dir: d, hitPos: hp0, push: pushFor("knife", best.part) });
     fs.lastShotAt = st.time; fs.nextFireAt = st.time + V.rate;
     sim._fo.emit("weapon:fire", { playerId: p.id, weapon: "knife", origin: o.slice(), dir: d.slice(), shotIndex: 0, kick: [0, 0], recoil: [0, 0],
       scoped: false, zoom: 0, ads: 0, sight: null, melee: true, heavy: heavy, silenced: true, spread: 0,
@@ -150,18 +160,114 @@
     return true;
   }
 
+  function HR() { return Z.cfg.hitReact; }
+  function r3(v) { return Math.round(v * 1000) / 1000; }
+  function chest(z) { return [r3(z.pos[0]), r3(z.pos[1] + Z.zombies.tcfg(z.type).height * 0.72), r3(z.pos[2])]; }
+  // base push distance of a hit (before the zombie type factor)
+  function pushFor(wid, part) {
+    var hr = HR(), b = hr && hr.push[wid] || 0;
+    return part === "head" ? b * hr.headPushMul : b;
+  }
+  function typePush(z) { var m = HR().typePushMul[z.type]; return m == null ? 1 : m; }
+  // unit direction of a hit: the shot direction, or from the blast source to the zombie
+  function hitDir(z, info) {
+    if (info.dir) { var l = Math.hypot(info.dir[0], info.dir[1], info.dir[2]) || 1; return [r3(info.dir[0] / l), r3(info.dir[1] / l), r3(info.dir[2] / l)]; }
+    if (info.src) {
+      var c = chest(z), dx = c[0] - info.src[0], dy = c[1] - info.src[1], dz = c[2] - info.src[2], d = Math.hypot(dx, dy, dz);
+      if (d > 1e-3) return [r3(dx / d), r3(dy / d), r3(dz / d)];
+    }
+    return [0, 1, 0];
+  }
+
+  // push z up to `dist` m along the horizontal of dir; walkable cells only, stops short of
+  // walls, ledges and the decoupled end of the train. Returns the distance moved.
+  function knock(sim, z, dir, dist) {
+    var hx = dir[0], hz = dir[2], hl = Math.hypot(hx, hz);
+    if (dist <= 0 || hl < 1e-4) return 0;
+    if (z.st !== "walk" && z.st !== "atk" && z.st !== "stun" && z.st !== "fuse") return 0;
+    hx /= hl; hz /= hl;
+    var g = sim._zr.g, cut = sim._zr.cutX, stepL = HR().pushStep || 0.1, moved = 0, x = z.pos[0], y = z.pos[1], zz = z.pos[2];
+    while (moved < dist - 1e-6) {
+      var s = Math.min(stepL, dist - moved), nx = x + hx * s, nz = zz + hz * s;
+      var n = Z.nav.walkable(g, nx, y, nz);
+      if (n < 0 || (cut != null && nx < cut)) break;
+      x = nx; zz = nz; y = g.hy[n]; moved += s;
+    }
+    if (moved < 1e-3) return 0;
+    if (!sim.world.lineClear([z.pos[0], z.pos[1] + 0.4, z.pos[2]], [x, y + 0.4, zz], { solidOnly: true })) return 0;
+    z.pos[0] = x; z.pos[1] = y; z.pos[2] = zz;
+    return r3(moved);
+  }
+  function stagger(sim, z) {
+    var sc = HR().stagger, m = sc.typeTimeMul[z.type], t = sc.time * (m == null ? 1 : m);
+    if (t <= 0 || z.st === "fuse") return;
+    z.sg = Math.max(z.sg || 0, sim.state.time + t); // refreshed, never stacked
+  }
+  // speed factor of a staggered zombie (used by zombies.js movement)
+  function staggerMul(z, time) { return z.sg && time < z.sg ? HR().stagger.speedMul : 1; }
+
+  // kill groups (multi-kills): one per shot (kind "pierce") and per blast (kind "blast")
+  function openShot(sim, p, wid) {
+    if (!sim._zr) return;
+    flushShot(sim);
+    sim._zr.mk = { tick: sim.state.tick, by: p.id, weapon: wid, kind: "pierce", n: 0 };
+  }
+  function flushShot(sim) {
+    var g = sim._zr && sim._zr.mk;
+    if (!g) return;
+    sim._zr.mk = null;
+    if (g.n >= 2) sim._fo.emit("zombie:multikill", { by: g.by, count: g.n, weapon: g.weapon, kind: g.kind });
+  }
+  // nested blasts (exploder chains) count into the outermost blast
+  function openBlast(sim, by, weapon) {
+    var R = sim._zr, prev = R.bk || null;
+    if (prev) return null;
+    R.bk = { by: by, weapon: weapon, kind: "blast", n: 0 };
+    return R.bk;
+  }
+  function closeBlast(sim, g) {
+    if (!g) return;
+    sim._zr.bk = null;
+    if (g.n >= 2) sim._fo.emit("zombie:multikill", { by: g.by, count: g.n, weapon: g.weapon, kind: g.kind });
+  }
+  function countKill(sim, info) {
+    var R = sim._zr;
+    if (info.blast && R.bk) R.bk.n++;
+    else if (!info.blast && !info.burn && R.mk && R.mk.tick === sim.state.tick) R.mk.n++;
+  }
+
   // apply damage; returns damage dealt (clamped to remaining hp)
+  // info: { dist, dir, hitPos, push (base push m), src (blast source), blast, burn }
   function damageZombie(sim, z, amount, by, weapon, part, info) {
     var st = sim.state;
     if (z.st === "dead" || amount <= 0) return 0;
-    var dealt = Math.min(z.hp, amount);
+    info = info || {};
+    var hp0 = z.hp, dealt = Math.min(z.hp, amount), killed = z.hp - amount <= 0;
     z.hp -= amount;
     if (by) { var ps = st.zm.pl[by.id]; if (ps) ps.dmg += dealt; by.stats.damage += dealt; }
+    var dir = hitDir(z, info), hitPos = info.hitPos ? [r3(info.hitPos[0]), r3(info.hitPos[1]), r3(info.hitPos[2])] : chest(z), force = 0;
+    if (!killed && info.push) {
+      force = knock(sim, z, dir, info.push * typePush(z));
+      stagger(sim, z);
+    }
     sim._fo.emit("zombie:damage", { id: z.id, type: z.type, amount: Math.round(dealt), hp: Math.max(0, Math.round(z.hp)), part: part,
-      headshot: part === "head", by: by ? by.id : null, weapon: weapon, pos: z.pos.slice() });
+      headshot: part === "head", by: by ? by.id : null, weapon: weapon, pos: z.pos.slice(), dir: dir, hitPos: hitPos, force: force, killed: killed });
     if (z.st === "stun" || z.st === "walk") z.ht = st.time; // hit flinch for the renderer
-    if (z.hp <= 0) kill(sim, z, by, weapon, part, info || {});
+    if (killed) {
+      info.dirOut = dir; info.hitPosOut = hitPos; info.overkill = Math.round(amount - hp0);
+      kill(sim, z, by, weapon, part, info);
+    }
     return dealt;
+  }
+
+  // ragdoll push of a kill for the client (not applied to the sim)
+  function deathForce(z, weapon, part, info) {
+    var hr = HR(), tm = typePush(z);
+    if (tm <= 0) return 0;
+    if (info.blast || info.burn) return hr.blastDeathForce[weapon] || 0;
+    var f = pushFor(weapon, part) * hr.deathForceMul * tm;
+    if (weapon === "awp") f = Math.max(f, hr.awpDeathForceMin);
+    return r3(f);
   }
 
   function addMoney(sim, p, amount, reason, extra) {
@@ -189,11 +295,14 @@
       if (weapon === "knife") r *= Z.cfg.rewards.knifeKillMultiplier;
       if (zm.rewardMul && zm.rewardMul !== 1) r = Math.round(r * zm.rewardMul);
       if (hs && hasPerk(st, by.id, "bounty")) r += 20;
-      addMoney(sim, by, r, "zkill", { zombie: z.id, type: z.type, weapon: weapon, headshot: hs });
+      addMoney(sim, by, r, "zkill", { zombie: z.id, type: z.type, weapon: weapon, headshot: hs, pos: chest(z) });
       if (weapon === "knife" && hasPerk(st, by.id, "vamp") && by.alive) by.hp = Math.min(100, by.hp + 20);
     }
-    sim._fo.emit("zombie:death", { id: z.id, type: z.type, by: by ? by.id : null, weapon: weapon, headshot: hs, pos: z.pos.slice(), blast: !!info.blast });
-    if (z.type === "exploder" && !info.noBlast) Z.zombies.explode(sim, z, c.deathBlast, "death");
+    countKill(sim, info);
+    sim._fo.emit("zombie:death", { id: z.id, type: z.type, by: by ? by.id : null, weapon: weapon, headshot: hs, pos: z.pos.slice(), blast: !!info.blast,
+      dir: info.dirOut || hitDir(z, info), hitPos: info.hitPosOut || chest(z), force: deathForce(z, weapon, part, info), part: part || "body", yaw: r3(z.yaw),
+      overkill: info.overkill || 0 });
+    if (z.type === "exploder" && !info.noBlast) Z.zombies.explode(sim, z, c.deathBlast, "death", by ? by.id : (sim._zr.mk && sim._zr.mk.tick === st.tick ? sim._zr.mk.by : null));
     // ammo drop
     var ad = Z.cfg.rewards.ammoDrop;
     if (z.type !== "boss" && lib.rnd(zm.rng) < ad.chance * (zm.dropMul || 1)) {
@@ -232,5 +341,6 @@
   }
 
   Z.combat = { trace: trace, melee: melee, damageZombie: damageZombie, kill: kill, addMoney: addMoney, onRemoved: onRemoved,
-    updatePickups: updatePickups, hasPerk: hasPerk, normalMaxHp: normalMaxHp, bulletDamage: bulletDamage, partMul: partMul };
+    updatePickups: updatePickups, hasPerk: hasPerk, normalMaxHp: normalMaxHp, bulletDamage: bulletDamage, partMul: partMul,
+    knock: knock, pushFor: pushFor, staggerMul: staggerMul, flushShot: flushShot, openBlast: openBlast, closeBlast: closeBlast, chest: chest };
 })(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});

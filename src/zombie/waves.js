@@ -44,7 +44,7 @@
 
   function newPlayerStats() {
     return { kills: 0, hs: 0, knife: 0, dmg: 0, taken: 0, earned: 0, spent: 0, downs: 0, revives: 0, perks: [], charges: 0, down: null, ready: false,
-      byType: {}, byWeapon: {}, money: [] };
+      byType: {}, byWeapon: {}, money: [], armorTier: 0 };
   }
 
   function init(sim) {
@@ -203,6 +203,7 @@
   function step(sim, cmds) {
     var st = sim.state, zm = st.zm;
     if (!zm) return;
+    Z.combat.flushShot(sim); // the shots of this tick are resolved: report multi-kills
     var ph = st.match.phase;
     if (ph === "combat") spawnTick(sim);
     if (ph === "combat" || ph === "intermission") {

@@ -192,6 +192,15 @@
       }
       if (zm.wave >= 3 && can(c.utility.he.price) && !p.inv.utility.includes('he')) out.push('he');
       if (sim.state.players.length === 1 && zm.wave >= 4 && can(c.selfRevive.price) && !zm.pl[p.id].charges) out.push('revive');
+      // body armour: light once there is a real gun, medium with the Negev or from wave 7, heavy from wave 10
+      if (c.armor && p.inv.primary) {
+        const cur = Z.coop.armorTier(sim.state, p), T = c.armor.tiers;
+        const want = Math.min(T.length - 1, zm.wave >= 10 ? 3 : (p.inv.primary === 'negev' || zm.wave >= 7) ? 2 : 1);
+        let buy = null;
+        for (let t = want; t > cur; t--) if (money >= T[t].price) { buy = t; break; }
+        if (buy && can(T[buy].price)) out.unshift(T[buy].id);
+        else if (cur > 0 && p.armor < c.armor.durability * 0.7 && can(Z.shop.repairPrice(p, { price: T[cur].price }))) out.unshift(T[cur].id);
+      }
       return out.slice(0, 8);
     }
 

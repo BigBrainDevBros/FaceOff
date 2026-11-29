@@ -13,7 +13,7 @@
     var U = Z.ui, d = Z.daily.today(), m = Z.daily.mod(d.mod), rec = load(), mine = rec[d.date];
     var p = U.panel("zb-daily");
     var past = Object.keys(rec).sort().reverse().slice(0, 7);
-    p.innerHTML = "<h2>" + T(L("每日挑战", "DAILY CHALLENGE")) + "<small>" + d.date + " UTC</small></h2>" +
+    p.innerHTML = "<h2>" + T(L("每日挑战", "DAILY CHALLENGE")) + "<small>" + d.date + " " + T(L("北京时间", "Beijing time")) + "</small></h2>" +
       "<p>" + T(L("今天所有人打同一局：同一张图、同一个种子、同一套改装选项。", "Everybody plays the same run today: same map, same seed, same mod offers.")) + "</p>" +
       "<h3>" + T(L("今日规则", "TODAY")) + "</h3><p><b style='color:#ffd166'>" + U.esc(T(m.name)) + "</b> · " + U.esc(T(m.desc)) + " · " + T(L("列车", "Train")) + "</p>" +
       "<h3>" + T(L("今日最好成绩", "YOUR BEST TODAY")) + "</h3><p>" + (mine ? T(L("第 {w} 波 · {k} 杀 · 尝试 {n} 次", "Wave {w} · {k} kills · {n} tries"), { w: mine.wave, k: mine.kills, n: mine.tries }) : T(L("还没打过", "Not played yet"))) + "</p>" +

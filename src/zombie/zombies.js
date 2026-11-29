@@ -110,8 +110,9 @@
     Z.coop.damagePlayer(sim, p, amount, from, weapon || "zombie");
   }
 
-  function explode(sim, z, cfgB, why) {
-    var st = sim.state, c = cfgB, wm = waveDmgMul(st.zm.wave);
+  // byId: player whose shot set off a death blast (multi-kill credit only; the kills stay unowned)
+  function explode(sim, z, cfgB, why, byId) {
+    var st = sim.state, c = cfgB, wm = waveDmgMul(st.zm.wave), grp = Z.combat.openBlast(sim, byId == null ? null : byId, "exploder");
     sim._fo.emit("zombie:explode", { id: z.id, pos: z.pos.slice(), radius: c.radius, why: why });
     for (var i = 0; i < st.players.length; i++) {
       var p = st.players[i];
@@ -123,8 +124,9 @@
       var o = st.enemies[k];
       if (o === z || o.st === "dead") continue;
       var dd = Math.hypot(o.pos[0] - z.pos[0], o.pos[2] - z.pos[2]);
-      if (dd < c.radius && Math.abs(o.pos[1] - z.pos[1]) < 2) Z.combat.damageZombie(sim, o, c.zombie * waveHpMul(st.zm.wave) * (1 - 0.5 * dd / c.radius), null, "exploder", "body", { blast: true });
+      if (dd < c.radius && Math.abs(o.pos[1] - z.pos[1]) < 2) Z.combat.damageZombie(sim, o, c.zombie * waveHpMul(st.zm.wave) * (1 - 0.5 * dd / c.radius), null, "exploder", "body", { blast: true, src: [z.pos[0], z.pos[1] + 0.9, z.pos[2]] });
     }
+    Z.combat.closeBlast(sim, grp);
   }
 
   // per-tick update of all zombies
@@ -200,7 +202,7 @@
         continue;
       }
       // movement
-      var speed = c.speed * (zm.speedMul || 1), mx = 0, mz = 0;
+      var speed = c.speed * (zm.speedMul || 1) * Z.combat.staggerMul(z, time), mx = 0, mz = 0;
       var node = Z.nav.nearestWalkable(g, z.pos[0], z.pos[1], z.pos[2], 2);
       var lure = z.type !== "boss" ? Z.items.lureFor(sim, z) : null;
       var f = lure ? lure.field : R.field;
