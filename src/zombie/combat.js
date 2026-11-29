@@ -7,8 +7,10 @@
  *
  * Damage = weapon damage x range falloff (CS rangeMod per 500 u) x wall-penetration
  * multiplier x part multiplier (zombie head table) x zombie type body multiplier.
- * AWP: zombie penetration by slots relative to the current wave's normal zombie
- * max HP (config awpPenetration), armoured zombies use two slots, bosses stop it.
+ * AWP (config awpPenetration): one bullet goes through up to `bodyTargets` bodies
+ * (an armoured body counts as `armoredThickness`) and any number of heads, `maxTargets`
+ * zombies in all; every one takes a kill-sized share of this wave's normal-zombie HP,
+ * armoured zombies and bosses several times that. A boss stops the bullet.
  *
  * Hit reaction (config hitReact): a bullet / knife hit pushes the zombie along the
  * horizontal shot direction (only onto walkable cells, never through walls) and
@@ -20,7 +22,7 @@
 (function (Z) {
   "use strict";
   var lib = Z.lib, RANGE_STEP = 9.525;
-  var shot = { key: -1, slot: 0, hits: null };
+  var shot = { key: -1, slot: 0, n: 0, hits: null };
   var AIM = [0, 0, 0];
 
   function hasPerk(st, pid, id) { var ps = st.zm.pl[pid]; return !!(ps && ps.perks.indexOf(id) >= 0); }
@@ -86,7 +88,7 @@
     if (!st.zm) return false;
     var key = st.tick * 8 + p.id;
     if (rs === 0) {
-      shot.key = key; shot.slot = 0;
+      shot.key = key; shot.slot = 0; shot.n = 0;
       shapeShot(sim, p, def, wid, d);
       openShot(sim, p, wid);
     }
@@ -107,21 +109,26 @@
       var hh = hits[k], zz = hh.z, dist = travelled + hh.t, dmg;
       var to = [o[0] + d[0] * hh.t, o[1] + d[1] * hh.t, o[2] + d[2] * hh.t];
       if (awp) {
-        var slot = shot.slot, extra = hasPerk(st, p.id, "awp") ? 1 : 0;
-        var table = hh.part === "head" ? pen.head : pen.body;
-        var idx = Math.max(0, slot - extra); // the AWP perk prepends one extra full-damage slot
-        if (idx >= table.length) { return true; }
-        var frac = table[idx];
-        dmg = frac * normalMaxHp(st) * wallMul;
-        if (hh.part !== "head") dmg *= Z.zombies.tcfg(zz.type).bodyMul;
-        shot.slot += zz.type === "armored" ? pen.armoredThickness : 1;
+        // AWP: the bullet goes through bodies and heads. A body costs one of `bodyTargets`
+        // (an armoured one costs `armoredThickness`); a head costs nothing, so a line taken
+        // at head height reaches `maxTargets`. Damage is a share of this wave's normal-zombie
+        // HP, so the rule holds on every wave; armoured zombies and bosses take several times that.
+        var extra = hasPerk(st, p.id, "awp") ? 1 : 0, head = hh.part === "head";
+        if (shot.n >= pen.maxTargets + extra) return true;
+        if (!head && shot.slot >= pen.bodyTargets + extra) return true;
+        dmg = (head ? pen.headFrac : pen.bodyFrac) * normalMaxHp(st) * wallMul;
+        if (zz.type === "boss") dmg *= pen.bossMul * (head ? (Z.zombies.tcfg(zz.type).headMul || 1) : 1);
+        else if (zz.type === "armored") dmg *= pen.armoredMul * (head || pen.armoredIgnoresArmor ? 1 : Z.zombies.tcfg(zz.type).bodyMul);
+        else if (!head) dmg *= Z.zombies.tcfg(zz.type).bodyMul;
+        shot.n++;
+        if (!head) shot.slot += zz.type === "armored" ? pen.armoredThickness : 1;
       } else dmg = bulletDamage(st, p, def, wid, hh.part, zz, dist, wallMul);
       var dealt = pred ? 0 : damageZombie(sim, zz, dmg, p, wid, hh.part, { dist: dist, dir: d, hitPos: to, push: pushFor(wid, hh.part) });
       traces.push({ to: to, hit: "player", victim: -1, zombie: zz.id, part: hh.part, damage: Math.round(dealt), penetrated: false, distance: +dist.toFixed(2) });
       if (!pred) p.stats.hits++;
       if (!awp) return true;
       if (zz.type === "boss" && pen.bossStops) return true;
-      if (shot.slot >= (pen.body.length + (hasPerk(st, p.id, "awp") ? 1 : 0))) return true;
+      if (shot.n >= pen.maxTargets + (hasPerk(st, p.id, "awp") ? 1 : 0)) return true;
     }
     return false;
   }
