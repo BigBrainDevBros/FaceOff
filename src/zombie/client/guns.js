@@ -23,7 +23,7 @@
   function install(ctx) {
     var ch = ctx.modules && ctx.modules.characters, a = ch && ch.assets, THREE = ctx.THREE, kit = Z.modelkit;
     if (!a || !THREE || !kit) return;
-    if (a.weapons) ["negev", "p90"].forEach(function (id) {
+    if (a.weapons) ["negev", "p90", "nova"].forEach(function (id) {
       var m = kit.build(id), src = m && a.weapons[m.base];
       if (!m || !src || added.weapons.indexOf(id) >= 0) return;
       var g = geometry(THREE, m.main);

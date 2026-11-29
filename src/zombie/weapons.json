@@ -393,6 +393,73 @@
       "scope": null,
       "moveMul": 0.96,
       "rangeMod": 0.86
+    },
+    "nova": {
+      "headMul": 2,
+      "legMul": 0.75,
+      "pellets": 8,
+      "id": "nova",
+      "name": "Nova",
+      "slot": "primary",
+      "class": "shotgun",
+      "model": "rifle_ar",
+      "anim": "Rifle",
+      "price": 750,
+      "killReward": "default",
+      "damage": 24,
+      "armorPen": 0.55,
+      "penetration": 0.3,
+      "rpm": 68,
+      "mag": 8,
+      "reserve": 40,
+      "auto": false,
+      "reloadTime": 2.6,
+      "drawTime": 0.65,
+      "maxSpeedU": 220,
+      "range": 55,
+      "silenced": false,
+      "tag": 0.55,
+      "spread": {
+        "hip": 2.6,
+        "crouchMul": 0.85,
+        "move": 2.5,
+        "walkMul": 0.7,
+        "air": 6,
+        "bloom": 0.9,
+        "bloomMax": 4.0,
+        "bloomDecay": 6,
+        "adsMoveMul": 0.7
+      },
+      "recoil": {
+        "pattern": [[0,0],[2.8,0.15],[3.4,-0.15],[3.6,0.1]],
+        "loop": 2,
+        "decayLin": 10,
+        "decayExp": 5
+      },
+      "ads": {
+        "time": 0.14,
+        "fovMul": 1.15,
+        "spreadMul": 0.82,
+        "recoilMul": 0.9,
+        "speedMul": 0.78
+      },
+      "sights": ["reddot"],
+      "feel": {
+        "gunKickZ": 0.085,
+        "gunKickRot": 6.2,
+        "gunKickRoll": 2.0,
+        "springK": 340,
+        "damp": 0.6,
+        "shake": 0.24,
+        "fovPunch": 1.6,
+        "flash": 1.15,
+        "tracer": 1,
+        "soundWeight": 0.3,
+        "soundLen": 0.09
+      },
+      "scope": null,
+      "moveMul": 0.88,
+      "rangeMod": 0.72
     }
   },
   "visuals": {

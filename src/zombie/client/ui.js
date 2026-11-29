@@ -537,7 +537,7 @@
     // Buy directly to stash (intermission in shop)
     if (canShop) {
       html += "<h3>" + T(L("休整期直购入库（不占地面）", "BUY DIRECTLY TO STASH (no floor clutter)")) + "</h3><div class='grid'>";
-      ["deagle", "p90", "ak47", "negev", "awp"].forEach(function (wid) {
+      ["deagle", "nova", "p90", "ak47", "negev", "awp"].forEach(function (wid) {
         var wc = Z.cfg.weapons[wid], ok = me.money >= wc.price && stash.weapons.length < (Z.shop.STASH_MAX_WEAPONS || 12);
         html += "<div class='zb-it" + (ok ? "" : " no") + "' data-sact='!stash_buy_" + wid + "'><b>" + esc(T(N[wid])) + "</b><span>$" + wc.price + "</span><small>" + T(L("直接存入军火库", "Add straight to stash")) + "</small></div>";
       });
@@ -546,7 +546,7 @@
 
     // Banked ammo reserves
     html += "<h3>" + T(L("弹药储备库（最高 3 倍备弹上限）", "BANKED AMMO RESERVES (up to 3x reserve cap)")) + "</h3><div class='grid'>";
-    ["usp", "deagle", "p90", "ak47", "negev", "awp"].forEach(function (wid) {
+    ["usp", "deagle", "nova", "p90", "ak47", "negev", "awp"].forEach(function (wid) {
       var wc = Z.cfg.weapons[wid], banked = stash.ammo[wid] | 0, cap = Z.shop.stashAmmoCap(wid);
       var carried = (me.inv.primary === wid || me.inv.secondary === wid);
       var canTake = carried && banked > 0 && me.ammo[wid] && me.ammo[wid].reserve < wc.reserveMax;

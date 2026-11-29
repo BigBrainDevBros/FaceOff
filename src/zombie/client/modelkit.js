@@ -405,7 +405,40 @@
     return { id: "molotov", base: "he", main: M.data(), nade: nade };
   }
 
-  var BUILD = { negev: negev, p90: p90, decoy: decoy, molotov: molotov }, cache = {};
+  function nova() {
+    var M = new Mesh(), I = new Mesh();
+    var wood = flat(0x7c4a26, 0.72, 0.05), pump = flat(0x5b351b, 0.78, 0.05);
+    // stock & grip
+    box(M, -0.018, 0.018, -0.058, 0.032, -0.34, -0.10, wood);
+    box(M, -0.015, 0.015, -0.075, -0.010, -0.11, -0.03, wood);
+    box(M, -0.020, 0.020, -0.062, 0.034, -0.355, -0.34, MAT.black);
+    // receiver
+    box(M, -0.021, 0.021, -0.022, 0.052, -0.04, 0.17, MAT.dark);
+    box(M, 0.019, 0.023, 0.008, 0.034, 0.02, 0.11, MAT.black); // ejection port
+    // barrel & under-barrel magazine tube
+    cyl(M, "z", 0, 0.034, 0.17, 0.62, 0.013, 0.012, 10, MAT.steel);
+    cyl(M, "z", 0, 0.004, 0.17, 0.54, 0.013, 0.013, 10, MAT.dark);
+    box(M, -0.014, 0.014, -0.012, 0.046, 0.50, 0.525, MAT.black); // barrel clamp
+    // ribbed pump forend
+    cyl(M, "z", 0, 0.004, 0.23, 0.43, 0.024, 0.023, 10, pump);
+    for (var rz = 0.25; rz <= 0.41; rz += 0.032) cyl(M, "z", 0, 0.004, rz, rz + 0.010, 0.0255, 0.0255, 10, MAT.black);
+    // ghost-ring iron sights
+    box(I, -0.008, 0.008, 0.052, 0.070, 0.01, 0.03, MAT.black);
+    box(I, -0.003, 0.003, 0.046, 0.068, 0.59, 0.61, MAT.plate);
+    var icon = {
+      ox: 14, oy: 19, oz: -0.35, y0: 0, scale: 72,
+      polys: [
+        [[-0.35, -0.06], [-0.10, -0.05], [-0.04, -0.02], [0.17, -0.02], [0.17, 0.05], [-0.04, 0.05], [-0.12, 0.03], [-0.35, 0.03]],
+        [[0.17, 0.02], [0.62, 0.02], [0.62, 0.045], [0.17, 0.045]],
+        [[0.17, -0.01], [0.54, -0.01], [0.54, 0.018], [0.17, 0.018]],
+        [[0.23, -0.022], [0.43, -0.022], [0.43, 0.024], [0.23, 0.024]]
+      ],
+      cuts: [[0.02, 0.015, 0.11, 0.015], [0.26, -0.015, 0.26, 0.018], [0.33, -0.015, 0.33, 0.018], [0.40, -0.015, 0.40, 0.018]]
+    };
+    return { id: "nova", base: "ak47", main: M.data(), irons: I.data(), muzzle: [0, 0.034, 0.63], icon: icon };
+  }
+
+  var BUILD = { negev: negev, p90: p90, nova: nova, decoy: decoy, molotov: molotov }, cache = {};
   function build(id) { if (!cache[id] && BUILD[id]) cache[id] = BUILD[id](); return cache[id] || null; }
   // HUD icon in the shape the base inventory strip expects (see bundle patch P24)
   function icon(id) {

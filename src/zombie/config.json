@@ -4,6 +4,7 @@
   "allowedWeapons": [
     "usp",
     "deagle",
+    "nova",
     "p90",
     "ak47",
     "negev",
@@ -32,6 +33,12 @@
       "magazineRounds": 7,
       "reserveMax": 42,
       "damageMultiplier": 1.3
+    },
+    "nova": {
+      "price": 750,
+      "magazinePrice": 60,
+      "magazineRounds": 8,
+      "reserveMax": 40
     },
     "p90": {
       "price": 900,
@@ -63,6 +70,7 @@
   "headshotMultipliers": {
     "usp": 2.5,
     "deagle": 2.5,
+    "nova": 2,
     "ak47": 2.5,
     "p90": 2,
     "awp": 2,
@@ -79,6 +87,7 @@
     "push": {
       "usp": 0.08,
       "deagle": 0.3,
+      "nova": 0.55,
       "p90": 0.05,
       "ak47": 0.18,
       "negev": 0.07,
@@ -121,6 +130,13 @@
   },
   "weaponPenetration": {
     "usp": {
+      "maxTargets": 2,
+      "bodyFalloff": 0.55,
+      "headFalloff": 0.72,
+      "armoredCost": 2,
+      "bossStops": true
+    },
+    "nova": {
       "maxTargets": 2,
       "bodyFalloff": 0.55,
       "headFalloff": 0.72,

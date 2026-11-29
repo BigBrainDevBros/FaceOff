@@ -16,7 +16,7 @@
   function cloneWeapon(w) { return JSON.parse(JSON.stringify(w)); }
 
   var ITEM_NAMES = {
-    usp: L("USP-S", "USP-S"), deagle: L("沙漠之鹰", "Desert Eagle"), p90: L("P90", "P90"), ak47: L("AK-47", "AK-47"),
+    usp: L("USP-S", "USP-S"), deagle: L("沙漠之鹰", "Desert Eagle"), nova: L("泵动霰弹枪", "Pump Shotgun"), p90: L("P90", "P90"), ak47: L("AK-47", "AK-47"),
     negev: L("内格夫", "Negev"), awp: L("AWP", "AWP"), he: L("高爆手雷", "HE grenade"), flash: L("闪光弹", "Flashbang"),
     smoke: L("烟雾弹", "Smoke"), decoy: L("诱饵弹", "Decoy"), molotov: L("燃烧瓶", "Molotov"),
     revive: L("自救针", "Self-revive"), car: L("加挂车厢", "Extra carriage"),
@@ -72,7 +72,7 @@
   // Shop catalogue (ids are also the buy-command strings).
   function shopItems() {
     var c = cfg(), out = [];
-    var order = ["usp", "deagle", "p90", "ak47", "negev", "awp"];
+    var order = ["usp", "deagle", "nova", "p90", "ak47", "negev", "awp"];
     order.forEach(function (id) {
       var w = c.weapons[id];
       if (id !== "usp") out.push({ id: id, kind: id === "deagle" ? "secondary" : "primary", group: id === "deagle" ? "pistol" : "gun", price: w.price, weapon: id });

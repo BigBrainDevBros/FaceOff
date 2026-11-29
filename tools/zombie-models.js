@@ -9,7 +9,7 @@ require('../src/zombie/client/modelkit.js');
 const kit = globalThis._foZ.modelkit;
 const args = process.argv.slice(2);
 const objDir = args.includes('--obj') ? args[args.indexOf('--obj') + 1] : null;
-const BUDGET = { negev: 3000, p90: 3000, decoy: 700, molotov: 700 };
+const BUDGET = { negev: 3000, p90: 3000, nova: 3000, decoy: 700, molotov: 700 };
 let bad = 0;
 for (const id of kit.ids) {
   const m = kit.build(id), parts = [m.main].concat(m.irons ? [m.irons] : []);
