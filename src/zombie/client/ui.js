@@ -689,13 +689,13 @@
       if (ph === "combat" && st.enemies) {
         for (var bi = 0; bi < st.enemies.length; bi++) {
           var bz = st.enemies[bi];
-          if (bz && bz.t === "boss" && bz.st !== "dead" && bz.hp > 0) { boss = bz; break; }
+          if (bz && bz.type === "boss" && bz.st !== "dead" && bz.hp > 0) { boss = bz; break; }
         }
       }
       var bossHtml = "", charging = false;
       if (boss) {
         var bpct = Math.max(0, Math.min(100, Math.round(boss.hp / Math.max(1, boss.max) * 100)));
-        charging = boss.st === "charge" || boss.st === "windup" || boss.st === "lunge" || (boss.ch > 0);
+        charging = boss.st === "wind" || boss.st === "charge" || boss.st === "lunge" || (boss.ch > 0);
         bossHtml = "<div class='zb-boss-head'><b>" + T(L("巨型 Boss", "BOSS")) + "</b><span>" + Math.ceil(boss.hp) + " / " + boss.max + "</span>" +
           (charging ? "<em class='chg'>" + T(L("冲锋预警！", "CHARGING!")) + "</em>" : "") +
           "</div><div class='zb-boss-bar'><i style='width:" + bpct + "%'></i></div>";

@@ -30,7 +30,16 @@
   function install(ctx) {
     N.ctx = ctx;
     if (N.obs || !ctx.ui || typeof MutationObserver === "undefined") return;
-    N.obs = new MutationObserver(injectRoom);
+    var pending = false;
+    N.obs = new MutationObserver(function () {
+      var c = N.ctx;
+      if (c && c.game && c.game.inMatch && !(c.hud && c.hud.paused)) return;
+      if (pending) return;
+      pending = true;
+      var run = function () { pending = false; injectRoom(); };
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
+      else setTimeout(run, 16);
+    });
     N.obs.observe(ctx.ui, { childList: true, subtree: true });
     injectRoom();
   }
