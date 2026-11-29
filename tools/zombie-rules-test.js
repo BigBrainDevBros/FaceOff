@@ -125,7 +125,8 @@ function newRun(seed = 1) {
 }
 
 // ---- AWP penetration ---------------------------------------------------------------
-function awpLine(types, part, perk) {
+function awpLine(types, part, perk, opt) {
+  opt = opt || {};
   const { sim, p, step, buy } = newRun(7);
   p.money = 99999;
   buy('awp', 'am_awp');
@@ -155,7 +156,7 @@ function awpLine(types, part, perk) {
   const v = Z.zombies.volumes(zs[0]);
   const aimY = part === 'head' ? v.hy : (v.y0 + v.y1) / 2;
   const mid = 3 + (types.length - 1) * 0.45; // aim so the ray crosses the row at the aimed height in the middle
-  const pitch = Math.atan2(aimY - eyeY, part === "head" ? 3 : mid);
+  const pitch = Math.atan2(aimY - eyeY, mid); // a long row needs the flattest line through every head
   // equip the AWP with a full mag, wait for the draw
   p.ammo.awp.mag = 5;
   for (let i = 0; i < 80; i++) { p.pos = base.slice(); sim.step({ 0: H.cmd({ yaw, pitch, select: 'primary' }) }); }
@@ -165,39 +166,56 @@ function awpLine(types, part, perk) {
   sim.events.on('zombie:multikill', (e) => mk.push(e));
   sim.events.on('zombie:death', (e) => deaths.push(e));
   sim.events.on('zombie:damage', (e) => dmg.push(e));
-  sim.step({ 0: H.cmd({ yaw, pitch, buttons: 1 }) });
+  const traces = [];
+  if (opt.exact) {
+    // zombies face along the row so every head sits on one line; from `raiseFrom` on they
+    // stand 0.4 m higher, which puts their bodies on that line instead
+    zs.forEach((z, i) => { z.yaw = yaw; if (opt.raiseFrom != null && i >= opt.raiseFrom) z.pos[1] += 0.4; });
+    const hv = Z.zombies.volumes(zs[0]), hx = hv.hx, hy = hv.hy, hz = hv.hz;
+    Z.combat.trace(sim, p, sim.data.weapons.awp, 'awp', [hx - fx * 2.5, hy, hz - fz * 2.5], [fx, 0, fz], 40, 0, 1, traces, 0);
+    Z.combat.flushShot(sim);
+  } else sim.step({ 0: H.cmd({ yaw, pitch, buttons: 1 }) });
   const nm = Z.combat.normalMaxHp(sim.state);
   const out = zs.map((z, i) => ({ type: z.type, frac: +((hp0[i] - Math.max(0, z.hp)) / nm).toFixed(2), dead: z.hp <= 0 || z.st === 'dead' }));
-  out.mk = mk; out.deaths = deaths; out.dmg = dmg;
+  out.mk = mk; out.deaths = deaths; out.dmg = dmg; out.traces = traces;
   return out;
 }
 {
   // head-level / body-level lines of normal zombies
-  const body = awpLine(['normal', 'normal', 'normal', 'normal', 'normal'], 'body');
-  ok(body[0].dead && body[1].dead, 'AWP body: targets 1-2 die ' + JSON.stringify(body));
-  eq(body[2].frac, 0.6, 'AWP body: target 3 takes 60 %');
-  eq(body[3].frac, 0.3, 'AWP body: target 4 takes 30 %');
-  eq(body[4].frac, 0, 'AWP body: target 5 untouched');
-  eq(body.mk.length, 1, 'AWP double kill: one zombie:multikill per shot');
-  ok(body.mk[0] && body.mk[0].count === 2 && body.mk[0].kind === 'pierce' && body.mk[0].weapon === 'awp' && body.mk[0].by === 0, 'multikill payload ' + JSON.stringify(body.mk[0]));
+  const P = C.awpPenetration;
+  eq(P.bodyTargets, 4, 'AWP: four bodies per bullet'); eq(P.maxTargets, 7, 'AWP: seven zombies at most');
+  ok(P.bossMul >= 3 && P.armoredMul >= 3, 'AWP: several times the damage on bosses and armoured zombies');
+  const N = (n) => Array(n).fill('normal');
+  const body = awpLine(N(6), 'body');
+  ok(body.slice(0, 4).every((z) => z.dead), 'AWP body: targets 1-4 die ' + JSON.stringify(body));
+  eq(body[4].frac, 0, 'AWP body: the fifth body stops the bullet'); eq(body[5].frac, 0, 'AWP body: target 6 untouched');
+  eq(body.mk.length, 1, 'AWP multi kill: one zombie:multikill per shot');
+  ok(body.mk[0] && body.mk[0].count === 4 && body.mk[0].kind === 'pierce' && body.mk[0].weapon === 'awp' && body.mk[0].by === 0, 'multikill payload ' + JSON.stringify(body.mk[0]));
   const d0 = body.deaths[0] || {};
   ok(d0.force >= C.hitReact.awpDeathForceMin && d0.part === 'body' && typeof d0.yaw === 'number' && d0.overkill >= 0 && d0.dir.length === 3 && d0.hitPos.length === 3, 'AWP death payload ' + JSON.stringify(d0));
-  const hurt = body.dmg.find((e) => !e.killed);
-  ok(hurt && hurt.force > 0 && hurt.force <= C.hitReact.push.awp + 1e-9 && Math.abs(Math.hypot(...hurt.dir) - 1) < 0.01, 'AWP hit on a survivor pushes it (force ' + (hurt && hurt.force) + ')');
-  ok(body.dmg.filter((e) => e.killed).length === 2 && body.dmg.filter((e) => e.killed).every((e) => e.force === 0), 'killing hits report killed=true, force 0');
-  const head = awpLine(['normal', 'normal', 'normal', 'normal', 'normal'], 'head');
-  ok(head[0].dead && head[1].dead && head[2].dead, 'AWP head: targets 1-3 die ' + JSON.stringify(head));
-  eq(head[3].frac, 0.6, 'AWP head: target 4 takes 60 %');
-  eq(head[4].frac, 0, 'AWP head: target 5 untouched');
+  ok(body.dmg.filter((e) => e.killed).length === 4 && body.dmg.filter((e) => e.killed).every((e) => e.force === 0), 'killing hits report killed=true, force 0');
+  // head line: an exact horizontal ray through the heads (an unscoped AWP shot drifts too much
+  // to thread seven of them), fired straight through the sim's own trace hook
+  const head = awpLine(N(9), 'head', false, { exact: true });
+  ok(head.traces.length === 7 && head.traces.every((t) => t.part === 'head'), 'AWP head line: seven head hits ' + JSON.stringify(head.traces.map((t) => t.part)));
+  ok(head.slice(0, 7).every((z) => z.dead), 'AWP head: heads do not use up the body count, targets 1-7 die ' + JSON.stringify(head));
+  eq(head[7].frac, 0, 'AWP head: the bullet stops after seven zombies'); eq(head[8].frac, 0, 'AWP head: target 9 untouched');
+  ok(head.mk[0] && head.mk[0].count === 7, 'AWP head line: x7 multikill');
+  const mix = awpLine(N(9), 'head', false, { exact: true, raiseFrom: 3 });
+  eq(mix.traces.map((t) => t.part[0]).join(''), 'hhhbbbb', 'AWP: 3 heads + 4 bodies in one bullet (7 in all)');
+  ok(mix.slice(0, 7).every((z) => z.dead) && mix[7].frac === 0, 'AWP: all seven die, the eighth is untouched');
   const arm = awpLine(['armored', 'normal', 'normal', 'normal'], 'body');
-  ok(arm[1].frac >= 0.6 - 1e-9 && arm[1].frac < 0.61, 'AWP: an armoured zombie counts as two targets (next one takes the 3rd slot) ' + JSON.stringify(arm));
-  eq(arm[2].frac, 0.3, 'AWP: after armoured + 1 the next one is slot 4');
+  ok(arm[0].dead, 'AWP: one body shot kills an armoured zombie (x' + P.armoredMul + ', armour ignored) ' + JSON.stringify(arm));
+  ok(arm[1].dead && arm[2].dead, 'AWP: an armoured body counts as two, two more bodies die');
   eq(arm[3].frac, 0, 'AWP: then the bullet stops');
   const boss = awpLine(['boss', 'normal'], 'body');
   ok(boss[0].frac > 0 && boss[1].frac === 0, 'AWP: the boss stops the bullet ' + JSON.stringify(boss));
+  ok(Math.abs(boss[0].frac - P.bodyFrac * P.bossMul) < 0.03, 'AWP: a boss body hit takes x' + P.bossMul + ' (' + boss[0].frac + ' of a normal zombie)');
   ok(boss.dmg[0] && boss.dmg[0].force === 0, 'the boss is not pushed');
-  const perk = awpLine(['normal', 'normal', 'normal', 'normal', 'normal'], 'body', true);
-  ok(perk[0].dead && perk[1].dead && perk[2].dead && perk[3].frac === 0.6 && perk[4].frac === 0.3, 'AWP mod pierces one more ' + JSON.stringify(perk));
+  const bossHead = awpLine(['boss'], 'head');
+  ok(bossHead[0].frac > boss[0].frac * 1.5, 'AWP: a boss headshot hurts more than a body shot (' + bossHead[0].frac + ')');
+  const perk = awpLine(N(6), 'body', true);
+  ok(perk.slice(0, 5).every((z) => z.dead) && perk[5].frac === 0, 'AWP mod pierces one more body ' + JSON.stringify(perk));
 }
 
 console.log('zombie rules: ' + passes + ' passed, ' + fails + ' failed');

@@ -109,19 +109,14 @@
   },
   "awpPenetration": {
     "reference": "currentWaveNormalZombieMaxHp",
-    "body": [
-      1.02,
-      1.02,
-      0.6,
-      0.3
-    ],
-    "head": [
-      1.02,
-      1.02,
-      1.02,
-      0.6
-    ],
+    "bodyTargets": 4,
+    "maxTargets": 7,
+    "bodyFrac": 1.02,
+    "headFrac": 1.02,
     "armoredThickness": 2,
+    "armoredMul": 3,
+    "armoredIgnoresArmor": true,
+    "bossMul": 4,
     "bossStops": true
   },
   "utility": {

@@ -413,6 +413,23 @@
     }
   }
 
+  // ---------- borrowed gun recordings ----------
+  var GUNS = {
+    negev: { shot: "gun_ak47", rate: 0.80, db: 1.5, thump: true, rl: "ak47", rlRate: 0.86, tail: "gun_tail_rifle", shellEvery: 2, gap: 0.2 },
+    p90: { shot: "gun_mac10", rate: 1.16, db: -1, thump: false, rl: "mac10", rlRate: 1.06, tail: "gun_tail_smg", shellEvery: 2, gap: 0.18 }
+  };
+  function engine() { var c = A.ctx; return c && c.audio && c.audio.engine && c.audio.engine.ready ? c.audio.engine : null; }
+  function clearReload(who) {
+    var l = A.reload && A.reload[who];
+    if (l) { l.forEach(clearTimeout); A.reload[who] = []; }
+  }
+  function gunTail() { // called every frame: play the tail once the burst has stopped
+    var st = A.gun; if (!st || !st.w) return;
+    if (A.t - st.last < st.gap) return;
+    if (st.n >= 4) { var eng = engine(); if (eng && eng.play) eng.play(st.tail, { db: -2 }); }
+    st.w = null; st.n = 0;
+  }
+
   // ---------- events ----------
   function bind(ctx) {
     var ev = ctx.sim && ctx.sim.events; if (!ev || !ev.on) return;
@@ -423,6 +440,48 @@
         try { fn(e || {}); } catch (err) {}
       });
     }
+    // --- gunshots of the zombie-only guns ---
+    // The base audio looks a shot up by weapon id ("gun_" + id) and has no recording for the
+    // Negev or the P90, so both were silent. Borrow the closest recording through the game's
+    // own engine (same mix, distance curve and occlusion as every other gun) and re-pitch it:
+    // the Negev is the AK-47 pitched down with a synthesised low thump under it, the P90 the
+    // MAC-10 pitched up. Reload sounds are borrowed the same way.
+    on("weapon:fire", function (e) {
+      var g = GUNS[e.weapon]; if (!g || e.melee) return;
+      var eng = engine(); if (!eng || !eng.play) return;
+      var self = e.playerId === localId(), n = e.shotIndex || 0;
+      var rate = g.rate * (1 + ((n * 7) % 5 - 2) * 0.006); // a little movement so a long burst is not one note
+      if (self) eng.play(g.shot, { rate: rate, db: g.db, tag: "self" });
+      else eng.play(g.shot, { rate: rate, db: g.db, pos: e.origin });
+      if (g.thump) {
+        var b = begin(self ? null : e.origin, self ? 0.34 : 0.22, 6);
+        if (b) { tone(b.ac, b.o, "sine", 118, 46, 0.10, 0.9, b.t); burst(b.ac, b.o, "lowpass", 700, 220, 0.7, 0.05, 0.45, b.t, true); }
+      }
+      if (self) {
+        if (n % g.shellEvery === 0) eng.play("shell", { delay: 0.30 + Math.random() * 0.2 });
+        // tail when a burst of 4+ ends, like the base automatic guns
+        var st = A.gun || (A.gun = {}), now = A.t;
+        st.n = st.w === e.weapon && now - st.last < g.gap ? st.n + 1 : 1; st.w = e.weapon; st.last = now; st.tail = g.tail; st.gap = g.gap;
+      }
+    });
+    on("weapon:reloadStart", function (e) {
+      var g = GUNS[e.weapon]; if (!g) return;
+      var eng = engine(); if (!eng || !eng.play) return;
+      var self = e.playerId === localId(), T = e.time || 3, who = e.playerId;
+      clearReload(who);
+      [["out", 0.14], ["in", 0.76], ["bolt", 0.90]].forEach(function (s) {
+        var name = "rl_" + g.rl + "_" + s[0];
+        if (eng.has && !eng.has(name)) return;
+        var h = setTimeout(function () {
+          if (gen !== A.gen || !A.active) return;
+          var pl = null; try { pl = A.ctx.sim.state.players[who]; } catch (err) {}
+          if (!pl || !pl.alive) return;
+          if (self) eng.play(name, { rate: g.rlRate }); else eng.play(name, { rate: g.rlRate, pos: [pl.pos[0], pl.pos[1] + 1.1, pl.pos[2]], range: 14 });
+        }, T * s[1] * 1000);
+        (A.reload[who] || (A.reload[who] = [])).push(h);
+      });
+    });
+    on("weapon:switch", function (e) { clearReload(e.playerId); });
     on("zombie:spawn", function (e) { if (Math.random() < 0.25 && limited("spawn", 0.6)) groan(e.pos, e.type, 0.8); });
     on("zombie:attack", function (e) {
       if (!limited("atk", 0.12)) return;
@@ -463,7 +522,7 @@
   function start(ctx) {
     try {
       A.ctx = ctx; A.gen++; A.active = true; A.groanT = 2; A.groans = []; A.t = 0; A.last = {};
-      A.loops = { fire: {}, decoy: {} }; A.train = null;
+      A.loops = { fire: {}, decoy: {} }; A.train = null; A.gun = null; A.reload = {};
       updateListener(); bind(ctx);
     } catch (e) {}
   }
@@ -474,7 +533,7 @@
       A.t += dt;
       updateListener();
       if (!getAC()) return;
-      ambient(dt); updateLoops(dt);
+      ambient(dt); updateLoops(dt); gunTail();
     } catch (e) {}
   }
   function stop(ctx) {
@@ -484,6 +543,8 @@
       for (k in A.loops.fire) endLoop("fire", k);
       for (k in A.loops.decoy) endLoop("decoy", k);
       if (A.train) { killLoop(A.train.rumble); A.train = null; }
+      for (k in A.reload) clearReload(k);
+      A.gun = null;
       A.loops = { fire: {}, decoy: {} };
     } catch (e) {}
     void ctx;
