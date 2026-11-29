@@ -266,6 +266,11 @@
       if (hudMod && hudMod.toast) hudMod.toast(T(REASON.phase), "bad");
       return;
     }
+    if (Z.shop.inArmory && !Z.shop.inArmory(sim, me)) {
+      var hudMod2 = c.modules && c.modules.hud;
+      if (hudMod2 && hudMod2.toast) hudMod2.toast(T(REASON.zone) + (Z.client.shopLabel() ? " · " + Z.client.shopLabel() : ""), "bad");
+      return;
+    }
     var p = panel("zb-shop", { backdrop: true, onBackdrop: closeShop });
     U.shopOpen = true;
     U.confirmId = null; U.confirmUntil = 0;
@@ -350,9 +355,10 @@
       });
       html += "</div>";
     });
+    var inArmShop = !Z.shop.inArmory || Z.shop.inArmory(sim, me);
     html += "<div class='zb-row' style='margin-top:14px'>";
     if (st.match.phase === "intermission") html += "<button class='zb-btn zb-ready'>" + T(L("准备好了 · 提前发车", "Ready · start early")) + "</button>";
-    html += "<button class='zb-btn zb-openstash'>" + T(L("军火库 ({n}) [I]", "Armory Stash ({n}) [I]"), { n: stCount }) + "</button>";
+    html += "<button class='zb-btn zb-openstash'" + (inArmShop ? "" : " disabled") + ">" + T(L("军火库 ({n}) [I]", "Armory Stash ({n}) [I]"), { n: stCount }) + "</button>";
     if (Z.client.canSave && Z.client.canSave()) html += "<button class='zb-btn zb-warn zb-saveexit'>" + T(L("保存并退出", "Save & Exit")) + "</button>";
     html += "<button class='zb-btn zb-close'>" + T(L("关闭（B / Esc）", "Close (B / Esc)")) + "</button></div>";
     p.innerHTML = html;
@@ -408,6 +414,11 @@
     if (!sim || !me || !c.game || !c.game.inMatch || c.hud.paused) return;
     var st = sim.state, ps = st.zm && st.zm.pl[me.id];
     if (st.match.phase === "matchEnd" || st.match.phase === "victory" || !me.alive || (ps && ps.down)) return;
+    if (Z.shop.inArmory && !Z.shop.inArmory(sim, me)) {
+      var h = c.modules && c.modules.hud;
+      if (h && h.toast) h.toast(T(L("仅限军械车厢内使用军火库", "Armory Stash is only available inside the Armory car")), "bad");
+      return;
+    }
     var p = panel("zb-shop zb-stash", { backdrop: true, onBackdrop: closeShop });
     U.stashOpen = true;
     c.hud.buyOpen = true; c.input.state.blockGameKeys = true;
@@ -516,19 +527,33 @@
       if (/^F([5-7])$/.test(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); buy("!perk" + (+e.code.slice(1) - 5)); return; }
       return;
     }
-    // Active gameplay quick-switch & quick-refill hotkeys (no panel open)
+    // Active gameplay quick-switch & quick-ammo hotkeys (restricted to Armory car, no panel open)
     if (!U.el.panel && !c.hud.paused && !e.repeat) {
+      var meQ = c.local && c.local(), simQ = c.sim;
+      var inArmQ = !!(simQ && meQ && (!Z.shop.inArmory || Z.shop.inArmory(simQ, meQ)));
+      var hudQ = c.modules && c.modules.hud;
       if (e.code === "KeyQ") {
         e.preventDefault(); e.stopImmediatePropagation();
+        if (!inArmQ) {
+          if (hudQ && hudQ.toast) hudQ.toast(T(L("仅限军械车厢内使用军火库切枪", "Armory Stash switching is only available inside the Armory car")), "bad");
+          return;
+        }
         buy("!stash_cycle");
         return;
       }
       if (e.code === "KeyH") {
-        var me = c.local && c.local();
-        var activeW = me && (me.slot === "primary" ? me.inv.primary : me.slot === "secondary" ? me.inv.secondary : (me.inv.primary || me.inv.secondary));
+        var activeW = meQ && (meQ.slot === "primary" ? meQ.inv.primary : meQ.slot === "secondary" ? meQ.inv.secondary : (meQ.inv.primary || meQ.inv.secondary));
         if (activeW) {
           e.preventDefault(); e.stopImmediatePropagation();
-          buy("!stash_ammo_take_" + activeW);
+          if (!inArmQ) {
+            if (hudQ && hudQ.toast) hudQ.toast(T(L("仅限军械车厢内快捷补充/购买弹药", "Quick ammo is only available inside the Armory car")), "bad");
+            return;
+          }
+          var stH = Z.shop.ensureStash(simQ.state, meQ);
+          var bankedH = stH && stH.ammo ? (stH.ammo[activeW] | 0) : 0;
+          if (bankedH > 0) buy("!stash_ammo_take_" + activeW);
+          else if (simQ.state.match.phase === "intermission") buy("am_" + activeW);
+          else if (hudQ && hudQ.toast) hudQ.toast(T(L("军火库暂无该武器备弹", "No banked ammo for this weapon in stash")), "bad");
         }
         return;
       }
@@ -582,12 +607,19 @@
     var c = U.ctx, sim = c.sim, st = sim.state, zm = st.zm, me = c.local() || st.players[0], ph = st.match.phase;
     var ps = zm.pl[me.id], dn = ps && ps.down;
     // Auto-close shop when intermission ends or player is downed so combat input is never blocked
-    if (U.shopOpen && (ph !== "intermission" || !me.alive || dn)) {
+    var inArmNow = !Z.shop.inArmory || Z.shop.inArmory(sim, me);
+    var hudMod = c.modules && c.modules.hud;
+    if (U.shopOpen && (ph !== "intermission" || !me.alive || dn || !inArmNow)) {
       closeShop();
-      var hudMod = c.modules && c.modules.hud;
-      if (ph === "combat" && hudMod && hudMod.toast) hudMod.toast(T(L("波次开始，商店已自动关闭", "Wave started — shop closed")), "");
+      if (hudMod && hudMod.toast) {
+        if (!inArmNow) hudMod.toast(T(L("离开军械车厢，商店已自动关闭", "Left Armory car — shop closed")), "");
+        else if (ph === "combat") hudMod.toast(T(L("波次开始，商店已自动关闭", "Wave started — shop closed")), "");
+      }
     }
-    if (U.stashOpen && (!me.alive || dn || ph === "matchEnd" || ph === "victory")) closeShop();
+    if (U.stashOpen && (!me.alive || dn || ph === "matchEnd" || ph === "victory" || !inArmNow)) {
+      closeShop();
+      if (!inArmNow && hudMod && hudMod.toast) hudMod.toast(T(L("离开军械车厢，军火库已自动关闭", "Left Armory car — stash closed")), "");
+    }
 
     var total = Z.cfg.waves.totalWaves, wave = ph === "intermission" ? zm.wave + 1 : zm.wave;
     var left = zm.queue.length + zm.alive;
@@ -600,7 +632,7 @@
     var html = parts.join("");
     if (html !== U.lastHud) { U.el.hud.innerHTML = html; U.lastHud = html; }
 
-    // Minimal quick-switch / stash HUD pill (only visible when stash has weapons or banked ammo for active gun)
+    // Minimal quick-switch / quick-ammo HUD pill (only visible inside Armory car)
     if (U.el.qsw) {
       var stash = Z.shop && Z.shop.ensureStash ? Z.shop.ensureStash(st, me) : null;
       var activeSlot = (me.slot === "primary" || me.slot === "secondary") ? me.slot : (me.inv.primary ? "primary" : "secondary");
@@ -608,7 +640,7 @@
       var nextSw = stash && stash.weapons.length ? (stash.weapons.find(function (x) { return x.slot === activeSlot; }) || stash.weapons[0]) : null;
       var bankedAct = stash && activeW ? (stash.ammo[activeW] | 0) : 0;
       var qswHtml = "";
-      if (me.alive && !dn && ph !== "matchEnd" && ph !== "victory" && (nextSw || bankedAct > 0)) {
+      if (inArmNow && me.alive && !dn && ph !== "matchEnd" && ph !== "victory" && (nextSw || bankedAct > 0)) {
         var N = Z.data.ITEM_NAMES, bits = [];
         if (nextSw) {
           bits.push("<span class='k'>Q</span><b>" + esc(T(N[nextSw.weapon] || L(nextSw.weapon, nextSw.weapon))) + "</b> " + nextSw.mag + "/" + nextSw.reserve + (stash.weapons.length > 1 ? " (+" + (stash.weapons.length - 1) + ")" : ""));

@@ -24,6 +24,20 @@
       p.pos[1] >= sh.min[1] - 0.5 && p.pos[1] <= sh.max[1] + 0.5;
   }
 
+  function inArmory(sim, p) {
+    if (!sim || !p || !p.pos) return false;
+    var lay = sim._zr && sim._zr.layout;
+    if (lay && lay.train && Array.isArray(lay.cars)) {
+      var arm = null;
+      for (var i = 0; i < lay.cars.length; i++) if (lay.cars[i].id === "armory") { arm = lay.cars[i]; break; }
+      if (arm) {
+        return p.pos[0] >= arm.x0 - 0.15 && p.pos[0] <= arm.x1 + 0.15 &&
+          p.pos[1] >= -0.5 && p.pos[1] < 2.35 && Math.abs(p.pos[2]) <= 1.85;
+      }
+    }
+    return inShop(sim, p);
+  }
+
   function shopOpen(st) { return st.match.phase === "intermission"; }
 
   // returns {ok, reason, price}
@@ -133,6 +147,7 @@
     var st = sim.state, stash = ensureStash(st, p);
     if (!stash || !p.alive) return;
     var fail = function (r) { sim._fo.emit("eco:buyFailed", { playerId: p.id, item: "!stash_" + cmd, reason: r }); };
+    if (!inArmory(sim, p)) return fail("armoryOnly");
 
     if (cmd === "cycle") {
       var slot = (p.slot === "secondary" || p.slot === "primary") ? p.slot : (p.inv.primary ? "primary" : "secondary");
@@ -334,6 +349,6 @@
     }
   }
 
-  Z.shop = { buy: buy, check: check, repairPrice: repairPrice, inShop: inShop, knockDrops: knockDrops, updateDrops: updateDrops, placeOnGround: placeOnGround,
+  Z.shop = { buy: buy, check: check, repairPrice: repairPrice, inShop: inShop, inArmory: inArmory, knockDrops: knockDrops, updateDrops: updateDrops, placeOnGround: placeOnGround,
     ensureStash: ensureStash, stashAmmoCap: stashAmmoCap, STASH_MAX_WEAPONS: STASH_MAX_WEAPONS };
 })(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});
