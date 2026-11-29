@@ -10,6 +10,7 @@ These features live in `src/meta/` and are packed into the main packs as `assets
 - `feedback.js`: the feedback panel (`F9`).
 - `wallet.js`: shells, daily sign-in, match payouts.
 - `skins.js`: gun paints and the wardrobe.
+- `knife.js`: the knife grip and the two extra knives.
 - `touch.js`: touch controls and phone layout.
 - `src/zombie/campmap.js`, `src/zombie/course.js`, `src/zombie/client/campview.js`: the training camp and the two courses (in the lazy zombie pack).
 
@@ -31,6 +32,14 @@ There is no server. The panel collects the player's text, version, mode, map, ro
 - Matches: 40 for a 1v1 win, 25 for a draw, 15 for a loss; a zombie run pays 12 per wave reached plus 1 per 4 kills, capped at 400. Spectated and automated matches pay nothing.
 - Paints cost 200 to 900 shells, are bought once and can be put on any gun. A paint recolours the vertices a gun marks as its signature paint and accent strip (the `pbr` vertex attribute) and nothing else.
 - Everything is stored in this browser only: no sync between devices, and other players do not see your paints. Because a gun geometry is shared per weapon id, every copy of that gun on your screen shows your paint.
+
+## Knives
+
+- Grip: the hand of the rig is one rigid shape made to close around a pistol grip. The knife used to lie under a flat hand; it now sits where a pistol grip sits (the handle inside the fist, the blade leaving it at the top), and the first-person pose is recomputed with the same maths the base game uses. This applies to every knife, in every mode.
+- Two knives can be bought with shells in the wardrobe: a karambit (600) that spins on its finger ring, and a butterfly knife (900) whose blade and second handle are separate parts: it flicks open when drawn and fans when inspected with `F`.
+- They change looks and motion only. Damage, reach and speed are the sim's and are not touched, and other players do not see your knife.
+- The rig's toon shader takes a vertex colour only where the second `pbr` component is 1.5 or more. 2 marks the paint area that gun paints recolour; 3 is used for knife steel and pins, which keep their colour under any paint.
+- `tools/knife-check.js` builds the models without a browser and checks the meshes.
 
 ## Touch Controls
 

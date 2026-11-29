@@ -2,7 +2,8 @@
  * src/meta/skins.js - gun paints (the wardrobe).
  *
  * Every gun geometry marks its signature colour in the per-vertex `pbr` attribute
- * (second component 2 = paint, third component 1 = the thin accent strip). A paint
+ * (second component 2 = paint, 3 = a colour paints leave alone, third component 1 = the
+ * thin accent strip). A paint
  * recolours exactly those vertices, so it works on the base guns and on the
  * code-built zombie guns alike and changes nothing but colour.
  *
@@ -33,7 +34,7 @@
   function weapons() { try { return M.ctx.modules.characters.assets.weapons; } catch (e) { return null; } }
   function paintable(g) {
     var p = g && g.attributes && g.attributes.pbr; if (!p) return 0;
-    var n = 0; for (var i = 0; i < p.count; i++) if (p.array[i * 3 + 1] > 1.5) n++;
+    var n = 0; for (var i = 0; i < p.count; i++) if (p.array[i * 3 + 1] > 1.5 && p.array[i * 3 + 1] < 2.5) n++;
     return n;
   }
   function guns() { // weapon ids that have a paint area, in menu order
@@ -54,13 +55,26 @@
     if (!p.body) { col.array.set(src); col.needsUpdate = true; return; }
     var b = rgb(p.body), a = rgb(p.accent);
     for (i = 0; i < col.count; i++) {
-      var paint = pbr.array[i * 3 + 1] > 1.5, strip = pbr.array[i * 3 + 2] > 0.5, c = paint ? b : strip ? a : null;
+      var paint = pbr.array[i * 3 + 1] > 1.5 && pbr.array[i * 3 + 1] < 2.5, strip = pbr.array[i * 3 + 2] > 0.5, c = paint ? b : strip ? a : null;
       if (c) { col.array[i * 3] = c[0]; col.array[i * 3 + 1] = c[1]; col.array[i * 3 + 2] = c[2]; }
       else { col.array[i * 3] = src[i * 3]; col.array[i * 3 + 1] = src[i * 3 + 1]; col.array[i * 3 + 2] = src[i * 3 + 2]; }
     }
     col.needsUpdate = true;
   }
   function refresh() { guns().forEach(applyOne); }
+  // put the paint of weapon `id` on any other geometry built with the same attributes
+  // (the moving parts of a knife, which are separate meshes in first person)
+  function tint(g, id) {
+    if (!g || !g.attributes || !g.attributes.color || !g.attributes.pbr) return;
+    var col = g.attributes.color, pbr = g.attributes.pbr, p = byId[M.data.equip[id]] || byId.stock;
+    if (!g.userData._fmColor) g.userData._fmColor = new Float32Array(col.array);
+    var src = g.userData._fmColor, b = p.body ? rgb(p.body) : null, a = p.body ? rgb(p.accent) : null;
+    for (var i = 0; i < col.count; i++) {
+      var c = !b ? null : (pbr.array[i * 3 + 1] > 1.5 && pbr.array[i * 3 + 1] < 2.5) ? b : pbr.array[i * 3 + 2] > 0.5 ? a : null;
+      col.array[i * 3] = c ? c[0] : src[i * 3]; col.array[i * 3 + 1] = c ? c[1] : src[i * 3 + 1]; col.array[i * 3 + 2] = c ? c[2] : src[i * 3 + 2];
+    }
+    col.needsUpdate = true;
+  }
   function owned(pid) { return M.data.paints.indexOf(pid) >= 0; }
   function buy(pid) {
     var p = byId[pid]; if (!p || owned(pid)) return false;
@@ -68,7 +82,12 @@
     M.data.paints.push(pid); M.save(); M.sfx("buy_ok");
     return true;
   }
-  function equip(gun, pid) { if (!owned(pid)) return; if (pid === "stock") delete M.data.equip[gun]; else M.data.equip[gun] = pid; M.save(); applyOne(gun); }
+  function equip(gun, pid) {
+    if (!owned(pid)) return;
+    if (pid === "stock") delete M.data.equip[gun]; else M.data.equip[gun] = pid;
+    M.save(); applyOne(gun);
+    if (gun === "knife" && M.knife) M.knife.apply(); // its moving parts carry the paint too
+  }
   function equipAll(pid) { guns().forEach(function (g) { equip(g, pid); }); }
 
   // ---- wardrobe panel -----------------------------------------------------------
@@ -94,12 +113,14 @@
         }).join("") + "</div>";
         html += "<div class='fm-row'><button class='fm-btn' data-all='1'>" + T("把这款涂装刷到所有枪上", "Use this paint on every gun") + "</button><button class='fm-btn' data-close='1'>" + T("关闭", "Close") + "</button></div>";
       } else html += "<div class='fm-row'><button class='fm-btn' data-close='1'>" + T("关闭", "Close") + "</button></div>";
+      if (M.knife) html += M.knife.panel();
       dlg.box.innerHTML = html;
     }
     dlg.box.addEventListener("click", function (e) {
       var t = e.target.closest("button"); if (!t) return;
       if (t.dataset.close) return dlg.close();
       if (t.dataset.gun) { sel = t.dataset.gun; return draw(); }
+      if (t.dataset.knife && M.knife) { M.knife.click(t.dataset.knife); list = guns(); return draw(); }
       if (t.dataset.all && sel) { equipAll(M.data.equip[sel] || "stock"); M.toast(T("已刷到所有枪上", "Applied to every gun")); return draw(); }
       if (t.dataset.paint && sel) {
         var pid = t.dataset.paint;
@@ -110,7 +131,7 @@
     draw();
   }
 
-  M.skins = { PAINTS: PAINTS, guns: guns, refresh: refresh, open: open, buy: buy, equip: equip, owned: owned };
+  M.skins = { PAINTS: PAINTS, guns: guns, refresh: refresh, tint: tint, open: open, buy: buy, equip: equip, owned: owned };
   // weapon geometries exist once the first match has loaded its assets; re-apply on every match start
   M.register({ install: function () { setTimeout(refresh, 0); }, onMatchStart: refresh });
 })(typeof globalThis !== "undefined" ? globalThis : window);
