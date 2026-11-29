@@ -54,6 +54,84 @@
     }));
   }
 
-  M.wallet = { add: add, spend: spend, canSign: canSign, nextReward: nextReward, signIn: signIn, SIGN: SIGN, MATCH: MATCH };
+  // ---- unified profile save code (export / import) ---------------------------
+  var REC_Z_KEY = "fo.zombie.records.v1";
+  function fnv(str) {
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return h.toString(16).padStart(8, "0");
+  }
+  function b64enc(s) {
+    if (typeof btoa === "function") return btoa(unescape(encodeURIComponent(s)));
+    return Buffer.from(s, "utf8").toString("base64");
+  }
+  function b64dec(s) {
+    if (typeof atob === "function") return decodeURIComponent(escape(atob(s)));
+    return Buffer.from(s, "base64").toString("utf8");
+  }
+  function exportCode() {
+    var zRec = {};
+    try { zRec = JSON.parse(root.localStorage.getItem(REC_Z_KEY) || "{}"); } catch (e) { zRec = {}; }
+    var raw = JSON.stringify({ v: 2, meta: M.data, zombie: zRec });
+    return "FO2:" + fnv(raw) + ":" + b64enc(raw);
+  }
+  function importCode(code) {
+    try {
+      var s = String(code || "").trim();
+      var parts = s.split(":");
+      if (parts.length !== 3 || parts[0] !== "FO2") return { ok: false, reason: "format" };
+      var raw = b64dec(parts[2]);
+      if (fnv(raw) !== parts[1]) return { ok: false, reason: "checksum" };
+      var parsed = JSON.parse(raw);
+      if (!parsed || parsed.v !== 2 || !parsed.meta || typeof parsed.meta !== "object") return { ok: false, reason: "schema" };
+      var m = parsed.meta;
+      if (typeof m.shells === "number") M.data.shells = Math.max(0, Math.round(m.shells));
+      if (typeof m.earned === "number") M.data.earned = Math.max(0, Math.round(m.earned));
+      if (m.sign && typeof m.sign === "object") M.data.sign = m.sign;
+      if (Array.isArray(m.paints)) M.data.paints = m.paints.indexOf("stock") >= 0 ? m.paints : ["stock"].concat(m.paints);
+      if (m.equip && typeof m.equip === "object") M.data.equip = m.equip;
+      if (m.tut && typeof m.tut === "object") M.data.tut = m.tut;
+      if (m.career && typeof m.career === "object") M.data.career = m.career;
+      if (typeof m.touchSens === "number") M.data.touchSens = m.touchSens;
+      if (Array.isArray(m.knives)) M.data.knives = m.knives;
+      if (typeof m.knife === "string") M.data.knife = m.knife;
+      M.save();
+      if (parsed.zombie && typeof parsed.zombie === "object") {
+        try { root.localStorage.setItem(REC_Z_KEY, JSON.stringify(parsed.zombie)); } catch (e2) {}
+      }
+      if (M.skins && M.skins.refresh) { try { M.skins.refresh(); } catch (e3) {} }
+      if (M.menu && M.menu.refresh) M.menu.refresh();
+      return { ok: true };
+    } catch (e) { return { ok: false, reason: "parse" }; }
+  }
+  function openSync() {
+    var code = exportCode();
+    var dlg = M.modal(
+      "<h2>" + T("档案备份 / 恢复", "Profile Save Code") + "<small>SYNC</small></h2>" +
+      "<p>" + T("复制下方存档码可备份弹壳、涂装、生涯战绩与僵尸纪录；在另一台设备粘贴即可恢复。", "Copy this code to back up your shells, gun paints, career stats, and Zombie records; paste it on another browser to restore.") + "</p>" +
+      "<textarea class='fm-sync-out' readonly></textarea>" +
+      "<div class='fm-row' style='margin-top:8px'><button class='fm-btn pri' data-a='copy'>" + T("复制存档码", "Copy Save Code") + "</button></div>" +
+      "<p style='margin-top:14px'>" + T("粘贴存档码以恢复：", "Paste a Save Code to restore:") + "</p>" +
+      "<textarea class='fm-sync-in' placeholder='FO2:...'></textarea>" +
+      "<div class='fm-row'><button class='fm-btn pri' data-a='load'>" + T("恢复档案", "Restore Profile") + "</button><button class='fm-btn' data-a='close'>" + T("关闭", "Close") + "</button></div>"
+    );
+    var taOut = dlg.box.querySelector(".fm-sync-out"), taIn = dlg.box.querySelector(".fm-sync-in");
+    taOut.value = code;
+    dlg.box.addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b) return;
+      var a = b.dataset.a;
+      if (a === "copy") {
+        taOut.select();
+        try { navigator.clipboard.writeText(taOut.value); } catch (err) {}
+        M.toast(T("存档码已复制", "Save code copied"));
+      } else if (a === "load") {
+        var res = importCode(taIn.value);
+        if (res.ok) { M.toast(T("档案已恢复！", "Profile restored!")); dlg.close(); }
+        else M.toast(T("存档码无效或已损坏", "Invalid or corrupted save code"));
+      } else if (a === "close") dlg.close();
+    });
+  }
+
+  M.wallet = { add: add, spend: spend, canSign: canSign, nextReward: nextReward, signIn: signIn, exportCode: exportCode, importCode: importCode, openSync: openSync, SIGN: SIGN, MATCH: MATCH };
   M.register({ onMatchStart: bind });
 })(typeof globalThis !== "undefined" ? globalThis : window);

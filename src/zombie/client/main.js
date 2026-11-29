@@ -326,6 +326,7 @@
     if (Z.campView) Z.campView.start(ctx);
     bind(ctx.sim);
     if (Z.daily) Z.daily.onMatchStart(ctx, C.run);
+    if (Z.net && Z.net.onMatchStart) Z.net.onMatchStart(ctx);
     // on the training camp the course shows its stages in the tutorial box (engine in src/meta/tutorial.js)
     if (Z.courseView) Z.courseView.onMatchStart(ctx);
   }

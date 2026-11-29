@@ -165,6 +165,68 @@
     });
   }
 
-  M.career = { open: open, ensure: ensureCareer, showRecap: showRecap };
-  M.register({ install: function () { M.css(CSS); ensureCareer(); }, onMatchStart: bind, onMatchEnd: clearRecap });
+  // ---- solo practice drill overlay (F5 cycles drills in solo practice) -------
+  var DRILLS = [
+    { id: "off", zh: "关闭", en: "Off" },
+    { id: "hs", zh: "爆头专训（目标 HS ≥ 60%）", en: "Headshot Drill (target HS >= 60%)" },
+    { id: "burst", zh: "短点射控枪（3-5 发连射）", en: "Burst Control (3-5 rd bursts)" }
+  ];
+  var drillIdx = 0, drillEl = null, drillStats = { hits: 0, hs: 0, streak: 0, bursts: 0, goodBursts: 0, curBurst: 0, lastShot: 0 };
+  function clearDrill() { if (drillEl) { drillEl.remove(); drillEl = null; } }
+  function renderDrill() {
+    if (drillIdx === 0 || !M.ctx || !M.ctx.game || !M.ctx.game.inMatch || M.ctx.gameMode === "zombie") { clearDrill(); return; }
+    if (!drillEl) {
+      drillEl = M.el("div", "fm-recap");
+      drillEl.style.bottom = "auto"; drillEl.style.top = "64px"; drillEl.style.borderLeftColor = "#2FE0CF";
+      document.body.appendChild(drillEl);
+    }
+    var d = DRILLS[drillIdx], s = drillStats;
+    var metric = d.id === "hs"
+      ? M.fmt(T("命中 {h} · 爆头 {hs} ({p}%) · 连爆 {st}", "Hits {h} · HS {hs} ({p}%) · Streak {st}"), { h: s.hits, hs: s.hs, p: s.hits ? Math.round(s.hs / s.hits * 100) : 0, st: s.streak })
+      : M.fmt(T("点射 {b} 次 · 达标 {g} ({p}%)", "Bursts {b} · Controlled {g} ({p}%)"), { b: s.bursts, g: s.goodBursts, p: s.bursts ? Math.round(s.goodBursts / s.bursts * 100) : 0 });
+    drillEl.innerHTML = "<div><b>" + T(d.zh, d.en) + "</b> <span style='opacity:.65;font-size:11px'>[F5]</span></div><div class='sub'>" + metric + "</div>";
+  }
+  function onDrillKey(e) {
+    if (e.code !== "F5" || e.repeat) return;
+    var c = M.ctx;
+    if (!c || !c.game || !c.game.inMatch || c.gameMode === "zombie" || (c.net && c.net.role)) return;
+    var a = document.activeElement;
+    if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable)) return;
+    e.preventDefault();
+    drillIdx = (drillIdx + 1) % DRILLS.length;
+    drillStats = { hits: 0, hs: 0, streak: 0, bursts: 0, goodBursts: 0, curBurst: 0, lastShot: 0 };
+    renderDrill();
+  }
+  function bindDrill(ctx) {
+    drillIdx = 0; clearDrill();
+    if (!ctx || ctx.gameMode === "zombie" || (ctx.net && ctx.net.role)) return;
+    var ev = ctx.sim && ctx.sim.events;
+    if (!ev || !ev.on) return;
+    ev.on("player:damage", function (e) {
+      if (drillIdx !== 1 || !e || (e.attackerId != null ? e.attackerId : e.by) !== M.localId()) return;
+      drillStats.hits++;
+      if (e.headshot) { drillStats.hs++; drillStats.streak++; } else drillStats.streak = 0;
+      renderDrill();
+    });
+    ev.on("weapon:fire", function (e) {
+      if (drillIdx !== 2 || !e || e.playerId !== M.localId() || e.melee) return;
+      var now = Date.now();
+      if (now - drillStats.lastShot > 380) {
+        if (drillStats.curBurst > 0) {
+          drillStats.bursts++;
+          if (drillStats.curBurst >= 2 && drillStats.curBurst <= 5) drillStats.goodBursts++;
+        }
+        drillStats.curBurst = 1;
+      } else drillStats.curBurst++;
+      drillStats.lastShot = now;
+      renderDrill();
+    });
+  }
+
+  M.career = { open: open, ensure: ensureCareer, showRecap: showRecap, DRILLS: DRILLS };
+  M.register({
+    install: function () { M.css(CSS); ensureCareer(); if (typeof window !== "undefined") window.addEventListener("keydown", onDrillKey, true); },
+    onMatchStart: function (ctx) { bind(ctx); bindDrill(ctx); },
+    onMatchEnd: function () { clearRecap(); clearDrill(); }
+  });
 })(typeof globalThis !== "undefined" ? globalThis : window);
