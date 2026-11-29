@@ -16,7 +16,10 @@
   var V = { g: null, doors: [], pad: null, active: false, t: 0 };
   function M() { return globalThis._foM; }
 
-  Z.campMap.register = async function (ctx) { if (Z.mapGen) Z.mapGen.register(ctx, Z.campMap.build()); };
+  // texture class of the camp materials (painted lines, pads, lamps and targets stay plain)
+  var CAMP_TEX = { fa: "concrete", fb: "concrete", fs: "concrete", wall: "plaster", wall2: "concrete", trim: "metal", frame: "metal", block: "concrete", beam: "metal",
+    crate: "planks", crate2: "planks", counter: "planks" };
+  Z.campMap.register = async function (ctx) { if (!Z.mapGen) return; var b = Z.campMap.build(); b.tex = CAMP_TEX; await Z.mapGen.register(ctx, b); };
 
   function sign(THREE, zh, en, n) {
     var c = document.createElement("canvas"); c.width = 512; c.height = 128;
@@ -60,6 +63,7 @@
     if (!V.active) { if (V.g) V.g.visible = false; return; }
     if (!V.g) V.g = build(ctx);
     if (V.g.parent !== ctx.scene) ctx.scene.add(V.g);
+    if (Z.tex && Z.campMap.build().textured) Z.tex.finish(ctx, ctx.scene.getObjectByName("map:camp"));
     V.g.visible = true; V.t = 0;
     V.doors.forEach(function (d) { d.open = 0; d.grp.scale.y = 1; d.lamp.material.color.setHex(0xe04a3a); });
   }

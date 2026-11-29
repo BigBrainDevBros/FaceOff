@@ -31,6 +31,7 @@
     "client/render.js",
     "client/ui.js",
     "client/audio.js",
+    "client/tex.js",
     "client/trainview.js",
     "client/liftview.js",
     "client/campview.js",
