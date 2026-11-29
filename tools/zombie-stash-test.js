@@ -228,5 +228,73 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["ak47", 3], [
   eq(orders.join(","), "hold,follow,clear", "zombie:order events emitted cleanly");
 }
 
+// 7. Phase 2 P0-P3: Difficulty presets, Station Mod reroll, Pump Shotgun nova, nav pool, net hash, profile save code
+{
+  // Difficulty presets & Station Mod reroll ($400)
+  const { sim, p, buy } = newRun("train", 107);
+  p.pos = [45.5, 0, -0.5]; p.money = 5000;
+  Z.waves.setDifficulty(sim, "nightmare");
+  eq(sim.state.zm.difficulty, "nightmare", "setDifficulty applies nightmare");
+  eq(sim.state.zm.hpMul, 1.35, "nightmare hpMul is 1.35");
+  eq(sim.state.zm.dmgMul, 1.35, "nightmare dmgMul is 1.35");
+  eq(sim.state.zm.shellMul, 1.5, "nightmare shellMul is 1.5");
+  const zNight = Z.zombies.spawn(sim, "normal", { pos: [40, 0, 0], yaw: 0, kind: "rear" });
+  eq(zNight.max, Math.round(75 * 1.35), "nightmare zombie HP scales by 1.35x");
+
+  Z.perks.openStation(sim, 0);
+  const origOpts = sim.state.zm.station.options.slice();
+  const moneyBeforeReroll = p.money;
+  buy("!perk_reroll");
+  eq(moneyBeforeReroll - p.money, 400, "perk reroll costs $400");
+  eq(sim.state.zm.station.rerolled, true, "station marked rerolled");
+  ok(sim.state.zm.station.options.join(",") !== origOpts.join(","), "reroll produces new station mod options");
+  const moneyAfterFirst = p.money;
+  buy("!perk_reroll");
+  eq(p.money, moneyAfterFirst, "second reroll in same station is blocked");
+
+  // Pump Shotgun (nova): buy, 8 pellets, stash buy & banked ammo
+  buy("nova", "am_nova", "!stash_buy_nova", "!stash_ammo_buy_nova");
+  eq(p.inv.primary, "nova", "Pump Shotgun nova equips in primary");
+  eq(sim.data.weapons.nova.pellets, 8, "nova fires 8 pellets");
+  eq(Z.cfg.hitReact.push.nova, 0.55, "nova has heavy 0.55 knockback");
+  const st7 = Z.shop.ensureStash(sim.state, p);
+  ok(st7.weapons.some((w) => w.weapon === "nova"), "nova can be bought directly into Armory Stash");
+  eq(st7.ammo.nova, 8, "nova banked ammo stores 8 shells");
+
+  // nav.js pooled heap + outDist reuse determinism
+  const g = sim._zr.g;
+  const f1 = Z.nav.field(g, [0]);
+  const f2 = new Float64Array(g.N);
+  Z.nav.field(g, [0], undefined, undefined, f2);
+  let navMatch = true;
+  for (let i = 0; i < g.N; i++) if (f1[i] !== f2[i]) { navMatch = false; break; }
+  ok(navMatch, "nav.field pooled heap & outDist reuse matches fresh allocation");
+
+  // net.js stateHash determinism
+  (0, eval)(fs.readFileSync(path.join(__dirname, "..", "src/zombie/client/net.js"), "utf8"));
+  eq(Z.net.stateHash(sim), Z.net.stateHash(sim), "net.stateHash is deterministic");
+
+  // wallet.js Profile Save Code export/import & checksum validation
+  const metaStore = {};
+  globalThis.localStorage = {
+    getItem: (k) => (k in metaStore ? metaStore[k] : null),
+    setItem: (k, v) => { metaStore[k] = String(v); },
+    removeItem: (k) => { delete metaStore[k]; }
+  };
+  globalThis._foM = undefined;
+  (0, eval)(fs.readFileSync(path.join(__dirname, "..", "src/meta/core.js"), "utf8"));
+  (0, eval)(fs.readFileSync(path.join(__dirname, "..", "src/meta/wallet.js"), "utf8"));
+  globalThis._foM.data.shells = 777;
+  globalThis._foM.data.paints.push("jade");
+  const code = globalThis._foM.wallet.exportCode();
+  ok(code.startsWith("FO2:"), "profile save code uses FO2 prefix");
+  globalThis._foM.data.shells = 0;
+  globalThis._foM.data.paints = ["stock"];
+  eq(globalThis._foM.wallet.importCode(code).ok, true, "valid profile save code imports cleanly");
+  eq(globalThis._foM.data.shells, 777, "profile restore recovers shells");
+  ok(globalThis._foM.data.paints.includes("jade"), "profile restore recovers unlocked paints");
+  eq(globalThis._foM.wallet.importCode(code.slice(0, -4) + "XXXX").ok, false, "corrupted profile save code is rejected");
+}
+
 console.log("zombie stash/combat/save: " + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);
