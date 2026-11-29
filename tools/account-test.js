@@ -88,14 +88,14 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
   M.data.shells = 120; M.data.paints.push('ember'); M.save();
   let r = await A.register('DEV', '12345'); ok(!r.ok, 'a 5-character password is refused before any request');
   eq(srv.log.length, 0, 'nothing was sent for the refused password');
-  r = await A.register('DEV', 'IAMADEVBRO'); await tick();
+  r = await A.register('DEV', 'sample-pass-1'); await tick();
   ok(r.ok, 'registering works: ' + r.msg);
   ok(A.signedIn() && A.name() === 'DEV', 'signed in as DEV after registering');
   ok(M.dev.on(), 'the account named DEV is the developer account');
   const uid = A.state.session.uid;
   eq(srv.rows[uid].data.shells, 120, 'the guest progress was uploaded to the new account');
-  ok(JSON.stringify(b.mem).indexOf('IAMADEVBRO') < 0, 'the password is not kept in local storage');
-  ok(JSON.stringify(srv.rows).indexOf('IAMADEVBRO') < 0, 'the password is not in the profiles table');
+  ok(JSON.stringify(b.mem).indexOf('sample-pass-1') < 0, 'the password is not kept in local storage');
+  ok(JSON.stringify(srv.rows).indexOf('sample-pass-1') < 0, 'the password is not in the profiles table');
   r = await A.register('dev', 'another1'); ok(!r.ok && /已经被注册/.test(r.msg), 'the same name in another case is taken');
 
   // progress follows the account
@@ -113,7 +113,7 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
   r = await A.signIn('DEV', 'wrong-one'); ok(!r.ok && /不对/.test(r.msg), 'a wrong password is refused');
   b = boot(); ({ M, A } = b);
   M.data.shells = 7; M.save();
-  r = await A.signIn('dev', 'IAMADEVBRO'); await tick();
+  r = await A.signIn('dev', 'sample-pass-1'); await tick();
   ok(r.ok, 'signing in on another device works');
   eq(M.data.shells, 300, 'the account progress replaces the local one');
   ok(M.data.knives.indexOf('butterfly') >= 0, 'knives come with the account');
@@ -135,7 +135,7 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
 
   // server down: clear message, still playable
   srv.down = true;
-  r = await A.signIn('DEV', 'IAMADEVBRO'); ok(!r.ok && /连不上/.test(r.msg), 'a network failure gives a clear message');
+  r = await A.signIn('DEV', 'sample-pass-1'); ok(!r.ok && /连不上/.test(r.msg), 'a network failure gives a clear message');
   M.data.shells += 5; M.save(); ok((await A.push()) === false && A.state.dirty, 'a failed push is kept for later');
   srv.down = false; ok(await A.push(), 'and goes through when the server is back');
 
