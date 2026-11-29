@@ -42,6 +42,9 @@ function stable(v, seen) {
   seen.delete(v);
   return r;
 }
+function hashState(state) {
+  return crypto.createHash('sha256').update(JSON.stringify(state)).digest('hex');
+}
 function run(c) {
   const rM = Math.random, rD = Date.now;
   let s = 12345; Math.random = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -54,8 +57,14 @@ function run(c) {
     const bots = IT(sim, { botIds: [0, 1], difficulty: [c.a, c.b], seed: c.seed });
     let t = 0;
     while (t++ < TICKS && sim.state.match.phase !== 'matchEnd') sim.step(bots.commands({}));
-    const json = JSON.stringify(stable(sim.state, new Set()));
-    return { hash: crypto.createHash('sha256').update(json).digest('hex'), ticks: t - 1, phase: sim.state.match.phase };
+    const state = stable(sim.state, new Set());
+    const exactHash = hashState(state);
+    // ARM64 and x64 can differ in the final bits of a player's pitch.
+    // Keep the exact hash for repeat runs and normalize only the portable baseline.
+    for (const player of state.players) {
+      if (Number.isFinite(player.pitch)) player.pitch = Number(player.pitch.toFixed(12));
+    }
+    return { hash: hashState(state), exactHash, ticks: t - 1, phase: sim.state.match.phase };
   } finally { Math.random = rM; Date.now = rD; }
 }
 const t0 = Date.now(), out = {};
@@ -64,7 +73,7 @@ for (const c of CASES) {
   if (only && !c.id.startsWith(only)) continue;
   if (!fs.existsSync(`${maps}/maps/${c.map}/map.json`)) { console.error('missing map ' + c.map); process.exit(2); }
   const r1 = run(c);
-  if (!args.includes('--no-determinism')) { const r2 = run(c); if (r1.hash !== r2.hash) { console.error('NONDETERMINISTIC: ' + c.id); process.exit(3); } }
+  if (!args.includes('--no-determinism')) { const r2 = run(c); if (r1.exactHash !== r2.exactHash) { console.error('NONDETERMINISTIC: ' + c.id); process.exit(3); } }
   out[c.id] = r1.hash; console.log(c.id.padEnd(34), r1.hash.slice(0, 16), r1.ticks + 't', r1.phase);
 }
 const combined = crypto.createHash('sha256').update(JSON.stringify(out)).digest('hex');
