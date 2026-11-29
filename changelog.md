@@ -10,6 +10,8 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 
 ### Added
 
+- Zombie mode: the Negev and the P90 now have gunshot, reload and burst-tail sounds (the closest base recordings, re-pitched through the game's audio engine; both guns were silent before).
+- Zombie mode: the AWP was reworked after owner feedback: one bullet goes through up to 4 bodies and 7 zombies in all (heads do not use up the body count), armoured zombies take x3 with their armour ignored and bosses x4.
 - Added `--mode 3v3` headless team benchmarking to `tools/regression.mjs` across all four maps (`depot`, `patio`, `range`, `skyline`), verifying 3v3 difficulty separation, zero friendly-fire HE, utility usage, `S.stuck`, and tick performance.
 - Added an interactive solo Aim & Spray Practice Trainer overlay (`_foTrainer`, toggled with `F6`, infinite ammo toggle with `F7` in solo practice) with a live 30-shot recoil/spray offset canvas and accuracy/headshot telemetry.
 - Added 3v3 team-synchronised economy coordination in `_T()` so squad bots coordinate group eco (`teamEco`) and group full-buy (`teamFull`) rounds based on team average cash and readiness while preserving 1v1 behavior.
