@@ -36,6 +36,8 @@
   function open(what) {
     Z.lang = lang();
     if (what === "daily" && Z.daily) return Z.daily.openPage();
+    // first visit: the training course is offered before the lobby (client/campview.js)
+    if (Z.courseView) return Z.courseView.offer(function () { Z.ui.openLobby(); });
     Z.ui.openLobby();
   }
 
@@ -44,6 +46,7 @@
     ctx = ctx || C.ctx;
     if (!C.active || !ctx || !ctx.sim || !ctx.sim.state || !ctx.sim.state.zm) return false;
     if (C.run && C.run.daily) return false;
+    if (ctx.sim.state.zm.course) return false; // a training course is not a run
     if (Z.net && Z.net.active && Z.net.active()) return false;
     var st = ctx.sim.state, me = (ctx.local && ctx.local()) || st.players[0];
     if (!me || !me.alive || st.match.phase === "matchEnd") return false;
@@ -241,6 +244,7 @@
     var g = C.ctx.game;
     if (id === "train" && Z.trainMap) await Z.trainMap.register(C.ctx);
     if (id === "lift" && Z.liftMap) await Z.liftMap.register(C.ctx);
+    if (id === "camp" && Z.campMap) await Z.campMap.register(C.ctx);
     return g.maps.some(function (m) { return m.id === id; }) || id === "range";
   }
 
@@ -250,6 +254,7 @@
     if (opts.seed == null || isNaN(opts.seed)) opts.seed = (Math.random() * 1e9) | 0;
     if (!(await ensureMap(opts.mapId))) opts.mapId = "range";
     C.run = opts;
+    if (Z.course) Z.course.pending = opts.course || null;
     C._justSaved = false;
     Z.ui.closePanel();
     try {
@@ -314,10 +319,11 @@
     if (Z.look) Z.look.start(ctx);
     if (Z.trainView) Z.trainView.start(ctx);
     if (Z.liftView) Z.liftView.start(ctx);
+    if (Z.campView) Z.campView.start(ctx);
     bind(ctx.sim);
     if (Z.daily) Z.daily.onMatchStart(ctx, C.run);
-    // first zombie run: the zombie tutorial (engine in src/meta/tutorial.js)
-    if (Z.tutorial && !(ctx.net && ctx.net.role === "client")) Z.tutorial.maybeStart(C.run);
+    // on the training camp the course shows its stages in the tutorial box (engine in src/meta/tutorial.js)
+    if (Z.courseView) Z.courseView.onMatchStart(ctx);
   }
 
   function bind(sim) {
@@ -410,6 +416,7 @@
     if (Z.look) Z.look.update(dt, ctx);
     if (Z.trainView) Z.trainView.update(dt, ctx);
     if (Z.liftView) Z.liftView.update(dt, ctx);
+    if (Z.campView) Z.campView.update(dt, ctx);
     if (Z.bench) Z.bench.update(dt, ctx);
   }
   function onMatchEnd(ctx) {
@@ -427,6 +434,8 @@
     if (Z.look) Z.look.stop(ctx);
     if (Z.trainView) Z.trainView.stop(ctx);
     if (Z.liftView) Z.liftView.stop(ctx);
+    if (Z.campView) Z.campView.stop(ctx);
+    if (Z.courseView) Z.courseView.onMatchEnd(ctx);
     removeWeaponsFromTable();
   }
   function onMapChange(ctx) { if (Z.look && Z.look.onMapChange) return Z.look.onMapChange(ctx); }

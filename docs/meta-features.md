@@ -6,18 +6,20 @@ These features live in `src/meta/` and are packed into the main packs as `assets
 
 - `core.js`: storage (`localStorage` key `faceoff.meta.v1`), language helper, modal and toast, module lifecycle.
 - `menu.js`: blurbs beside the main-menu entries, the dock (shells, sign-in, tutorial, feedback) and the first-visit tutorial offer.
-- `tutorial.js`: the tutorial engine (`_foM.tutor`) and the basic tutorial.
+- `tutorial.js`: the tutorial box (`_foM.tutor`) and the loader that starts a course.
 - `feedback.js`: the feedback panel (`F9`).
 - `wallet.js`: shells, daily sign-in, match payouts.
 - `skins.js`: gun paints and the wardrobe.
 - `touch.js`: touch controls and phone layout.
-- `src/zombie/client/tutorial.js`: the zombie tutorial (in the lazy zombie pack).
+- `src/zombie/campmap.js`, `src/zombie/course.js`, `src/zombie/client/campview.js`: the training camp and the two courses (in the lazy zombie pack).
 
 ## Tutorials
 
-- Basic: offered once on the first visit and always available from the menu dock. It starts a Classic practice match on `range` against the easy bot and shows one task at a time; a task is ticked off when the game itself reports the action (events such as `weapon:fire`, `eco:buy`, or the player state). 150 shells on first completion.
-- Zombie: starts by itself the first time a zombie run begins, never in the benchmark, the daily challenge, with `?zbot`, or for the guest of an online game. It can be replayed from the menu tutorial chooser. 150 shells on first completion.
-- `F10` skips the current step, `Shift` + `F10` closes the tutorial.
+- Both tutorials are courses on the training camp (map `camp`), a straight row of five rooms with a roller door between each two. It is not a match: there are no waves, rounds, timer or opponent, nothing is saved or recorded, and the player's health never drops below 35. A door opens when the task of its room is done.
+- Basic (11 stages): offered once on the first visit and always available from the menu dock. Walk to the pad, jump the low wall, crouch under the beam, shoot three standing dummies, reload, spray an AK-47, aim down sights, switch weapons, buy something in the shop room, then take down a dummy that paces left and right. 150 shells on first completion, then back to the menu.
+- Zombie (8 stages): offered the first time the player opens zombie mode, and available from the menu tutorial chooser. It starts in the shop room: buy a pistol magazine, kill three standing dummies, get a headshot kill, get a knife kill, buy a primary weapon, buy a magazine for it, then hold off five slow real zombies. 150 shells on first completion, then the zombie lobby opens.
+- The course runs inside the zombie mode machinery (`mode.js` hands the match step to `course.js` when the map layout has `course`), which is why the basic course uses the zombie shop. The sim decides when a stage is done; the tutorial box only shows it. `tools/zombie-course-test.js` plays both courses from start to finish with scripted input.
+- `F10` skips the current stage (its door opens), `Shift` + `F10` closes the tutorial and leaves the camp.
 
 ## Feedback
 

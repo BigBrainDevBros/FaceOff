@@ -20,6 +20,8 @@
     "trainmap.js",
     "train.js",
     "liftmap.js",
+    "campmap.js",
+    "course.js",
     "daily.js",
     "bench.js",
     "mode.js"
@@ -31,6 +33,7 @@
     "client/audio.js",
     "client/trainview.js",
     "client/liftview.js",
+    "client/campview.js",
     "client/look.js",
     "client/modelkit.js",
     "client/guns.js",
@@ -39,7 +42,6 @@
     "client/daily.js",
     "client/bench.js",
     "client/fx.js",
-    "client/tutorial.js",
     "client/main.js"
   ]
 }

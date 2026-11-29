@@ -48,16 +48,16 @@
   function offer(manual) {
     var dlg = M.modal(
       "<h2>" + (manual ? T("新手教程", "Tutorials") : T("第一次来？", "First time here?")) + "<small>TUTORIAL</small></h2>" +
-      "<p>" + T("基础教程会带你打一局简单的人机，边玩边教：移动、急停开枪、压枪、购买。大约 3 分钟，完成有 150 弹壳。", "The basic tutorial walks you through an easy bot match: movement, stop-and-shoot, spray control, buying. About 3 minutes, 150 shells on completion.") + "</p>" +
-      "<p>" + T("僵尸模式有单独的教程，第一次进僵尸模式时会自动出现。", "Zombie mode has its own tutorial; it appears the first time you enter zombie mode.") + "</p>" +
+      "<p>" + T("基础教程在一个专门的训练营里：一间一间往前走，学移动、跳和蹲、站稳开枪、压枪、购买，最后打一个移动靶。不是对局，没有对手，不会死。大约 3 分钟，完成有 150 弹壳。", "The basic tutorial takes place in a training camp of its own: room after room you learn moving, jumping and crouching, stop-and-shoot, spray control and buying, and finish on a moving target. It is not a match: no opponent, and you cannot die. About 3 minutes, 150 shells for finishing.") + "</p>" +
+      "<p>" + T("僵尸模式有单独的训练课，第一次点进僵尸模式时会问你要不要上。", "Zombie mode has its own course; you are asked about it the first time you open zombie mode.") + "</p>" +
       "<div class='fm-row'><button class='fm-btn pri' data-a='basic'>" + T("开始基础教程", "Start the basic tutorial") + "</button>" +
-      (manual ? "<button class='fm-btn' data-a='zombie'>" + T("重看僵尸模式教程", "Replay the zombie tutorial") + "</button>" : "") +
+      (manual ? "<button class='fm-btn' data-a='zombie'>" + T("僵尸模式训练课", "Zombie training course") + "</button>" : "") +
       "<button class='fm-btn' data-a='no'>" + (manual ? T("关闭", "Close") : T("我会玩，跳过", "I know how to play")) + "</button></div>");
     dlg.box.addEventListener("click", function (e) {
       var b = e.target.closest("button"); if (!b) return;
       var a = b.dataset.a; dlg.close();
       if (a === "basic") M.tutor.startBasic();
-      if (a === "zombie") { delete M.data.tut.zombie; M.save(); M.toast(T("好了，进僵尸模式就会重新出现", "Done: it will show again in zombie mode")); }
+      if (a === "zombie") M.tutor.startCourse("zombie");
       if (a === "no" && !manual) { M.data.seen.offer = 1; M.save(); }
     });
   }

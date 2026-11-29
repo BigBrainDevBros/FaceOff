@@ -31,6 +31,7 @@
     sim.zombie = Z;
     if (Z.train) Z.train.init(sim);
     if (Z.daily) Z.daily.onInit(sim);
+    if (Z.course) Z.course.init(sim); // training camp only (layout.course)
   }
 
   var zombieMode = {
@@ -44,7 +45,7 @@
     allowedWeapons: [],
     data: function (base) { return Z.data.buildData(base); },
     init: initSim,
-    match: function (sim, D) { return Z.waves.match(sim, D); },
+    match: function (sim, D) { return sim.state.zm && sim.state.zm.course ? Z.course.match(sim, D) : Z.waves.match(sim, D); },
     trace: function (sim, p, def, wid, o, d, segLen, travelled, wallMul, traces, rs, sight, ads) {
       return Z.combat.trace(sim, p, def, wid, o, d, segLen, travelled, wallMul, traces, rs, sight, ads);
     },
