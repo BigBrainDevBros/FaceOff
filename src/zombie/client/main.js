@@ -11,7 +11,7 @@
   function lang() { try { return C.ctx.settings.get("lang") === "en" ? "en" : "zh"; } catch (e) { return "zh"; } }
 
   function install(ctx) {
-    C.ctx = ctx; Z.lang = lang();
+    C.ctx = ctx; Z.ctx = ctx; Z.lang = lang();
     Z.ui.install(ctx);
     if (Z.audio) Z.audio.install(ctx);
     if (Z.net) Z.net.install(ctx);
@@ -97,6 +97,7 @@
     C.active = true; Z.lang = lang();
     addWeaponsToTable();
     Z.render.start(ctx);
+    if (Z.fx) Z.fx.start(ctx);
     Z.ui.setHudVisible(true);
     if (Z.audio) Z.audio.start(ctx);
     if (Z.look) Z.look.start(ctx);
@@ -114,15 +115,23 @@
     ev.on("zombie:clear", function (e) { Z.ui.announce(T(L("清场！", "WAVE CLEARED")), T(L("清场奖金 +${b}", "Clear bonus +${b}"), { b: e.bonus }), false, 2400); });
     ev.on("zombie:break", function (e) { if (e.station) setTimeout(function () { Z.ui.announce(T(L("大站停车", "BIG STATION")), T(L("按 B 在商店里选一个改装", "Press B: pick a mod in the shop")), false, 3000); }, 2600); });
     ev.on("zombie:warn", function () { Z.ui.announce(T(L("尸潮逼近", "THEY'RE COMING")), T(L("3 秒后发车", "3 seconds")), true, 2000); });
-    ev.on("eco:reward", function (e) { if (e.playerId === me() && e.reason === "zkill") Z.ui.moneyPop("+$" + e.amount + (e.weapon === "knife" ? " ×2" : "")); });
+    ev.on("eco:reward", function (e) { if (e.playerId === me() && e.reason === "zkill" && !(Z.fx && Z.fx.reward(e))) Z.ui.moneyPop("+$" + e.amount + (e.weapon === "knife" ? " ×2" : "")); });
     ev.on("zombie:damage", function (e) { if (e.by === me() && e.weapon !== "molotov") Z.ui.hitmarker(e.headshot ? "hs" : ""); });
-    ev.on("zombie:death", function (e) { if (e.by === me() && e.weapon !== "molotov") Z.ui.hitmarker("kill"); });
+    // kill hit marker, streak, corpses, shards, hit/kill sounds, multikill: Z.fx binds its own listeners
     ev.on("zombie:pickup", function (e) { if (e.playerId === me()) Z.ui.moneyPop(T(L("+{n} 发 {w}", "+{n} {w} rounds"), { n: e.rounds, w: e.weapon })); });
     ev.on("zombie:perk", function (e) { if (e.playerId === me()) Z.ui.announce(T(Z.perks.BY[e.perk].name), T(Z.perks.BY[e.perk].desc), false, 2400); });
     ev.on("eco:buyFailed", function (e) {
       if (e.playerId !== me()) return;
-      var R = { money: L("钱不够", "Not enough money"), zone: L("回到商店区域才能买", "Go back to the shop"), phase: L("只能在休息时间购买", "Only between waves"), full: L("备弹已满", "Reserve full"), noGun: L("先买这把枪", "Buy that gun first"), groundCap: L("地上的枪太多了", "Too many ground guns") };
+      var R = { money: L("钱不够", "Not enough money"), zone: L("回到商店区域才能买", "Go back to the shop"), phase: L("只能在休息时间购买", "Only between waves"), full: L("备弹已满", "Reserve full"), noGun: L("先买这把枪", "Buy that gun first"), groundCap: L("地上的枪太多了", "Too many ground guns"), lowerTier: L("不能买比身上更低级的护甲", "Lower tier than the one you wear"), armorFull: L("护甲是满的", "Armour is already full") };
       var h = C.ctx.modules.hud; if (h && h.toast) h.toast(T(R[e.reason] || L("买不了", "Can't buy")), "bad");
+    });
+    ev.on("zombie:armor", function (e) {
+      if (e.playerId !== me()) return;
+      var h = C.ctx.modules.hud, N = Z.data.ITEM_NAMES;
+      if (!h || !h.toast) return;
+      if (e.change === "break") h.toast(T(L("护甲碎了！被打时枪口会跳得更高", "Armour broken! Hits will throw your aim higher")), "bad");
+      else if (e.change === "buy") h.toast(T(L("穿上{a}", "{a} equipped"), { a: T(N["armor" + e.tier] || L("护甲", "armour")) }), "");
+      else if (e.change === "repair") h.toast(T(L("护甲已修好", "Armour repaired")), "");
     });
     ev.on("eco:buy", function (e) {
       if (e.playerId !== me() || e.where !== "ground") return;
@@ -150,6 +159,7 @@
 
   function update(dt, ctx) {
     if (!C.active || !ctx.sim || !ctx.sim.state.zm) return;
+    if (Z.fx) Z.fx.update(dt, ctx);
     Z.render.frame(ctx);
     Z.ui.hud();
     if (Z.audio) Z.audio.update(dt, ctx);
@@ -161,6 +171,7 @@
   function onMatchEnd(ctx) {
     if (!C.active) return;
     C.active = false;
+    if (Z.fx) Z.fx.stop();
     Z.render.stop(); Z.ui.setHudVisible(false); Z.ui.closePanel();
     if (Z.audio) Z.audio.stop(ctx);
     if (Z.look) Z.look.stop(ctx);

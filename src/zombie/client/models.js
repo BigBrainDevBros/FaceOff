@@ -66,6 +66,15 @@
     if (z.st === "charge") { lean = 0.85; armP = 0.9; }
     if (z.st === "fuse") { armP = -0.3; lean = -0.1 + 0.08 * Math.sin(time * 40); }
     if (z.ht && time - z.ht < 0.16) lean -= 0.35 * (1 - (time - z.ht) / 0.16);
+    // directional hit flinch (z.fl is set by the renderer from Z.fx): the upper body snaps along the bullet direction
+    var fl = z.fl, dl = 0, flRoll = 0, flF = 0, flR = 0;
+    if (fl && fl.k > 0 && z.st !== "dead" && z.st !== "corpse") {
+      var sy = Math.sin(yaw), cy0 = Math.cos(yaw);
+      flF = fl.dx * -sy + fl.dz * -cy0; flR = fl.dx * cy0 + fl.dz * -sy; // bullet direction in the zombie's (forward, right) frame
+      dl = fl.amp * flF * fl.k; lean += dl; flRoll = -fl.amp * 0.55 * flR * fl.k;
+      x += fl.dx * 0.22 * fl.amp * fl.k; zz += fl.dz * 0.22 * fl.amp * fl.k; // whole body is shoved
+    }
+    if (z.st === "corpse") { var cp = z.cp; armP = (cp.a0 + cp.a1) / 2; armSw = (cp.a0 - cp.a1) / 2; swing = cp.lg; legSpread = cp.ls; lean = cp.curl; sc = cp.sc; }
     if (z.st === "in") {
       var t = Math.min(1, age / (z.ent === "roof" ? 0.9 : 0.8));
       if (z.ent === "roof") dy = (1 - t) * (1 - t) * 2.6;        // drops through the hatch
@@ -78,7 +87,7 @@
     }
     // torso pivot at hips
     var hip = h * 0.44, torsoH = h * 0.36;
-    var pitch = lean + fall * -1.45, roll = fall * 0.2 * ((z.id & 1) ? 1 : -1);
+    var pitch = lean + fall * -1.45, roll = fall * 0.2 * ((z.id & 1) ? 1 : -1) + flRoll;
     var cy = y + dy + (fall ? -fall * hip * 0.75 : 0);
     var o = OUT;
     set(o[0], x, cy + hip, zz, -pitch, yaw, roll, B.w * s * sc, torsoH * sc, B.d * s * sc);
@@ -87,9 +96,14 @@
     // head: from the sim's hit volume (keeps sway in sync with hit detection), shifted by interpolation
     var v = Z.zombies.volumes(z);
     var hx = v.hx + (x - z.pos[0]), hy = v.hy + (y - z.pos[1]) + dy, hz = v.hz + (zz - z.pos[2]);
-    if (fall || z.st === "in") { W(HO, x, shY + c.headR * 0.9, zz, yaw, 0, 0, shF + 0.05); hx = HO[0]; hy = HO[1]; hz = HO[2]; }
-    var hr = c.headR * sc;
-    set(o[1], hx, hy, hz, 0.3 * Math.sin(time * 1.7 + z.id), yaw + 0.25 * Math.sin(time * 1.1 + z.id), 0.25 * Math.sin(ph * 0.5), hr * 0.95, hr * (z.type === "armored" ? 0.9 : 1.08), hr);
+    if (fall || z.st === "in" || z.st === "corpse") { W(HO, x, shY + c.headR * 0.9, zz, yaw, 0, 0, shF + 0.05); hx = HO[0]; hy = HO[1]; hz = HO[2]; }
+    if (dl || flRoll) { // the head rides on the leaning upper body
+      var hl = hy - (cy + hip), sdl = Math.sin(dl), sr = Math.sin(flRoll);
+      hx += -Math.sin(yaw) * sdl * hl + Math.cos(yaw) * -sr * hl; hz += -Math.cos(yaw) * sdl * hl + -Math.sin(yaw) * -sr * hl;
+      hy -= (2 - Math.cos(dl) - Math.cos(flRoll)) * hl;
+    }
+    var hr = c.headR * sc * (z.hl ? 0.0001 : 1);
+    set(o[1], hx, hy, hz, 0.3 * Math.sin(time * 1.7 + z.id) - (fl && fl.k > 0 ? fl.k * fl.amp * (fl.hs ? 1.0 : 0.5) * (flF >= 0 ? 1 : -1) * 0.8 : 0), yaw + 0.25 * Math.sin(time * 1.1 + z.id), 0.25 * Math.sin(ph * 0.5), hr * 0.95, hr * (z.type === "armored" ? 0.9 : 1.08), hr);
     // arms
     var aw = B.arm * s * sc, al = h * 0.4 * sc;
     W(HO, x, shY, zz, yaw, -B.w * s * 0.5 - aw * 0.5, 0, shF); set(o[2], HO[0], HO[1], HO[2], armP + armSw - pitch * 0.3, yaw, -0.08, aw, al, aw);
@@ -122,10 +136,13 @@
     CO[0] = c[0]; CO[1] = c[1]; CO[2] = c[2];
     if (z.type === "exploder" && (part === 7 || part === 1) && (z.st === "fuse" ? (time * 12 | 0) % 2 === 0 : (time * 2 | 0) % 2 === 0 && part === 7)) { CO[0] = DANGER[0]; CO[1] = DANGER[1]; CO[2] = DANGER[2]; }
     if (z.st === "wind" && (time * 10 | 0) % 2 === 0) { CO[0] = Math.min(1, CO[0] + 0.5); CO[1] *= 0.6; CO[2] *= 0.6; }
-    if (z.ht && time - z.ht < 0.08) { CO[0] = 1; CO[1] = 1; CO[2] = 1; }
-    if (z.st === "dead") { CO[0] *= 0.7; CO[1] *= 0.7; CO[2] *= 0.7; }
+    if ((z.ht && time - z.ht < 0.08) || (z.fl && z.fl.flash)) { CO[0] = 1; CO[1] = 1; CO[2] = 1; }
+    if (z.st === "dead" || z.st === "corpse") { CO[0] *= 0.7; CO[1] *= 0.7; CO[2] *= 0.7; }
     return CO;
   }
 
-  Z.models = { partDefs: partDefs, pose: pose, color: color, BODY: BODY };
+  function hipOf(type) { return Z.zombies.tcfg(type).height * 0.44; }
+  function halfThick(type) { var B = BODY[type] || BODY.normal; return B.d * B.s * 0.5 + 0.03; }
+
+  Z.models = { partDefs: partDefs, pose: pose, color: color, BODY: BODY, hipOf: hipOf, halfThick: halfThick };
 })(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});

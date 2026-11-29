@@ -35,6 +35,7 @@
       R.group = new THREE.Group(); R.group.name = "zombie.render";
       R.dummy = new THREE.Object3D();
       R.m4 = new THREE.Matrix4(); R.m4b = new THREE.Matrix4(); R.col = new THREE.Color();
+      R.eu = new THREE.Euler(0, 0, 0, "YXZ"); R.qq = new THREE.Quaternion(); R.v3 = new THREE.Vector3(); R.v3b = new THREE.Vector3();
       R.cap = 256; R.parts = makeParts(R.cap);
       buildFx(THREE);
     }
@@ -144,11 +145,14 @@
       R.cur = cur; R.lastTick = st.tick;
     }
     var a = ctx.net && ctx.net.role === "client" ? 1 : ctx.alpha || 0;
-    grow(en.length);
+    var corp = Z.fx ? Z.fx.corpses() : [];
+    grow(en.length + corp.length);
     var parts = R.parts, n = 0, time = st.time + a * sim.dt, now = performance.now();
     for (var k = 0; k < parts.length; k++) parts[k].n = 0;
     for (i = 0; i < en.length; i++) {
       z = en[i];
+      if (z.st === "dead" && Z.fx && Z.fx.skipDead(z)) continue; // Z.fx draws a corpse instead (or the exploder blew up)
+      z.fl = Z.fx ? Z.fx.flinchOf(z.id, time) : null;
       var pp = R.prev.get(z.id), cc = R.cur.get(z.id) || pp;
       var x = pp ? pp[0] + (cc[0] - pp[0]) * a : z.pos[0], y = pp ? pp[1] + (cc[1] - pp[1]) * a : z.pos[1], zz = pp ? pp[2] + (cc[2] - pp[2]) * a : z.pos[2];
       var poses = Z.models.pose(z, time, x, y, zz);
@@ -170,6 +174,30 @@
         P.n++;
       }
       n++;
+    }
+    // corpses thrown by the killing shot (state lives in Z.fx; parts are posed in the body frame, then moved by the body matrix)
+    for (i = 0; i < corp.length; i++) {
+      var cb = corp[i], zf = cb.zf, hipY = cb.hip;
+      var cs = cb.sink > 0 ? Math.max(0.01, 1 - cb.sink * cb.sink) : 1;
+      R.eu.set(cb.pitch, cb.yaw, cb.roll, "YXZ"); R.qq.setFromEuler(R.eu);
+      R.m4b.compose(R.v3.set(cb.x, cb.y - (cb.sink > 0 ? cb.sink * 0.35 : 0), cb.z), R.qq, R.v3b.set(cs, cs, cs));
+      var cps = Z.models.pose(zf, time, 0, 0, 0);
+      for (k = 0; k < parts.length; k++) {
+        P = parts[k]; ps = cps[k];
+        R.dummy.position.set(ps[0], ps[1] - hipY, ps[2]);
+        R.dummy.rotation.set(ps[3], ps[4], ps[5], "YXZ");
+        R.dummy.scale.set(ps[6], ps[7], ps[8]);
+        R.dummy.updateMatrix();
+        R.m4.multiplyMatrices(R.m4b, R.dummy.matrix);
+        P.mesh.setMatrixAt(P.n, R.m4);
+        var me = R.m4.elements, ol = P.def.ol;
+        for (var q = 0; q < 12; q++) if ((q & 3) !== 3) me[q] *= ol;
+        P.out.setMatrixAt(P.n, R.m4);
+        c = Z.models.color(zf, k, time);
+        R.col.setRGB(c[0], c[1], c[2]);
+        P.mesh.setColorAt(P.n, R.col);
+        P.n++;
+      }
     }
     for (k = 0; k < parts.length; k++) {
       P = parts[k];

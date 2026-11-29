@@ -32,6 +32,19 @@
     ".zb-hm i{position:absolute;left:50%;top:50%;width:9px;height:2px;background:#fff;box-shadow:0 0 0 1px #000}",
     ".zb-hm i:nth-child(1){transform:translate(-14px,-8px) rotate(45deg)}.zb-hm i:nth-child(2){transform:translate(5px,-8px) rotate(-45deg)}.zb-hm i:nth-child(3){transform:translate(-14px,6px) rotate(-45deg)}.zb-hm i:nth-child(4){transform:translate(5px,6px) rotate(45deg)}",
     ".zb-hm.hs i{background:#ff3b2f}.zb-hm.kill i{width:12px;background:#ffd166}",
+    ".zb-hm.hskill{width:40px;height:40px;margin:-20px 0 0 -20px}.zb-hm.hskill i{width:17px;height:4px;background:#ff3b2f;box-shadow:0 0 0 2px #000,0 0 8px #ffd166}",
+    ".zb-hm.hskill i:nth-child(1){transform:translate(-22px,-12px) rotate(45deg)}.zb-hm.hskill i:nth-child(2){transform:translate(6px,-12px) rotate(-45deg)}.zb-hm.hskill i:nth-child(3){transform:translate(-22px,10px) rotate(-45deg)}.zb-hm.hskill i:nth-child(4){transform:translate(6px,10px) rotate(45deg)}",
+    ".zb-hm.hskill:after{content:'';position:absolute;inset:2px;border:3px solid #ffd166;border-radius:50%;box-shadow:0 0 0 2px #000}",
+    ".zb-streak{position:absolute;left:50%;top:60%;transform:translateX(-50%);text-align:center;opacity:0;pointer-events:none}",
+    ".zb-streak b{display:block;font-size:44px;font-weight:900;color:#ffd166;-webkit-text-stroke:2px #000;text-shadow:4px 4px 0 #000;line-height:1;transform-origin:50% 60%}",
+    ".zb-streak em{display:block;font-style:normal;font-size:12px;letter-spacing:.2em;color:#fff;text-shadow:0 2px 0 #000;margin-top:2px}",
+    ".zb-streak i{display:block;height:5px;width:90px;margin:5px auto 0;background:#000;border:2px solid #000;box-sizing:content-box}.zb-streak i u{display:block;height:100%;background:#ffd166;width:100%}",
+    ".zb-call{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);text-align:center;opacity:0;pointer-events:none;white-space:nowrap}",
+    ".zb-call b{display:block;font-size:52px;font-weight:900;color:#ff9f1c;-webkit-text-stroke:2px #000;text-shadow:5px 5px 0 #000;letter-spacing:.05em}",
+    ".zb-call em{display:block;font-style:normal;font-size:16px;color:#fff;text-shadow:0 2px 0 #000;margin-top:4px}",
+    ".zb-call.blast b{color:#ff5a36}",
+    ".zb-call.on{animation:zbcall 1.7s forwards}",
+    "@keyframes zbcall{0%{opacity:0;transform:translate(-50%,-50%) scale(1.9)}9%{opacity:1;transform:translate(-50%,-50%) scale(.94)}16%{transform:translate(-50%,-50%) scale(1.05)}24%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) scale(1)}}",
     ".zb-down{position:absolute;inset:0;background:radial-gradient(circle,#0000 40%,#7a0000aa 100%);display:none;align-items:center;justify-content:center;flex-direction:column}",
     ".zb-down.on{display:flex}.zb-down b{font-size:44px;font-weight:900;color:#ff3b2f;-webkit-text-stroke:2px #000;text-shadow:4px 4px 0 #000}",
     ".zb-down em{font-style:normal;font-size:17px;margin-top:8px;text-shadow:0 2px 0 #000}",
@@ -74,6 +87,8 @@
     U.el.hint = h("div", "zb-hint"); U.root.appendChild(U.el.hint);
     U.el.ann = h("div", "zb-ann", "<b></b><em></em>"); U.root.appendChild(U.el.ann);
     U.el.money = h("div", "zb-money"); U.root.appendChild(U.el.money);
+    U.el.streak = h("div", "zb-streak", "<b></b><em></em><i><u></u></i>"); U.root.appendChild(U.el.streak);
+    U.el.call = h("div", "zb-call", "<b></b><em></em>"); U.root.appendChild(U.el.call);
     U.el.hm = h("div", "zb-hm", "<i></i><i></i><i></i><i></i>"); U.root.appendChild(U.el.hm);
     U.el.down = h("div", "zb-down", "<b></b><em></em><div class='zb-bar'><i></i></div>"); U.root.appendChild(U.el.down);
     U.el.rev = h("div", "zb-rev", "<em></em><div class='zb-bar'><i></i></div>"); U.root.appendChild(U.el.rev);
@@ -83,7 +98,7 @@
   }
 
   function setHudVisible(on) {
-    ["hud", "hint", "ann", "money", "hm", "down", "rev"].forEach(function (k) { U.el[k].style.display = on ? "" : "none"; });
+    ["hud", "hint", "ann", "money", "hm", "down", "rev", "streak", "call"].forEach(function (k) { U.el[k].style.display = on ? "" : "none"; });
     document.body.classList.toggle("zb-on", !!on);
   }
 
@@ -155,7 +170,8 @@
     money: L("钱不够", "Not enough money"), phase: L("只能在休息时间购买", "Only between waves"), zone: L("回到商店区域才能买", "Go back to the shop"),
     noGun: L("先买这把枪", "Buy that gun first"), full: L("备弹已满", "Reserve full"), utilDup: L("这种道具带满了", "Carrying the max of that"),
     utilCap: L("道具总数带满了", "Utility slots full"), solo: L("只有单人模式能买", "Solo only"), owned: L("已经有了", "Already owned"),
-    groundCap: L("地上的枪太多了（上限 50 把）", "Too many guns on the ground (cap 50)"), dead: L("倒地时不能买", "Can't buy while down"), unknown: L("买不了", "Can't buy")
+    groundCap: L("地上的枪太多了（上限 50 把）", "Too many guns on the ground (cap 50)"), dead: L("倒地时不能买", "Can't buy while down"), unknown: L("买不了", "Can't buy"),
+    lowerTier: L("不能买比身上更低级的护甲", "Lower tier than the one you wear"), armorFull: L("护甲是满的", "Armour is already full")
   };
   function shopRows(sim, me) {
     var items = sim.data.economy.items, c = Z.cfg, rows = { gun: [], ammo: [], utility: [], gear: [] };
@@ -215,8 +231,16 @@
         else if (own) sub = T(L("已持有 · 再买会放在地上", "owned · extra goes to the ground"));
         else if (it.kind === "utility") sub = T(L("持有 {n}", "have {n}"), { n: me.inv.utility.filter(function (u) { return u === it.id; }).length });
         else if (it.kind === "revive") sub = T(L("剩余 {n} 支", "{n} charges"), { n: zm.pl[me.id].charges });
+        var price = chk && chk.price != null ? chk.price : it.price;
+        if (it.kind === "armor") {
+          // tiered body armour: less damage from zombies and less muzzle climb when hit
+          var worn = Z.coop && Z.coop.armorTier ? Z.coop.armorTier(st, me) : 0, tc = Z.cfg.armor && Z.cfg.armor.tiers[it.tier];
+          own = worn === it.tier;
+          if (own) sub = T(L("穿着 · 耐久 {h}/100 · 再买是修理", "worn · {h}/100 · buy again to repair"), { h: Math.round(me.armor || 0) });
+          else if (tc) sub = T(L("伤害 -{r}% · 被打时枪口上跳 {p}°", "damage -{r}% · {p}° muzzle climb when hit"), { r: Math.round(tc.reduce * 100), p: tc.punch });
+        }
         html += "<div class='zb-it" + (chk.ok ? "" : " no") + (own ? " own" : "") + "' data-buy='" + esc(it.id) + "'>" + (key <= 9 ? "<span class='k'>" + key + "</span>" : "") +
-          "<b>" + esc(itemLabel(it)) + "</b><span>$" + it.price + "</span>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</div>";
+          "<b>" + esc(itemLabel(it)) + "</b><span>$" + price + "</span>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</div>";
       });
       html += "</div>";
     });
@@ -271,9 +295,31 @@
   function hitmarker(kind) {
     var m = U.el.hm;
     m.className = "zb-hm " + (kind || "");
-    m.style.transition = "none"; m.style.opacity = "1";
+    var big = kind === "hskill" ? 1.7 : kind === "kill" ? 1.4 : 1;
+    m.style.transition = "none"; m.style.opacity = "1"; m.style.transform = big > 1 ? "scale(" + big + ")" : "";
     void m.offsetWidth;
-    m.style.transition = "opacity .25s"; m.style.opacity = "0";
+    m.style.transition = "opacity " + (kind === "hskill" ? ".5s" : kind === "kill" ? ".38s" : ".25s") + ",transform .12s"; m.style.opacity = "0"; m.style.transform = "scale(1)";
+  }
+  // kill streak counter: grows and pulses with every kill; frac (0..1) is the time left before the streak ends
+  function streak(n, frac) {
+    var s = U.el.streak; if (!s) return;
+    if (!n) { s.style.opacity = "0"; return; }
+    var b = s.querySelector("b");
+    if (b.textContent !== "x" + n) {
+      b.textContent = "x" + n;
+      s.querySelector("em").textContent = T(L("连杀", "STREAK"));
+      b.style.transition = "none"; b.style.transform = "scale(1.7)"; void b.offsetWidth;
+      b.style.transition = "transform .18s cubic-bezier(.2,1.6,.4,1)"; b.style.transform = "scale(" + (1 + Math.min(n, 12) * 0.045) + ")";
+    }
+    s.style.opacity = n >= 2 ? "1" : "0";
+    s.querySelector("u").style.width = Math.max(0, Math.min(1, frac)) * 100 + "%";
+  }
+  // multi-kill callout ("一枪三杀 TRIPLE")
+  function callout(title, sub, blast) {
+    var c = U.el.call; if (!c) return;
+    c.querySelector("b").textContent = title; c.querySelector("em").textContent = sub || "";
+    c.classList.toggle("blast", !!blast);
+    c.classList.remove("on"); void c.offsetWidth; c.classList.add("on");
   }
   function fmtT(s) { s = Math.max(0, Math.ceil(s)); return (s / 60 | 0) + ":" + ("0" + (s % 60)).slice(-2); }
 
@@ -346,5 +392,5 @@
   }
 
   Z.ui = { install: install, setHudVisible: setHudVisible, openLobby: openLobby, openShop: openShop, closeShop: closeShop, closePanel: closePanel, panel: panel,
-    hud: hud, announce: announce, moneyPop: moneyPop, hitmarker: hitmarker, openEnd: openEnd, relock: relock, unlock: unlock, esc: esc, state: U, h: h, fmtT: fmtT };
+    hud: hud, announce: announce, moneyPop: moneyPop, hitmarker: hitmarker, streak: streak, callout: callout, openEnd: openEnd, relock: relock, unlock: unlock, esc: esc, state: U, h: h, fmtT: fmtT };
 })(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});
