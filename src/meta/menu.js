@@ -19,10 +19,10 @@
   var asked = false;
 
   function blurbs(nav) {
-    // 1. Add clear section heading for Play Modes
-    if (!nav.querySelector(".fm-sec.play")) {
-      nav.insertBefore(M.el("div", "fm-sec play", M.esc(T("对战模式 · PLAY MODES", "PLAY MODES"))), nav.firstChild);
-    }
+    // 1. Add or update clear section heading for Play Modes (supports live EN/ZH toggle)
+    var playTxt = T("对战模式 · PLAY MODES", "PLAY MODES"), playEl = nav.querySelector(".fm-sec.play");
+    if (!playEl) nav.insertBefore(M.el("div", "fm-sec play", M.esc(playTxt)), nav.firstChild);
+    else if (playEl.textContent !== playTxt) playEl.textContent = playTxt;
     // 2. Inject crisp two-line descriptions onto every mode card (including Ranked pri)
     Array.prototype.forEach.call(nav.querySelectorAll(".nvb"), function (b) {
       var key = b.classList.contains("zb-nvb") ? "zombie" : b.dataset.act, t = BLURB[key], nb = b.querySelector(".nb");
@@ -33,8 +33,10 @@
     });
     // 3. Group Settings & How To Play into a neat 2-column System row below Play Modes
     var setBtn = nav.querySelector(".nvb[data-act='settings']"), helpBtn = nav.querySelector(".nvb[data-act='help']");
+    var sysTxt = T("系统与帮助 · SYSTEM", "SYSTEM & GUIDE"), sysHead = nav.querySelector(".fm-sec.sys");
+    if (sysHead && sysHead.textContent !== sysTxt) sysHead.textContent = sysTxt;
     if (setBtn && helpBtn && !nav.querySelector(".fm-sysrow")) {
-      var sysHead = M.el("div", "fm-sec sys", M.esc(T("系统与帮助 · SYSTEM", "SYSTEM & GUIDE")));
+      sysHead = M.el("div", "fm-sec sys", M.esc(sysTxt));
       var row = M.el("div", "fm-sysrow");
       nav.appendChild(sysHead);
       nav.appendChild(row);

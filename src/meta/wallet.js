@@ -95,10 +95,13 @@
       if (typeof m.touchSens === "number") M.data.touchSens = m.touchSens;
       if (Array.isArray(m.knives)) M.data.knives = m.knives;
       if (typeof m.knife === "string") M.data.knife = m.knife;
+      if (m.gfx === "real" || m.gfx === "toon") M.data.gfx = m.gfx;
+      if (m.ink === "full" || m.ink === "thin" || m.ink === "off") M.data.ink = m.ink;
       M.save();
       if (parsed.zombie && typeof parsed.zombie === "object") {
         try { root.localStorage.setItem(REC_Z_KEY, JSON.stringify(parsed.zombie)); } catch (e2) {}
       }
+      if (M.gfx && M.gfx.apply) { try { M.gfx.apply(); } catch (e4) {} }
       if (M.skins && M.skins.refresh) { try { M.skins.refresh(); } catch (e3) {} }
       if (M.menu && M.menu.refresh) M.menu.refresh();
       return { ok: true };

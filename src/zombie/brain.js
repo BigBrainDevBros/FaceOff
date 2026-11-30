@@ -98,10 +98,12 @@
           } else if (z.type === 'armored') {
             score -= raw < 10 ? 2.5 : 1.0;
           }
-          // Teammate protection: prioritize zombies pressuring the human player
+          // Teammate protection: prioritize zombies pressuring the human player (especially downed, hurt, or reloading)
           if (L && (L.alive || leaderDown)) {
             const dL = Math.hypot(z.pos[0] - L.pos[0], z.pos[2] - L.pos[2]);
-            if (dL < 4.8) score -= (leaderDown ? 14 : leaderHurt ? 11 : 7.5) * (1 - dL / 5.5);
+            const leaderReload = !!(L.alive && L.fs && L.fs.reloadEndsAt > sim.state.time);
+            const protectR = leaderReload ? 6.5 : 4.8;
+            if (dL < protectR) score -= (leaderDown ? 14 : leaderHurt ? 11 : leaderReload ? 10.5 : 7.5) * (1 - dL / (protectR + 0.8));
           }
           // Reward corridor line-ups to maximize multi-zombie penetration
           if (raw < 18) score -= lineUpCount(sim, p, z) * 1.1;

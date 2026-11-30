@@ -76,8 +76,8 @@
       if (activeToken !== token || !e) return;
       var id = meId(), dmg = e.damage || e.amount || 0;
       if (dmg <= 0) return;
-      var atk = e.attackerId != null ? e.attackerId : e.by;
-      var vic = e.victimId != null ? e.victimId : e.targetId != null ? e.targetId : e.playerId;
+      var atk = e.attacker != null ? e.attacker : e.attackerId != null ? e.attackerId : e.by;
+      var vic = e.victim != null ? e.victim : e.victimId != null ? e.victimId : e.targetId != null ? e.targetId : e.playerId;
       if (atk === id && vic != null && vic !== id) {
         var d = dealt[vic] || (dealt[vic] = { dmg: 0, hits: 0 });
         d.dmg += dmg; d.hits++;
@@ -86,11 +86,11 @@
         t.dmg += dmg; t.hits++;
       }
     });
-    ev.on("player:kill", function (e) {
+    function onDeath(e) {
       if (activeToken !== token || !e) return;
       var id = meId();
-      var vic = e.victimId != null ? e.victimId : e.targetId;
-      var atk = e.attackerId != null ? e.attackerId : e.killerId;
+      var vic = e.victim != null ? e.victim : e.victimId != null ? e.victimId : e.targetId;
+      var atk = e.attacker != null ? e.attacker : e.attackerId != null ? e.attackerId : e.killerId;
       if (vic === id) {
         matchDeaths++;
         var st = ctx.sim && ctx.sim.state;
@@ -98,7 +98,9 @@
         var kName = (kPl && kPl.name) || (atk != null ? ("Player " + atk) : T("未知", "Unknown"));
         showRecap(kName, e.weapon || "", !!e.headshot, dealt[atk], taken[atk]);
       }
-    });
+    }
+    ev.on("player:death", onDeath);
+    ev.on("player:kill", onDeath);
     ev.on("match:end", function (e) {
       if (activeToken !== token || token.done) return;
       token.done = true;
@@ -118,6 +120,7 @@
       var bm = c.byMap[mid] || (c.byMap[mid] = { w: 0, l: 0, d: 0 });
       if (draw) bm.d++; else if (win) bm.w++; else bm.l++;
       M.save();
+      if (M.menu && M.menu.refresh) M.menu.refresh();
     });
   }
 
@@ -203,9 +206,10 @@
     var ev = ctx.sim && ctx.sim.events;
     if (!ev || !ev.on) return;
     ev.on("player:damage", function (e) {
-      if (drillIdx !== 1 || !e || (e.attackerId != null ? e.attackerId : e.by) !== M.localId()) return;
+      var atk = e ? (e.attacker != null ? e.attacker : e.attackerId != null ? e.attackerId : e.by) : null;
+      if (drillIdx !== 1 || !e || atk !== M.localId()) return;
       drillStats.hits++;
-      if (e.headshot) { drillStats.hs++; drillStats.streak++; } else drillStats.streak = 0;
+      if (e.headshot || e.part === "head") { drillStats.hs++; drillStats.streak++; } else drillStats.streak = 0;
       renderDrill();
     });
     ev.on("weapon:fire", function (e) {
