@@ -10,6 +10,7 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 
 ### Added
 
+- Photo textures on the four shipped 1v1 maps (`src/meta/maptex.js`): the finished models are re-dressed at run time by colour and facing, with box-projected UVs, the sky photo and no ink lines; the map files are unchanged. The flat look is still one click away in the Picture settings.
 - Added online accounts (`src/meta/account.js`, database script `tools/accounts.sql`): register and sign in with a user name and a password against a Supabase project; shells, paints, knives, tutorials and career numbers follow the account. Replaces the temporary hard-coded developer account: `DEV` is now an ordinary account flagged in the database, and no password is in the source. `tools/account-test.js` (39 checks) runs against an in-memory stand-in.
 - Added a temporary developer account (`src/meta/dev.js`, "Account" chip in the menu dock): signing in as `DEV` makes every gun paint and every knife usable in this browser. The credentials are hard-coded at the owner's request and are to be replaced; it is not real authentication.
 - Added permanent 4-map AI vision, visual-collision alignment, anti-seam, and material penetration CI test suite (`tools/vision-penetration-test.js`, 44 assertions across `depot`, `patio`, `range`, `skyline`) wired into `.github/workflows/ci.yml`.
@@ -44,6 +45,7 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 
 ### Fixed
 
+- Train map: the ceiling lamps no longer wash out the gun and hands (lamp light reduced, fill light raised to compensate).
 - Fixed inspecting with `F`: it stopped working after the first weapon switch of a match (the base game compared a time stamp with 0), so the knife motions were only ever seen on draw. `src/meta/knife.js` now takes the key itself, for every weapon; a quick tap is no longer missed on a slow frame. The stock knife got a toss of its own, and on touch a second tap on the current weapon slot inspects.
 - Regression checks retain exact state comparisons for repeated runs and round player pitch to 12 decimal places for cross-platform baselines. 回归测试逐位比较同平台重复运行的状态，跨平台基准仅将玩家俯仰角保留至小数点后十二位。
 

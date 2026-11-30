@@ -218,7 +218,7 @@
         for (var q = 0; q < n; q++) {
           var x = c.x0 + (c.x1 - c.x0) * (q + 0.5) / n, grp = new THREE.Group();
           var box = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 0.28), lampMat); box.position.set(x, H_IN - 0.03, 0); grp.add(box);
-          var pl = new THREE.PointLight(0xffdcae, 9, 9, 2); pl.position.set(x, H_IN - 0.35, 0); pl.castShadow = false; grp.add(pl);
+          var pl = new THREE.PointLight(0xffdcae, 3.2, 8, 2); // modest: the toon-shaded gun and hands react to it too pl.position.set(x, H_IN - 0.35, 0); pl.castShadow = false; grp.add(pl);
           grp.userData.car = ci; trainG.add(grp); V.lamps.push(grp);
         }
       });

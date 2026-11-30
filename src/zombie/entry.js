@@ -88,6 +88,20 @@
     return loading;
   }
 
+  // only the texture module of the pack (src/meta/maptex.js textures the 1v1 maps with it):
+  // the pack is unpacked, one script runs, the zombie runtime itself is not started
+  var texReady = null;
+  function loadTex() {
+    if (texReady) return texReady;
+    texReady = (async function () {
+      await unpackPack();
+      if (!Z.tex) await runScript("assets/zombie/client/tex.js");
+      return Z.tex;
+    })();
+    texReady.catch(function (e) { console.error("[zombie] texture module failed", e); texReady = null; });
+    return texReady;
+  }
+
   // ---- menu entries -------------------------------------------------------
   var STYLE = ".zb-nvb .nb b{color:#9be26a}.zb-nvb.zb-daily .nb b{color:#ffd166}.zb-nvb:hover .nb b{filter:brightness(1.2)}";
   function injectMenu() {
@@ -155,5 +169,5 @@
     onMatchEnd: function (c) { if (Z.client && Z.client.onMatchEnd) Z.client.onMatchEnd(c); meta("onMatchEnd", c); },
     update: function (dt, c) { if (Z.client && Z.client.update) Z.client.update(dt, c); meta("update", dt, c); }
   };
-  Z.entry = { load: load, open: open, lang: lang };
+  Z.entry = { load: load, loadTex: loadTex, open: open, lang: lang };
 })();

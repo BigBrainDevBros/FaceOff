@@ -14,12 +14,13 @@
  */
 (function (Z) {
   "use strict";
-  var IDS = ["metal", "plate", "planks", "fabric", "concrete", "road", "plaster", "roof"];
+  if (Z.tex) return; // already there (entry.loadTex ran before the full runtime)
+  var IDS = ["metal", "plate", "planks", "fabric", "concrete", "road", "plaster", "roof", "wall"];
   // tile = metres per repeat; metal / rough = material factors (rough multiplies the map)
   var DEF = {
     metal: { tile: 2.0, metal: 0.55, rough: 0.9 }, plate: { tile: 1.0, metal: 0.6, rough: 0.9 }, planks: { tile: 1.6, metal: 0, rough: 1 },
     fabric: { tile: 0.5, metal: 0, rough: 1 }, concrete: { tile: 2.5, metal: 0, rough: 1 }, road: { tile: 3.0, metal: 0, rough: 1 },
-    plaster: { tile: 2.4, metal: 0, rough: 1, gain: 1.5 }, roof: { tile: 2.0, metal: 0.1, rough: 1 },
+    plaster: { tile: 2.4, metal: 0, rough: 1, gain: 1.5 }, wall: { tile: 2.4, metal: 0, rough: 1 }, roof: { tile: 2.0, metal: 0.1, rough: 1 },
     // classes that reuse the files of another one with different factors
     paint: { src: "metal", tile: 3.2, metal: 0, rough: 0.7 },    // painted wall panels
     glass: { plain: true, alpha: 0.28, metal: 0, rough: 0.06 }  // no texture, see-through
@@ -128,7 +129,7 @@
   // The game lights its flat materials with a stepped ramp that never goes fully dark. A
   // physically lit surface in the shade of a roof would be nearly black, so textured
   // materials get a constant fill of their own colour (the lamps of a car, in effect).
-  var FILL = [0.2, 0.19, 0.18];
+  var FILL = [0.26, 0.25, 0.24];
   function fill(m) {
     if (m.userData._zbFill) return;
     m.userData._zbFill = true;
@@ -152,6 +153,16 @@
     m.envMap = env(ctx); m.envMapIntensity = S.envFromSky ? 1.6 : 0.9; fill(m);
     return m;
   }
+  // Shared material for geometry that carries its own world-scaled UVs and vertex colours
+  // (the shipped 1v1 maps, textured at run time by src/meta/maptex.js).
+  function surface(ctx, id) {
+    var THREE = ctx.THREE, d = DEF[id], key = "surf_" + id;
+    if (S.tex[key]) return S.tex[key];
+    var k = gain(id), m = new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color(k, k, k), metalness: d.metal, roughness: d.rough });
+    if (!d.plain) { m.map = texture(ctx, id, "c"); m.normalMap = texture(ctx, id, "n"); m.roughnessMap = m.metalnessMap = texture(ctx, id, "r"); }
+    m.envMap = env(ctx); m.envMapIntensity = S.envFromSky ? 1.2 : 0.9; m.name = "T_" + id; fill(m);
+    return (S.tex[key] = m);
+  }
   // after a textured map was loaded: shadows, reflections and sharper sampling on its materials
   function finish(ctx, root) {
     if (!root) return 0;
@@ -169,5 +180,5 @@
     });
     return n;
   }
-  Z.tex = { IDS: IDS, DEF: DEF, src: src, enabled: enabled, load: load, bytes: function () { return S.bytes; }, gain: gain, material: material, finish: finish, env: env, skyDome: skyDome, sunYaw: sunYaw, state: S };
+  Z.tex = { IDS: IDS, DEF: DEF, src: src, enabled: enabled, load: load, bytes: function () { return S.bytes; }, gain: gain, material: material, surface: surface, finish: finish, env: env, skyDome: skyDome, sunYaw: sunYaw, state: S };
 })(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});

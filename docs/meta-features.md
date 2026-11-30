@@ -12,6 +12,7 @@ These features live in `src/meta/` and are packed into the main packs as `assets
 - `skins.js`: gun paints and the wardrobe.
 - `knife.js`: the knife grip and the two extra knives.
 - `gfx.js`: the picture settings (look, outlines).
+- `maptex.js`: photo textures on the shipped 1v1 maps.
 - `account.js`: online accounts (register, sign in, progress sync).
 - `touch.js`: touch controls and phone layout.
 - `src/zombie/campmap.js`, `src/zombie/course.js`, `src/zombie/client/campview.js`: the training camp and the two courses (in the lazy zombie pack).
@@ -48,7 +49,7 @@ There is no server. The panel collects the player's text, version, mode, map, ro
 
 The "Picture" chip in the menu dock opens two settings (`gfx.js`), both stored in this browser.
 
-- Look: "Photo textures" (default) or "Flat colours". Photo textures exist on the generated zombie maps that declare them, so far the train and the training camp: photo materials with normal maps, see-through windows, ceiling lamps with real lights in the train cars, and no black hulls on the station. The 1v1 maps are shipped as finished models and are not changed. The setting is read when a map is generated, so it applies after a reload. Sources and licence: `docs/textures.md`.
+- Look: "Photo textures" (default) or "Flat colours". Photo textures exist on the generated zombie maps that declare them, so far the train and the training camp: photo materials with normal maps, see-through windows, ceiling lamps with real lights in the train cars, and no black hulls on the station. The shipped 1v1 maps are finished models without UVs; `maptex.js` re-dresses them at run time: each triangle gets a texture class from its colour and facing, UVs come from a box projection in world space, the vertex colour stays as the tint, the map ink lines are hidden and the sky photo replaces the flat sky. The map files are not changed, and the textures are fetched from the zombie pack on the first textured match (the map shows flat for a moment until they arrive). The setting is read when a map is generated, so it applies after a reload. Sources and licence: `docs/textures.md`.
 - Black outlines: "Full", "Thin" (about half width) or "Off", for the lines round map geometry and the hull round characters, on every map. Applies at once.
 
 ## Accounts

@@ -27,8 +27,10 @@ MATERIALS = {
     "concrete": ("Concrete049", True, 78),
     "road": ("Road012A", True, 78),
     "plaster": ("PaintedPlaster010", False, 80),
+    "wall": ("PaintedPlaster010", True, 78),
     "roof": ("RoofingTiles013A", True, 80),
 }
+CONTRAST = {"wall": 0.4}  # detail contrast of a tint texture (default 1.15); walls are large and want it quiet
 MEAN = 0.70  # mean brightness of a tint texture (the game multiplies by 1 / MEAN)
 
 
@@ -41,7 +43,8 @@ def bake(raw, out, size):
             g = ImageOps.grayscale(col)
             m = ImageStat.Stat(g).mean[0] / 255.0
             k = MEAN / max(m, 1e-3)
-            g = g.point(lambda v: max(0, min(255, int(round(((v / 255.0 - m) * 1.15 + m) * k * 255)))))
+            con = CONTRAST.get(mid, 1.15)
+            g = g.point(lambda v: max(0, min(255, int(round(((v / 255.0 - m) * con + m) * k * 255)))))
             col = Image.merge("RGB", (g, g, g))
         col.save(os.path.join(out, mid + "_c.jpg"), quality=q, optimize=True, subsampling=2 if tint else 1)
         nrm = Image.open(base + "NormalGL.jpg").convert("RGB").resize((size, size), Image.LANCZOS)

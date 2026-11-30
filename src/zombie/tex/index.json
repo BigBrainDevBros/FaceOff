@@ -39,6 +39,11 @@
    "bytes": 102368,
    "source": "RoofingTiles013A",
    "tint": true
+  },
+  "wall": {
+   "bytes": 133511,
+   "source": "PaintedPlaster010",
+   "tint": true
   }
  },
  "mean": 0.7,

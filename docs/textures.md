@@ -14,6 +14,7 @@ The "photo textures" look of the generated maps uses eight PBR materials from am
 | `road` | Road012A | ground beside the track |
 | `plaster` | PaintedPlaster010 | station kiosk, camp walls |
 | `roof` | RoofingTiles013A | station canopy |
+| `wall` | PaintedPlaster010 (grey, low contrast) | walls of the 1v1 maps |
 
 The sky is the ambientCG HDRI EveningSkyHDRI046B: its tone-mapped picture is the visible sky of the train map (`sky_c.jpg`) and its light, clipped and packed into `sky_e.png`, drives the reflections.
 
