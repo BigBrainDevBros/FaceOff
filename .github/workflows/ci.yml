@@ -75,6 +75,7 @@ jobs:
           node tools/regress.js --game "$tmp/assets/game.js" --maps "$tmp/assets" --check --with-zombie
           node tools/vision-penetration-test.js --game "$tmp/assets/game.js" --maps "$tmp/assets"
           node tools/ai-tactics-test.js --game "$tmp/assets/game.js" --maps "$tmp/assets"
+          node tools/meta-ui-test.js
           node tools/zombie-dry-run.js --game "$tmp/assets/game.js"
           node tools/zombie-rules-test.js --game "$tmp/assets/game.js"
           node tools/zombie-features-test.js --game "$tmp/assets/game.js"
