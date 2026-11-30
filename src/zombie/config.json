@@ -57,7 +57,7 @@
       "price": 1500,
       "magazinePrice": 300,
       "magazineRounds": 150,
-      "reserveMax": 150,
+      "reserveMax": 600,
       "damageMultiplier": 0.75
     },
     "awp": {

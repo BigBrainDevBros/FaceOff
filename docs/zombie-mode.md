@@ -21,7 +21,7 @@ Direct links: `index.html?zombie` (train), `?zombie&zmap=range`, `?zombie&zbot` 
 | Desert Eagle | $300 | $30 / 7 | x2.5 | damage x1.3 |
 | P90 | $900 | $80 / 50 | x2 | |
 | AK-47 | $1100 | $80 / 30 | x2.5 | damage x1.3 |
-| Negev | $1500 | $300 / 150 | x1.5 | damage x0.75, reserve max one box, slowest gun; buy as many as you like |
+| Negev | $1500 | $300 / 150 | x1.5 | damage x0.75, reserve max four boxes (600), slowest gun; buy as many as you like |
 | AWP | $1900 | $100 / 5 | see below | penetrates zombies; several times the damage on armoured zombies and bosses |
 
 - Guns come empty: ammo is always bought, between waves, in the shop area.

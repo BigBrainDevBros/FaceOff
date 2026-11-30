@@ -47,7 +47,7 @@ function newRun(seed = 1) {
   // Negev reserve: at most one box
   const neg = Z.cfg.weapons.negev;
   eq(neg.magazineRounds, 150, 'Negev box = 150');
-  eq(neg.reserveMax, 150, 'Negev reserve max = one box');
+  eq(neg.reserveMax, 600, 'Negev reserve max = four boxes');
   eq(neg.magazinePrice, 300, 'Negev box price $300');
   eq(neg.price, 1500, 'Negev price');
   const want = { usp: [null, 20, 12], deagle: [300, 30, 7], p90: [900, 80, 50], ak47: [1100, 80, 30], negev: [1500, 300, 150], awp: [1900, 100, 5] };

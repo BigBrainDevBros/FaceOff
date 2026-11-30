@@ -12,7 +12,7 @@ Per the task rules, details the spec leaves open are decided here ("simplest, mo
 ## Rules And Numbers (Initial; See M5 For Tuning)
 - Wave count above wave 10 ("大尸潮"): 110 + 15 x (wave - 10), at most 150 alive at once; before wave 10 at most 45 alive.
 - Buying a gun whose slot is occupied puts the new gun on the ground at your feet (your carried gun stays in hand). This is how stockpiling works; the 50-gun global cap refuses further purchases with a message.
-- Ammo is bought per magazine for a gun you carry; reserve caps per gun: USP 60, Deagle 42, P90 200, AK 120->150, Negev 150 (one box, as specified), AWP 25.
+- Ammo is bought per magazine for a gun you carry; reserve caps per gun: USP 60, Deagle 42, P90 200, AK 120->150, Negev 600 (four boxes; was one box until the owner asked for more on 2026-11-30), AWP 25.
 - Start: USP with one loaded magazine; every break adds one free USP magazine (12 rounds) to the reserve.
 - Money floor after a wave clear: at least $60 (three USP magazines).
 - Ammo drop: 5 % per kill (not bosses), half a magazine of your primary (secondary when the primary is full), disappears after 20 s.
