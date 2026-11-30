@@ -9,33 +9,75 @@
   "use strict";
   var M = root._foM, T = M.T;
   var BLURB = {
-    ranked: ["1v1 排位 · 先赢 9 回合 · 输赢算分", "Ranked 1v1 · first to 9 rounds"],
-    lobby: ["打人机 · 1v1 或 3v3 · 四档难度 · 不计分", "Versus bots · 1v1 or 3v3 · four difficulties"],
-    net: ["房间码约朋友 · 1v1 或 3v3", "Invite a friend with a room code"],
-    zombie: ["守列车打僵尸 · 15 波 · 子弹要花钱 · 单人或带队友", "Hold the train · 15 waves · ammo costs money"],
-    settings: ["灵敏度 · 画质 · 声音 · 语言", "Sensitivity · video · sound · language"],
-    help: ["按键和规则一览", "Controls and rules"]
+    ranked: ["1v1 排位对战 · 先赢 9 回合 · 段位计分", "Competitive 1v1 · First to 9 rounds · Ranked"],
+    lobby: ["人机练习 · 1v1 / 3v3 · 四档战术 AI", "Solo vs Tactical AI · 1v1 or 3v3 · 4 tiers"],
+    net: ["联机房间 · 房间码约朋友 · 1v1 / 3v3", "Online Rooms · Invite friends · 1v1 or 3v3"],
+    zombie: ["僵尸列车生存 · 15 波 + 无尽 · 单人或双人", "Zombie Train Survival · 15 waves · Solo or Duo"],
+    settings: ["灵敏度 · 画质 · 音频 · 语言", "Controls · Video · Audio · Language"],
+    help: ["键位与模式规则", "Keys & Mode Rules"]
   };
   var asked = false;
 
   function blurbs(nav) {
+    // 1. Add clear section heading for Play Modes
+    if (!nav.querySelector(".fm-sec.play")) {
+      nav.insertBefore(M.el("div", "fm-sec play", M.esc(T("对战模式 · PLAY MODES", "PLAY MODES"))), nav.firstChild);
+    }
+    // 2. Inject crisp two-line descriptions onto every mode card (including Ranked pri)
     Array.prototype.forEach.call(nav.querySelectorAll(".nvb"), function (b) {
       var key = b.classList.contains("zb-nvb") ? "zombie" : b.dataset.act, t = BLURB[key], nb = b.querySelector(".nb");
-      if (!t || !nb || b.classList.contains("pri") || b.querySelector(".fm-d")) return; // the big primary row has its line under the logo
-      b.appendChild(M.el("i", "fm-d", M.esc(T(t[0], t[1]))));
+      if (!t || !nb) return;
+      var txt = M.esc(T(t[0], t[1])), el = b.querySelector(".fm-d");
+      if (!el) b.appendChild(M.el("i", "fm-d", txt));
+      else if (el.innerHTML !== txt) el.innerHTML = txt;
     });
+    // 3. Group Settings & How To Play into a neat 2-column System row below Play Modes
+    var setBtn = nav.querySelector(".nvb[data-act='settings']"), helpBtn = nav.querySelector(".nvb[data-act='help']");
+    if (setBtn && helpBtn && !nav.querySelector(".fm-sysrow")) {
+      var sysHead = M.el("div", "fm-sec sys", M.esc(T("系统与帮助 · SYSTEM", "SYSTEM & GUIDE")));
+      var row = M.el("div", "fm-sysrow");
+      nav.appendChild(sysHead);
+      nav.appendChild(row);
+      row.appendChild(setBtn);
+      row.appendChild(helpBtn);
+    }
   }
   function dock(nav) {
     var host = nav.parentNode, d = host.querySelector(".fm-dock");
     if (!d) { d = M.el("div", "fm-dock clickable"); host.appendChild(d); d.addEventListener("click", click, true); }
     var can = M.wallet.canSign(), r = M.wallet.nextReward(), tb = M.data.tut.basic === "done";
-    var html = "<button class='fm-chip' data-a='wardrobe'><b>" + M.data.shells + "</b> " + T("弹壳", "SHELLS") + "<i>" + T("衣柜", "WARDROBE") + "</i></button>" +
-      "<button class='fm-chip" + (can ? " go" : "") + "' data-a='sign'>" + (can ? M.fmt(T("签到 +{n}", "SIGN IN +{n}"), { n: r.amount }) : M.fmt(T("已签到 · 连续 {n} 天", "SIGNED · DAY {n}"), { n: M.data.sign.streak })) + "</button>" +
-      (M.career ? "<button class='fm-chip' data-a='career'>" + T("生涯战绩", "CAREER") + "</button>" : "") +
-      "<button class='fm-chip" + (tb ? "" : " go") + "' data-a='tutorial'>" + T("新手教程", "TUTORIAL") + (tb ? "<i>" + T("已完成", "DONE") + "</i>" : "") + "</button>" +
-      "<button class='fm-chip' data-a='account'>" + T("账号", "ACCOUNT") + "<i>" + (M.account && M.account.signedIn() ? M.esc(M.account.name()) : T("未登录", "GUEST")) + "</i></button>" +
-      "<button class='fm-chip' data-a='gfx'>" + T("画面", "PICTURE") + "<i>" + (M.data.gfx === "toon" ? T("卡通", "FLAT") : T("写实", "PHOTO")) + "</i></button>" +
-      "<button class='fm-chip' data-a='feedback'>" + T("反馈问题", "FEEDBACK") + "<i>F9</i></button>";
+    var acct = M.account && M.account.signedIn() ? M.esc(M.account.name()) : T("游客账号", "GUEST PLAYER");
+    var c = M.data.career || {}, matches = c.matches | 0, wins = c.wins | 0, kills = c.kills | 0, hs = c.headshots | 0;
+    var winPct = matches ? Math.round((wins / matches) * 100) + "%" : "—";
+    var hsPct = kills ? Math.round((hs / kills) * 100) + "%" : "—";
+    var html =
+      "<div class='fm-card'>" +
+        "<div class='fm-head'>" +
+          "<div class='fm-who'><b>" + acct + "</b><span>" + T("玩家档案", "PLAYER PROFILE") + "</span></div>" +
+          "<div class='fm-bal'><b>" + M.data.shells + "</b><span>" + T("弹壳", "SHELLS") + "</span></div>" +
+        "</div>" +
+        "<div class='fm-kpis'>" +
+          "<div class='fm-kpi'><b>" + matches + "</b><span>" + T("场次", "MATCHES") + "</span></div>" +
+          "<div class='fm-kpi'><b>" + winPct + "</b><span>" + T("胜率", "WIN RATE") + "</span></div>" +
+          "<div class='fm-kpi'><b>" + hsPct + "</b><span>" + T("爆头", "HS RATE") + "</span></div>" +
+        "</div>" +
+        "<button class='fm-chip wide" + (can ? " go" : "") + "' data-a='sign'>" +
+          "<span>" + (can ? M.fmt(T("每日签到 +{n} 弹壳", "DAILY CHECK-IN +{n}"), { n: r.amount }) : M.fmt(T("今日已签到 · 连续 {n} 天", "CHECKED IN · DAY {n}"), { n: M.data.sign.streak })) + "</span>" +
+          "<i>" + (can ? T("领取", "CLAIM") : T("已完成", "DONE")) + "</i>" +
+        "</button>" +
+      "</div>" +
+      "<div class='fm-card sub'>" +
+        "<div class='fm-grid'>" +
+          "<button class='fm-chip' data-a='wardrobe'><span>" + T("武器衣柜", "WARDROBE") + "</span><i>" + T("涂装与刀具", "PAINTS & KNIVES") + "</i></button>" +
+          (M.career ? "<button class='fm-chip' data-a='career'><span>" + T("生涯战绩", "CAREER") + "</span><i>" + T("地图与统计", "STATS & MAPS") + "</i></button>" : "") +
+          "<button class='fm-chip" + (tb ? "" : " go") + "' data-a='tutorial'><span>" + T("训练营", "TRAINING") + "</span><i>" + (tb ? T("重温教程", "REPLAY") : T("新手推荐", "START HERE")) + "</i></button>" +
+          "<button class='fm-chip' data-a='gfx'><span>" + T("画面风格", "GRAPHICS") + "</span><i>" + (M.data.gfx === "toon" ? T("卡通色块", "FLAT") : T("写实贴图", "PHOTO")) + "</i></button>" +
+        "</div>" +
+      "</div>" +
+      "<div class='fm-util'>" +
+        "<button class='fm-chip' data-a='account'><span>" + T("账号与存档", "ACCOUNT") + "</span><i>" + (M.account && M.account.signedIn() ? T("在线", "SYNC") : T("登录", "SIGN IN")) + "</i></button>" +
+        "<button class='fm-chip' data-a='feedback'><span>" + T("反馈", "FEEDBACK") + "</span><i>F9</i></button>" +
+      "</div>";
     if (d._html !== html) { d.innerHTML = html; d._html = html; }
   }
   function click(e) {
