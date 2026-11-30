@@ -214,13 +214,16 @@
     for (k = 0; k < parts.length; k++) {
       P = parts[k];
       P.mesh.count = P.out.count = P.n;
-      P.mesh.instanceMatrix.needsUpdate = true; P.out.instanceMatrix.needsUpdate = true;
-      if (P.mesh.instanceColor) P.mesh.instanceColor.needsUpdate = true;
+      if (P.n > 0 || P.prevN > 0) {
+        P.mesh.instanceMatrix.needsUpdate = true; P.out.instanceMatrix.needsUpdate = true;
+        if (P.mesh.instanceColor) P.mesh.instanceColor.needsUpdate = true;
+      }
+      P.prevN = P.n;
     }
     // effects animation
-    var fx = R.fx, s = Math.sin(now / 90);
-    fx.pickups.forEach(function (m) { m.rotation.y = now / 600; m.position.y += Math.sin(now / 300) * 0.002; });
-    fx.fires.forEach(function (g) { g.children.forEach(function (c, j) { if (j > 1) { c.scale.y = 0.7 + 0.5 * Math.abs(Math.sin(now / 110 + c.userData.ph)); } }); });
+    var fx = R.fx, rotY = now / 600, bobD = Math.sin(now / 300) * 0.002, fireT = now / 110;
+    fx.pickups.forEach(function (m) { m.rotation.y = rotY; m.position.y += bobD; });
+    fx.fires.forEach(function (g) { g.children.forEach(function (c, j) { if (j > 1) { c.scale.y = 0.7 + 0.5 * Math.abs(Math.sin(fireT + c.userData.ph)); } }); });
     fx.decoys.forEach(function (m) { var t = ((now - m.userData.t0) / 700) % 1; m.scale.setScalar(1 + t * 6); m.material.opacity = 0.5 * (1 - t); });
     var on = now < R.warnUntil && (now / 220 | 0) % 2 === 0;
     fx.lights.forEach(function (g) { g.visible = on; });
