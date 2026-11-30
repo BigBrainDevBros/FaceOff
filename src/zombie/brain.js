@@ -184,13 +184,15 @@
       return best;
     }
 
-    // Pro survival check: detect imminent boss charge or fusing exploder to sidestep/escape immediately
+    // Pro survival check: detect imminent boss charge, fusing exploder, or critical low-HP swarm
     function evadeHazard(sim, p) {
       if (!isPro) return null;
       const Z = sim.zombie, g = sim._zr.g;
+      let nearZ = null, nearD = 1e9, nearCnt = 0;
       for (const z of sim.state.enemies) {
         if (z.st === 'dead') continue;
         const dx = p.pos[0] - z.pos[0], dz = p.pos[2] - z.pos[2], d = Math.hypot(dx, dz);
+        if (d < 3.4) { nearCnt++; if (d < nearD) { nearD = d; nearZ = z; } }
         if (z.type === 'exploder' && (z.st === 'fuse' ? d < 5.4 : d < 3.6)) {
           const l = d || 1;
           return [dx / l, dz / l];
@@ -207,7 +209,21 @@
           }
         }
       }
+      if (p.hp < 35 && nearCnt >= 2 && nearZ) {
+        const dx = p.pos[0] - nearZ.pos[0], dz = p.pos[2] - nearZ.pos[2], l = Math.hypot(dx, dz) || 1;
+        return [dx / l, dz / l];
+      }
       return null;
+    }
+
+    // Train-decouple evacuation: sprint forward off a detached/cutting rear car
+    function evacuateDecouple(sim, p, cmd) {
+      if (!sim._zr || sim._zr.cutX == null) return false;
+      if (p.pos[0] < sim._zr.cutX + 1.5) {
+        moveCmd(cmd, toward(sim, p, sim._zr.cutX + 4.0, p.pos[1], 0));
+        return true;
+      }
+      return false;
     }
 
     // AI teammate: walk to a point along a flow field (rebuilt when the goal cell changes, at most once a second)
@@ -507,6 +523,7 @@
         return cmd;
       }
       // combat
+      if (evacuateDecouple(sim, p, cmd)) return cmd;
       updateVelocities(sim);
       let dN = 99;
       for (const q of S.enemies) if (q.st !== 'dead' && q.st !== 'in') dN = Math.min(dN, Math.hypot(q.pos[0] - p.pos[0], q.pos[2] - p.pos[2]));
