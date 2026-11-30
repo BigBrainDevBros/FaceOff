@@ -44,6 +44,7 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 
 ### Fixed
 
+- Fixed inspecting with `F`: it stopped working after the first weapon switch of a match (the base game compared a time stamp with 0), so the knife motions were only ever seen on draw. `src/meta/knife.js` now takes the key itself, for every weapon; a quick tap is no longer missed on a slow frame. The stock knife got a toss of its own, and on touch a second tap on the current weapon slot inspects.
 - Regression checks retain exact state comparisons for repeated runs and round player pitch to 12 decimal places for cross-platform baselines. 回归测试逐位比较同平台重复运行的状态，跨平台基准仅将玩家俯仰角保留至小数点后十二位。
 
 - Fixed Boss HP bar detection (`bz.type === "boss"`) and windup telegraph state (`boss.st === "wind"`) in `src/zombie/client/ui.js`, gated and rAF-debounced `MutationObserver` in `src/zombie/client/net.js`, pooled `nav.js` Dijkstra binary-heap typed arrays and reused `R.field` in `src/zombie/zombies.js`, and replaced `audio.js` ambient zombie-sort allocations with a zero-GC top-K scan.

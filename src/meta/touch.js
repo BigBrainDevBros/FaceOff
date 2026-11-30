@@ -103,7 +103,12 @@
     else if (k === "reload") tapKey("reload");
     else if (k === "crouch") { K.tog.crouch = !K.tog.crouch; hold("crouch", K.tog.crouch); el.classList.toggle("on", K.tog.crouch); }
     else if (k === "ads") { K.tog.ads = !K.tog.ads; hold("alt", K.tog.ads); el.classList.toggle("on", K.tog.ads); }
-    else if (/^slot/.test(k)) inp.queueSelect(["primary", "secondary", "knife", "utility"][+k.slice(4) - 1]);
+    else if (/^slot/.test(k)) {
+      var want = ["primary", "secondary", "knife", "utility"][+k.slice(4) - 1], me = null;
+      try { me = K.ctx.sim.state.players.filter(function (p) { return p.id === K.ctx.localId; })[0]; } catch (e) {}
+      if (me && me.slot === want && M.knife) M.knife.inspect(); // tapping the weapon that is already out inspects it
+      else inp.queueSelect(want);
+    }
     else if (k === "buy") tapKey("buy");
     else if (k === "pause") { releaseAll(); try { K.ctx.modules.menu.showPause(true); } catch (e) {} }
   }
