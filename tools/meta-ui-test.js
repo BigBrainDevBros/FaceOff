@@ -148,8 +148,13 @@ const ctx = {
 };
 M.install(ctx);
 
-// 1. Home Screen Redesign Checks
+// 1. Home Screen Redesign & 5v5 Beta Section Checks
 assert(!!navMm.querySelector('.fm-sec.play'), 'Home Screen injects Play Modes section header');
+assert(!!navMm.querySelector('.fm-mgrid'), 'Standard modes grouped into 3-column .fm-mgrid');
+assert(navMm.querySelector('.fm-mgrid').children.length === 3, '.fm-mgrid holds Practice, Rooms, and Zombie cleanly');
+assert(!!navMm.querySelector('.fm-sec.beta'), 'Home Screen injects dedicated 5v5 Beta section header');
+assert(!!navMm.querySelector('.fm-beta-card'), 'Home Screen renders dedicated 5v5 Beta card');
+assert(navMm.querySelector('.fm-beta-card').innerHTML.includes('AIRFIELD'), '5v5 Beta card highlights exclusive Airfield map');
 assert(!!navMm.querySelector('.fm-sec.sys'), 'Home Screen injects System section header');
 assert(!!navMm.querySelector('.fm-sysrow'), 'Settings and How To Play grouped into 2-column .fm-sysrow');
 assert(navMm.querySelector('.fm-sysrow').children.length === 2, '.fm-sysrow contains exactly 2 system buttons');
@@ -161,6 +166,8 @@ assert(!!dock && dock.innerHTML.includes('PLAYER PROFILE') && dock.innerHTML.inc
 curLang = 'zh';
 M.menu.refresh();
 assert(navMm.querySelector('.fm-sec.play').textContent.includes('对战模式'), 'Live EN->ZH switch updates Play Modes header');
+assert(navMm.querySelector('.fm-sec.beta').textContent.includes('实验测试'), 'Live EN->ZH switch updates 5v5 Beta header');
+assert(navMm.querySelector('.fm-beta-card').innerHTML.includes('5v5 团队对战'), 'Live EN->ZH switch updates 5v5 Beta card');
 assert(navMm.querySelector('.fm-sec.sys').textContent.includes('系统与帮助'), 'Live EN->ZH switch updates System header');
 assert(dock.innerHTML.includes('玩家档案') && dock.innerHTML.includes('武器衣柜'), 'Live EN->ZH switch updates Player Command Hub');
 assert(navMm.querySelectorAll('.fm-d').length === 6, 'Live language switch does not duplicate .fm-d blurbs');
