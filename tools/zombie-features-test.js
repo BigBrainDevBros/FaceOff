@@ -377,8 +377,8 @@ function reloadTime(perk) {
   const base = reloadTime(null), quick = reloadTime('quickload'), big = reloadTime('bigmag');
   ok(Math.abs(base.secs - 5.7) < 0.05, 'Negev reload 5.7 s (' + base.secs + ')');
   ok(Math.abs(quick.secs - 5.7 * 0.65) < 0.08, 'quickload: reload x0.65 (' + quick.secs + ')');
-  eq(base.mag, 150, 'reload fills a 150 box');
-  eq(big.mag, 150, 'bigmag with one box in reserve: still 150 (no extra rounds to load)');
+  eq(base.mag, 180, 'reload fills a 180 box');
+  eq(big.mag, 180, 'bigmag with one box in reserve: still 180 (no extra rounds to load)');
   // bigmag with plenty of reserve: AK 30 -> 45
   const r = withPerk('bigmag'); const { sim, p } = r;
   r.into(p); sim.step({ 0: H.cmd({ buy: ['ak47', 'am_ak47', 'am_ak47', 'am_ak47'] }) });

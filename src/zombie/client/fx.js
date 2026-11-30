@@ -33,7 +33,7 @@
   var BLOOD = [0.3, 0.012, 0.03], BLOOD2 = [0.5, 0.02, 0.04], HEADC = [0.78, 0.03, 0.05], BONE = [0.8, 0.72, 0.5], GUNK = [0.3, 0.5, 0.08], DARKG = [0.1, 0.2, 0.04];
   var SPARK = [1, 0.8, 0.2], CHIP = [0.4, 0.43, 0.5], FIRE1 = [1, 0.4, 0.04], FIRE2 = [1, 0.8, 0.15], SMOKE = [0.04, 0.04, 0.045], SCORCH = [0.02, 0.015, 0.015];
   // fallback knockback (metres) when the sim does not send `force`
-  var FORCE = { usp: 1.4, deagle: 3.2, p90: 1.0, ak47: 2.4, negev: 1.5, awp: 8, knife: 0.4, he: 6, molotov: 0, exploder: 5 };
+  var FORCE = { usp: 1.4, deagle: 3.2, elite: 1.6, p90: 1.0, ak47: 2.4, negev: 1.5, awp: 8, knife: 0.4, he: 6, molotov: 0, exploder: 5 };
 
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }

@@ -44,32 +44,42 @@ function newRun(seed = 1) {
   for (let i = 0; i < 3; i++) buy('negev');
   eq(sim.state.drops.length - drops0, 3, 'three Negevs placed on the ground (slot full)');
   ok(sim.state.drops.slice(-3).every((d) => d.weapon === 'negev' && d.mag === 0 && d.reserve === 0), 'ground Negevs come without ammo');
-  // Negev reserve: at most one box
+  // Negev: 180-round box, four boxes of reserve
   const neg = Z.cfg.weapons.negev;
-  eq(neg.magazineRounds, 150, 'Negev box = 150');
-  eq(neg.reserveMax, 600, 'Negev reserve max = four boxes');
-  eq(neg.magazinePrice, 300, 'Negev box price $300');
+  eq(neg.magazineRounds, 180, 'Negev box = 180');
+  eq(sim.data.weapons.negev.mag, 180, 'Negev magazine in the sim = 180');
+  eq(neg.reserveMax, 720, 'Negev reserve max = four boxes');
+  eq(neg.magazinePrice, 360, 'Negev box price $360 ($2 a round)');
   eq(neg.price, 1500, 'Negev price');
-  const want = { usp: [null, 20, 12], deagle: [300, 30, 7], p90: [900, 80, 50], ak47: [1100, 80, 30], negev: [1500, 300, 150], awp: [1900, 100, 5] };
+  const want = { usp: [null, 20, 12], elite: [300, 40, 30], p90: [900, 80, 50], ak47: [1100, 80, 30], negev: [1500, 360, 180], awp: [1900, 100, 5] };
   for (const w in want) {
     const c = Z.cfg.weapons[w];
     if (want[w][0] != null) eq(c.price, want[w][0], w + ' price');
     eq(c.magazinePrice, want[w][1], w + ' magazine price');
     eq(c.magazineRounds, want[w][2], w + ' magazine rounds');
   }
-  const hm = { usp: 2.5, deagle: 2.5, p90: 2, ak47: 2.5, negev: 1.5, awp: 2 };
+  const hm = { usp: 2.5, elite: 2, p90: 2, ak47: 2.5, negev: 1.5, awp: 2 };
   for (const w in hm) eq(sim.data.weapons[w].headMul, hm[w], w + ' headshot multiplier (sim data)');
   for (const w in hm) eq(C.headshotMultipliers[w], hm[w], w + ' headshot multiplier (config)');
-  for (const w of ['usp', 'deagle', 'ak47']) {
+  for (const w of ['usp', 'ak47']) {
     const m = sim.data.weapons[w].zDamageMul;
     ok(m >= 1.2 && m <= 1.5 && m === C.weapons[w].damageMultiplier, w + ' zombie damage multiplier in 1.2-1.5 (' + m + ')');
   }
   ok(!sim.data.weapons.p90.zDamageMul && !sim.data.weapons.awp.zDamageMul, 'P90 / AWP base damage unchanged');
+  // Dual Berettas replace the Desert Eagle in the shop
+  const items = sim.data.economy.items.map((it) => it.id);
+  ok(items.indexOf('elite') >= 0 && items.indexOf('am_elite') >= 0, 'Dual Berettas and their ammo are sold');
+  ok(items.indexOf('deagle') < 0 && items.indexOf('am_deagle') < 0, 'the Desert Eagle is no longer sold');
+  eq(sim.data.economy.items.find((it) => it.id === 'elite').kind, 'secondary', 'Dual Berettas are a pistol');
+  eq(sim.data.weapons.elite.mag, 30, 'Dual Berettas hold 30 rounds');
+  ok(C.allowedWeapons.indexOf('deagle') < 0 && C.allowedWeapons.indexOf('elite') >= 0, 'allowed weapons list swapped');
+  p.money = 5000; const d0 = sim.state.drops.length; buy('elite');
+  ok(sim.state.drops.length === d0 + 1 && sim.state.drops[sim.state.drops.length - 1].weapon === 'elite', 'with the USP still in hand, bought Dual Berettas go to the ground like any second gun');
   const up = { he: 150, flash: 80, smoke: 100, decoy: 100, molotov: 180 };
   for (const u in up) eq(C.utility[u].price, up[u], u + ' price');
   for (const u in up) eq(sim.data.economy.items.find((it) => it.id === u).price, up[u], u + ' shop price');
   eq(Z.cfg.weapons.negev && sim.data.weapons.negev.reloadTime, 5.7, 'Negev reload 5.7 s');
-  ok(sim.data.weapons.negev.zDamageMul === 0.75, 'Negev damage x0.75');
+  ok(sim.data.weapons.negev.zDamageMul === 0.65, 'Negev damage x0.65 (180-round box since 2026-11-30)');
   ok(sim.data.weapons.negev.maxSpeedU <= Math.min(...Object.values(sim.data.weapons).filter((w) => w.maxSpeedU).map((w) => w.maxSpeedU)), 'Negev is the slowest gun');
   // buying ammo is refused during combat
   while (sim.state.match.phase !== 'combat') step(1);

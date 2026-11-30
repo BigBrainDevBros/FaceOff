@@ -427,6 +427,7 @@
   var GUNS = {
     negev: { shot: "gun_ak47", rate: 0.80, db: 1.5, thump: true, rl: "ak47", rlRate: 0.86, tail: "gun_tail_rifle", shellEvery: 2, gap: 0.2 },
     p90: { shot: "gun_mac10", rate: 1.16, db: -1, thump: false, rl: "mac10", rlRate: 1.06, tail: "gun_tail_smg", shellEvery: 2, gap: 0.18 },
+    elite: { shot: "gun_tec9", rate: 1.04, db: 0.5, thump: false, rl: "tec9", rlRate: 0.85, tail: "gun_tail_smg", shellEvery: 1, gap: 0.2 },
     nova: { shot: "gun_awp", rate: 0.82, db: 1.8, thump: true, rl: "ak47", rlRate: 0.96, tail: "gun_tail_rifle", shellEvery: 1, gap: 0.35 }
   };
   function engine() { var c = A.ctx; return c && c.audio && c.audio.engine && c.audio.engine.ready ? c.audio.engine : null; }

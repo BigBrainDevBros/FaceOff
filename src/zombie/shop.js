@@ -214,7 +214,7 @@
       if (p.money < wcB.price) return fail("money");
       p.money -= wcB.price;
       if (st.zm.pl[p.id]) st.zm.pl[p.id].spent += wcB.price;
-      var slB = widB === "deagle" ? "secondary" : "primary";
+      var slB = widB === "elite" || widB === "deagle" ? "secondary" : "primary";
       stash.weapons.push({ id: stash.nextId++, weapon: widB, slot: slB, mag: 0, reserve: 0 });
       sim._fo.emit("eco:buy", { playerId: p.id, item: widB, cost: wcB.price, money: p.money, where: "stash" });
       sim._fo.emit("zombie:stash", { playerId: p.id, action: "buy", weapon: widB, slot: slB });

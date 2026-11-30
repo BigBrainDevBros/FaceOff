@@ -9,7 +9,8 @@
     "price": "price is the zombie-mode price (see config.json), not the CS2 price",
     "unitNote": "rpm = rounds per minute; maxSpeedU = CS units/s; mag/reserve in rounds; reloadTime in seconds",
     "negevDamageMul": "config.json applies a global x0.75 damage multiplier to negev on top of damage here",
-    "recoil": "Own spray patterns (pitch, yaw in degrees per shot), not copied from another gun: Negev climbs hard and wobbles for the first 13 shots and then holds a tight plateau; P90 climbs softly to about 2.6 degrees with a slow drift. The last `loop` entries repeat."
+    "recoil": "Own spray patterns (pitch, yaw in degrees per shot), not copied from another gun: Negev climbs hard and wobbles for the first 13 shots and then holds a tight plateau; P90 climbs softly to about 2.6 degrees with a slow drift. The last `loop` entries repeat.",
+    "elite": "elite (Dual Berettas) replaces the Desert Eagle in the zombie shop (owner, 2026-11-30): fields from the usp table entry, CS2 numbers for damage / rpm / magazine; model built in client/modelkit.js, hand pose from usp with the left hand moved onto the second pistol"
   },
   "weapons": {
     "negev": {
@@ -28,8 +29,8 @@
       "armorPen": 0.75,
       "penetration": 0.55,
       "rpm": 800,
-      "mag": 150,
-      "reserve": 150,
+      "mag": 180,
+      "reserve": 180,
       "auto": true,
       "reloadTime": 5.7,
       "drawTime": 0.8,
@@ -431,7 +432,24 @@
         "adsMoveMul": 0.7
       },
       "recoil": {
-        "pattern": [[0,0],[2.8,0.15],[3.4,-0.15],[3.6,0.1]],
+        "pattern": [
+          [
+            0,
+            0
+          ],
+          [
+            2.8,
+            0.15
+          ],
+          [
+            3.4,
+            -0.15
+          ],
+          [
+            3.6,
+            0.1
+          ]
+        ],
         "loop": 2,
         "decayLin": 10,
         "decayExp": 5
@@ -443,7 +461,9 @@
         "recoilMul": 0.9,
         "speedMul": 0.78
       },
-      "sights": ["reddot"],
+      "sights": [
+        "reddot"
+      ],
       "feel": {
         "gunKickZ": 0.085,
         "gunKickRot": 6.2,
@@ -460,6 +480,122 @@
       "scope": null,
       "moveMul": 0.88,
       "rangeMod": 0.72
+    },
+    "elite": {
+      "headMul": 2,
+      "legMul": 0.75,
+      "pellets": 1,
+      "id": "elite",
+      "name": "双枪",
+      "slot": "secondary",
+      "class": "pistol",
+      "model": "pistol",
+      "anim": "Pistol",
+      "price": 300,
+      "killReward": "default",
+      "damage": 38,
+      "armorPen": 0.575,
+      "penetration": 0.3,
+      "rpm": 500,
+      "mag": 30,
+      "reserve": 120,
+      "auto": false,
+      "reloadTime": 3.8,
+      "drawTime": 0.6,
+      "maxSpeedU": 240,
+      "range": 100,
+      "silenced": false,
+      "tag": 0.6,
+      "spread": {
+        "hip": 0.45,
+        "crouchMul": 0.8,
+        "move": 1.9,
+        "walkMul": 0.5,
+        "air": 9,
+        "bloom": 1.3,
+        "bloomMax": 5.5,
+        "bloomDecay": 8,
+        "adsMoveMul": 0.6
+      },
+      "recoil": {
+        "pattern": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.682,
+            -0.075
+          ],
+          [
+            1.312,
+            0.217
+          ],
+          [
+            1.882,
+            -0.143
+          ],
+          [
+            2.393,
+            0.247
+          ],
+          [
+            2.85,
+            -0.112
+          ],
+          [
+            3.248,
+            0.277
+          ],
+          [
+            3.593,
+            -0.083
+          ],
+          [
+            3.877,
+            0.307
+          ],
+          [
+            4.103,
+            -0.053
+          ],
+          [
+            4.275,
+            0.338
+          ],
+          [
+            4.387,
+            -0.022
+          ]
+        ],
+        "loop": 4,
+        "decayLin": 10,
+        "decayExp": 6
+      },
+      "ads": {
+        "time": 0.12,
+        "fovMul": 1.25,
+        "spreadMul": 0.55,
+        "recoilMul": 0.85,
+        "speedMul": 0.7
+      },
+      "sights": [],
+      "feel": {
+        "gunKickZ": 0.036,
+        "gunKickRot": 3.6,
+        "gunKickRoll": 1,
+        "springK": 480,
+        "damp": 0.62,
+        "shake": 0.08,
+        "fovPunch": 0.6,
+        "flash": 0.55,
+        "tracer": 1,
+        "soundWeight": 0.05,
+        "soundLen": 0.05
+      },
+      "scope": null,
+      "moveMul": 0.96,
+      "rangeMod": 0.99
     }
   },
   "visuals": {

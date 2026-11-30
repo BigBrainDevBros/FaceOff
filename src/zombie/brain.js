@@ -400,13 +400,13 @@
           else if (money - ammoKeep >= c.weapons.ak47.price) targetGun = 'ak47';
           else if (money - ammoKeep >= c.weapons.p90.price && nextWave >= 4) targetGun = 'p90';
           else if (c.weapons.nova && money - ammoKeep >= c.weapons.nova.price && nextWave >= 2 && nextWave <= 4) targetGun = 'nova';
-          else if (p.inv.secondary !== 'deagle' && money >= c.weapons.deagle.price + (freeAmmo ? 0 : 60) && nextWave <= 3) targetGun = 'deagle';
+          else if (p.inv.secondary !== 'elite' && money >= c.weapons.elite.price + (freeAmmo ? 0 : 60) && nextWave <= 3) targetGun = 'elite';
         } else if (prim !== 'negev' && (nextWave >= 8 || isHordeNext) && money - ammoKeep >= c.weapons.negev.price) {
           targetGun = 'negev';
         } else if ((prim === 'p90' || prim === 'nova') && (hasArmoredNext || isBossNext) && money - ammoKeep >= c.weapons.ak47.price) {
           targetGun = 'ak47';
-        } else if (p.inv.secondary !== 'deagle' && prim && curArmor >= 1 && money >= c.weapons.deagle.price + 600) {
-          targetGun = 'deagle';
+        } else if (p.inv.secondary !== 'elite' && prim && curArmor >= 1 && money >= c.weapons.elite.price + 600) {
+          targetGun = 'elite';
         }
         if (targetGun && can(c.weapons[targetGun].price)) out.push(targetGun);
 
@@ -445,10 +445,10 @@
 
       // Standard low / mid / high purchasing (preserved for balance regression consistency)
       if (p.inv.secondary && c.weapons[p.inv.secondary]) money -= Math.max(0, 2 * c.weapons[p.inv.secondary].magazinePrice);
-      const plan = buyPlan || (sk.buy === 'cheap' ? ['deagle', 'ak47', 'negev'] : sk.buy === 'smart' ? ['ak47', 'negev'] : ['p90', 'ak47', 'negev']);
+      const plan = buyPlan || (sk.buy === 'cheap' ? ['elite', 'ak47', 'negev'] : sk.buy === 'smart' ? ['ak47', 'negev'] : ['p90', 'ak47', 'negev']);
       const prim = p.inv.primary;
       const targetGun = plan.slice().reverse().find((w) => c.weapons[w] && c.weapons[w].price + c.weapons[w].magazinePrice * 2 <= money && w !== prim && (!prim || c.weapons[w].price > c.weapons[prim].price));
-      if (targetGun && (targetGun === 'deagle' ? p.inv.secondary !== 'deagle' : true)) {
+      if (targetGun && (targetGun === 'elite' ? p.inv.secondary !== 'elite' : true)) {
         if (can(c.weapons[targetGun].price)) out.push(targetGun);
       }
       for (const w of (freeAmmo ? [] : [p.inv.primary, p.inv.secondary])) {

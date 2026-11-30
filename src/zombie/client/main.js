@@ -277,7 +277,7 @@
     // HUD / viewmodel code reads ctx.DATA (the global table): show negev / p90 while a zombie run is active
     var W = C.ctx.DATA.weapons, simW = C.ctx.sim.data.weapons;
     C.added = [];
-    ["negev", "p90", "nova"].forEach(function (id) { if (!W[id] && simW[id]) { W[id] = simW[id]; C.added.push(id); } });
+    ["negev", "p90", "nova", "elite"].forEach(function (id) { if (!W[id] && simW[id]) { W[id] = simW[id]; C.added.push(id); } });
     if (Z.guns) Z.guns.install(C.ctx);
     // buy toasts look names up in DATA.economy.items: add the zombie shop ids for this run
     var eco = C.ctx.DATA.economy, N = Z.data.ITEM_NAMES;
@@ -287,7 +287,7 @@
       var add = function (id, name) { if (have[id]) return; var it = { id: id, kind: "zombie", name: name, price: 0 }; eco.items.push(it); C.ecoAdded.push(it); };
       Object.keys(N).forEach(function (id) { add(id, T(N[id])); });
       add("!car", T(L("加挂车厢", "Add a car")));
-      ["usp", "deagle", "nova", "p90", "ak47", "negev", "awp"].forEach(function (id) { add("am_" + id, T(L("弹药：", "Ammo: ")) + T(N[id])); });
+      ["usp", "elite", "nova", "p90", "ak47", "negev", "awp"].forEach(function (id) { add("am_" + id, T(L("弹药：", "Ammo: ")) + T(N[id])); });
     }
   }
   function removeWeaponsFromTable() {

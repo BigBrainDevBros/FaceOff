@@ -1,6 +1,6 @@
 /*
  * src/zombie/client/modelkit.js - hand-built low-poly models for the zombie-only
- * guns (Negev, P90) and utilities (decoy, molotov).
+ * guns (Negev, P90, Nova, Dual Berettas) and utilities (decoy, molotov).
  *
  * The base game ships one merged geometry per weapon with the vertex attributes
  * position / normal / color (linear) / pbr / emis. Nothing here is downloaded:
@@ -438,7 +438,59 @@
     return { id: "nova", base: "ak47", main: M.data(), irons: I.data(), muzzle: [0, 0.034, 0.63], icon: icon };
   }
 
-  var BUILD = { negev: negev, p90: p90, nova: nova, decoy: decoy, molotov: molotov }, cache = {};
+  // Dual Berettas: two 92-pattern pistols in one mesh. The right one sits where the USP sits
+  // (same grip, same bore height); the left one is the same pistol moved by ELITE_LEFT, and
+  // client/guns.js moves the left hand by the same amount, so it holds that one.
+  var ELITE_LEFT = [0.135, -0.012, -0.022];
+  function beretta(M, I, d, withSights) {
+    var dx = d[0], dy = d[1], dz = d[2];
+    function P(poly) { return poly.map(function (q) { return [q[0] + dz, q[1] + dy]; }); }
+    function B(x0, x1, y0, y1, z0, z1, m) { box(M, x0 + dx, x1 + dx, y0 + dy, y1 + dy, z0 + dz, z1 + dz, m); }
+    // pbr.y = 3: keeps its own colour in the toon shader and under gun paints (see src/meta/knife.js)
+    var silver = { c: hex(0xb9bec6), p: [0.32, 3, 0] }, frame = paint(0x2b2e35, 0.55), grip = { c: hex(0x4a3324), p: [0.8, 3, 0] };
+    // open-top slide: rear block, two side rails over the barrel, front ring
+    slab(M, P([[-0.046, 0.022], [-0.046, 0.050], [-0.036, 0.057], [0.020, 0.057], [0.026, 0.050], [0.026, 0.022]]), 0.0140, silver, 0.003, dx);
+    [-1, 1].forEach(function (s) { box(M, dx + s * 0.0140 - 0.0035, dx + s * 0.0140 + 0.0035, 0.022 + dy, 0.050 + dy, 0.020 + dz, 0.150 + dz, silver); });
+    slab(M, P([[0.150, 0.022], [0.150, 0.050], [0.170, 0.050], [0.170, 0.022]]), 0.0140, silver, 0.003, dx);
+    cyl(M, "z", dx, 0.040 + dy, 0.018 + dz, 0.172 + dz, 0.0072, 0.0072, 10, MAT.steel);   // barrel, seen through the cut-out
+    for (var g = 0; g < 6; g++) B(-0.0146, 0.0146, 0.026, 0.052, -0.040 + g * 0.005, -0.038 + g * 0.005, MAT.dark); // slide serrations
+    B(0.0100, 0.0146, 0.034, 0.040, -0.034, -0.016, MAT.black);                            // safety lever
+    // frame: dust cover, trigger guard, trigger, angled grip with wood panels, magazine base
+    slab(M, P([[-0.040, 0.000], [-0.040, 0.022], [0.148, 0.022], [0.148, 0.008], [0.060, 0.000]]), 0.0130, frame, 0.003, dx);
+    slab(M, P(strap([[0.004, -0.002], [0.010, -0.030], [0.050, -0.034], [0.062, -0.004]], 0.006)), 0.0060, frame, 0.002, dx);
+    slab(M, P([[0.016, -0.004], [0.024, -0.004], [0.022, -0.024], [0.015, -0.020]]), 0.0030, MAT.black, 0, dx);
+    slab(M, P([[-0.046, 0.002], [0.004, 0.002], [-0.012, -0.106], [-0.060, -0.104], [-0.058, -0.060]]), 0.0145, frame, 0.004, dx);
+    [-1, 1].forEach(function (s) {
+      slab(M, P([[-0.040, -0.008], [-0.004, -0.008], [-0.016, -0.092], [-0.052, -0.090]]), 0.0012, grip, 0, dx + s * 0.0152);
+    });
+    slab(M, P([[-0.064, -0.104], [-0.010, -0.106], [-0.010, -0.116], [-0.064, -0.114]]), 0.0135, MAT.black, 0.002, dx); // magazine base
+    cyl(M, "x", -0.030 + dz, -0.010 + dy, dx - 0.0156, dx + 0.0156, 0.0032, 0.0032, 6, MAT.steel); // grip screw
+    // sights: low three-dot set on the slide
+    if (withSights) {
+      box(I, dx - 0.0080, dx - 0.0025, 0.057 + dy, 0.066 + dy, -0.044 + dz, -0.034 + dz, MAT.black);
+      box(I, dx + 0.0025, dx + 0.0080, 0.057 + dy, 0.066 + dy, -0.044 + dz, -0.034 + dz, MAT.black);
+      box(I, dx - 0.0020, dx + 0.0020, 0.050 + dy, 0.061 + dy, 0.156 + dz, 0.166 + dz, MAT.black);
+    } else {
+      B(-0.0080, 0.0080, 0.057, 0.063, -0.044, -0.034, MAT.black);
+      B(-0.0020, 0.0020, 0.050, 0.059, 0.156, 0.166, MAT.black);
+    }
+  }
+  function elite() {
+    var M = new Mesh(), I = new Mesh();
+    beretta(M, I, [0, 0, 0], true);
+    beretta(M, I, ELITE_LEFT, false);
+    var icon = {
+      ox: 10, oy: 13, oz: -0.07, y0: 0, scale: 120,
+      polys: [
+        [[-0.046, 0.057], [0.170, 0.057], [0.170, 0.022], [0.060, 0.000], [0.004, 0.002], [-0.012, -0.106], [-0.060, -0.104], [-0.046, 0.022]],
+        [[0.030, 0.090], [0.246, 0.090], [0.246, 0.055], [0.136, 0.033], [0.080, 0.035], [0.064, 0.003], [0.030, 0.006]]
+      ],
+      cuts: [[0.004, -0.002, 0.062, -0.004], [-0.046, 0.022, 0.150, 0.022]]
+    };
+    return { id: "elite", base: "usp", main: M.data(), irons: I.data(), muzzle: [0, 0.040, 0.172], left: ELITE_LEFT, icon: icon };
+  }
+
+  var BUILD = { negev: negev, p90: p90, nova: nova, elite: elite, decoy: decoy, molotov: molotov }, cache = {};
   function build(id) { if (!cache[id] && BUILD[id]) cache[id] = BUILD[id](); return cache[id] || null; }
   // HUD icon in the shape the base inventory strip expects (see bundle patch P24)
   function icon(id) {

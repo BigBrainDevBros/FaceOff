@@ -123,7 +123,7 @@ Click the game view to capture the mouse. The interface is in Chinese. Keyboard 
 A co-op survival mode on a moving train: 15 waves of zombies, then endless. Pick **僵尸模式 ZOMBIES** in the main menu (it loads on first use and does not change 1v1 play).
 
 - Solo, solo with an AI teammate, or an experimental online duo.
-- Six guns (USP, Desert Eagle, P90, AK-47, Negev, AWP); guns come empty and ammo is bought between waves at the armory car door.
+- Seven guns (USP, Dual Berettas, Nova, P90, AK-47, Negev, AWP); guns come empty and ammo is bought between waves at the armory car door.
 - Decouple the last car with its zombies, buy it back at big stations, pick mods before waves 5, 10 and 15.
 - A daily challenge with the same seed and rule for everybody.
 

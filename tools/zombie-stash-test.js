@@ -40,8 +40,8 @@ function newRun(map = "range", seed = 42, players = 1) {
   return { sim, p, step, buy, into };
 }
 
-// 1. All-firearm bullet penetration (USP=2, P90=2, Deagle=3, AK47=3, Negev=4; boss stops)
-for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["ak47", 3], ["negev", 4]]) {
+// 1. All-firearm bullet penetration (USP=2, P90=2, Deagle=3 (legacy), Dual Berettas=2, AK47=3, Negev=4; boss stops)
+for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], ["ak47", 3], ["negev", 4]]) {
   const { sim, p, step } = newRun("range", 101);
   while (sim.state.match.phase !== "combat") step(1);
   sim.state.zm.queue.length = 0;
@@ -196,7 +196,7 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["ak47", 3], [
 {
   const { sim, p, buy } = newRun("train", 106, 2);
   p.pos = [45.5, 0, -0.5]; p.money = 12000;
-  buy("ak47", "deagle", "!stash_buy_awp", "!stash_buy_p90");
+  buy("ak47", "elite", "!stash_buy_awp", "!stash_buy_p90");
   const stash = Z.shop.ensureStash(sim.state, p);
   eq(stash.weapons.length, 2, "2 weapons bought directly to stash");
   const awpEntry = stash.weapons.find((w) => w.weapon === "awp");

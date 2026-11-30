@@ -123,3 +123,10 @@ Balance rounds (`node tools/zombie-balance.js --map train`, scripted players; 8 
 - "The AWP is rubbish": after the damage raise for the other guns it had no situation where it was the best choice (one zombie per $20 shot, 15 shots for a boss). New rule from the owner: a body shot goes through 4 zombies, a zombie hit in the head does not count against that, 7 zombies at most, and several times the damage on bosses and armoured zombies. Chosen numbers: every pierced zombie takes a kill-sized share (no falloff between targets), armoured x3 with armour ignored (one body shot kills), boss x4 and x8 to the head (about four body shots at wave 5). This replaces the earlier table (2 bodies, third needs a headshot), which was a fixed rule; the owner changed it. The Overpenetration mod now adds one body and one total.
 - "The Negev has no gunshot": the base audio looks a shot up as `gun_<weapon id>` and has no recording for the Negev or the P90, so both were silent (reload sounds too). `client/audio.js` now plays the closest recording through the game's own audio engine, re-pitched: Negev = AK-47 at 0.80 with a synthesised low thump, P90 = MAC-10 at 1.16; reloads borrow the AK-47 / MAC-10 reload set; shells and the burst tail are played like the base automatic guns. No bundle change. Not checked by ear.
 
+## 2026-11-30: Dual Berettas, Bigger Negev Box
+
+Owner request: drop the Desert Eagle, sell Dual Berettas with 30 rounds, give the Negev 180 rounds a box.
+- Dual Berettas (`elite`): $300, $40 per 30-round magazine, reserve 120, damage 38 (CS2), 500 rounds a minute, head x2, reload 3.8 s. The model is two code-built pistols; the left hand holds the second one. Bought with the USP in hand they go to the ground like any second gun.
+- The Desert Eagle is no longer sold; its config entries stay so saved runs that still carry one keep working.
+- Negev: 180-round box, reserve four boxes (720). With only that change the mid-skill bot reached wave 14.5 (balance gate 6-13), so the box now costs $360 (still $2 a round) and the Negev damage multiplier went from 0.75 to 0.65; the mid bot is back at 12.5.
+

@@ -18,17 +18,17 @@ Direct links: `index.html?zombie` (train), `?zombie&zmap=range`, `?zombie&zbot` 
 | Gun | Price | Magazine | Headshot | Notes |
 |---|---|---|---|---|
 | USP | start | $20 / 12, one free per break | x2.5 | damage x1.3 |
-| Desert Eagle | $300 | $30 / 7 | x2.5 | damage x1.3 |
+| Dual Berettas | $300 | $40 / 30 | x2 | two pistols, 500 rounds a minute; replaced the Desert Eagle on 2026-11-30 |
 | P90 | $900 | $80 / 50 | x2 | |
 | AK-47 | $1100 | $80 / 30 | x2.5 | damage x1.3 |
-| Negev | $1500 | $300 / 150 | x1.5 | damage x0.75, reserve max four boxes (600), slowest gun; buy as many as you like |
+| Negev | $1500 | $360 / 180 | x1.5 | damage x0.65, reserve max four boxes (720), slowest gun; buy as many as you like |
 | AWP | $1900 | $100 / 5 | see below | penetrates zombies; several times the damage on armoured zombies and bosses |
 
 - Guns come empty: ammo is always bought, between waves, in the shop area.
 - A second gun of a full slot goes to the ground at your feet. Ground guns keep their ammo and stay across waves (global cap 50). Zombies ignore them. Swap with `E`.
 - Money: kill $30 (runner $35, exploder $45, armoured $70, boss $600), knife kills x2, clear bonus $120 + $30 per wave, at least $60 after a clear. 5 % of kills drop half a magazine for 20 s.
 - AWP penetration: one bullet kills up to 4 zombies through the body and up to 7 in all; a zombie hit in the head does not use up the body count, so a line taken at head height goes through 7. Every zombie it passes takes 102 % of the current wave's normal zombie HP. An armoured body counts as two; armoured zombies take x3 with their armour ignored and bosses x4 (x8 to the head). The boss stops the bullet.
-- Hit reaction: a bullet or knife hit pushes the zombie back along the shot (USP 0.08 m, P90 0.05, Negev 0.07, AK-47 0.18, Desert Eagle 0.30, AWP 0.9, knife 0.25; headshots x1.5) and slows it to 45 % speed for 0.25 s (further hits refresh the slow, they do not stack). The push stops short of walls and ledges. Armoured zombies take 40 % of the push and half the slow, bosses neither; an exploder with a lit fuse still blows up on time.
+- Hit reaction: a bullet or knife hit pushes the zombie back along the shot (USP 0.08 m, P90 0.05, Negev 0.07, AK-47 0.18, Dual Berettas 0.10, AWP 0.9, knife 0.25; headshots x1.5) and slows it to 45 % speed for 0.25 s (further hits refresh the slow, they do not stack). The push stops short of walls and ledges. Armoured zombies take 40 % of the push and half the slow, bosses neither; an exploder with a lit fuse still blows up on time.
 - Utilities (max 2 of a kind, 4 in total): HE $150, flash $80, smoke $100, decoy $100, molotov $180.
 - Body armour (one piece, no helmet), bought in the break: light $250, medium $600, heavy $1200. It absorbs 15 / 30 / 45 % of zombie damage (zombie hits, exploder blasts, the boss; not your own molotov fire) and has 100 points that wear down by the damage absorbed; at 0 it breaks. A higher tier replaces the one you wear, the same tier repairs it (half the price times the missing share, at least $10), a lower tier is refused. Armour stays across waves and when you are downed and revived.
 - Every zombie hit kicks your aim up (the shot really goes higher, then settles back): 4.0 degrees without armour, 2.4 / 1.2 / 0.3 with light / medium / heavy, more for heavy hits (boss, exploder), at most 6 degrees in total, with a small random sideways part.

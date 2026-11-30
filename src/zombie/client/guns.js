@@ -4,7 +4,8 @@
  * (characters.assets.weapons, .utility); the Negev, the P90, the decoy and the
  * molotov do not exist then. Their meshes come from client/modelkit.js (built in
  * code, nothing downloaded). Hand poses, sockets and sight lines are taken from
- * the closest base item (Negev: AK-47, P90: MAC-10, utilities: HE grenade), and
+ * the closest base item (Negev: AK-47, P90: MAC-10, Dual Berettas: USP with the
+ * left hand moved onto the second pistol, utilities: HE grenade), and
  * the models are laid out so that grips and sights sit where those poses expect.
  */
 (function (Z) {
@@ -23,7 +24,7 @@
   function install(ctx) {
     var ch = ctx.modules && ctx.modules.characters, a = ch && ch.assets, THREE = ctx.THREE, kit = Z.modelkit;
     if (!a || !THREE || !kit) return;
-    if (a.weapons) ["negev", "p90", "nova"].forEach(function (id) {
+    if (a.weapons) ["negev", "p90", "nova", "elite"].forEach(function (id) {
       var m = kit.build(id), src = m && a.weapons[m.base];
       if (!m || !src || added.weapons.indexOf(id) >= 0) return;
       var g = geometry(THREE, m.main);
@@ -31,6 +32,13 @@
       g.userData.sight = src.geometry && src.geometry.userData ? src.geometry.userData.sight : null;
       a.weapons[id] = Object.assign({}, src, { id: id, geometry: g, bbox: g.boundingBox.clone(), tris: g.userData.tris,
         muzzle: new THREE.Vector3(m.muzzle[0], m.muzzle[1], m.muzzle[2]) });
+      // two-gun models: the left hand leaves the support grip and holds the second gun
+      // (leftInGun is the left hand's pose in the gun's frame; it moves with that gun)
+      if (m.left && src.leftInGun) {
+        var e = a.weapons[id];
+        e.leftInGun = new THREE.Matrix4().makeTranslation(m.left[0], m.left[1], m.left[2]).multiply(src.leftInGun);
+        e.ref = src.ref.clone(); e.socket = src.socket.clone(); e.handRef = src.handRef ? src.handRef.clone() : src.handRef;
+      }
       added.weapons.push(id);
     });
     if (a.utility) ["decoy", "molotov"].forEach(function (id) {
