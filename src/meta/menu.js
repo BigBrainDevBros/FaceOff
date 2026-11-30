@@ -45,8 +45,10 @@
       if (b.dataset.go) {
         dlg.close();
         try {
-          if (M.ctx && M.ctx.game && M.ctx.game.start) {
-            M.ctx.game.start({ map: "airfield", gameMode: "5v5", difficulty: diff });
+          if (M.ctx && M.ctx.modules && M.ctx.modules.menu && M.ctx.modules.menu.start) {
+            M.ctx.modules.menu.start({ mapId: "airfield", gameMode: "5v5", difficulty: diff, ranked: false });
+          } else if (M.ctx && M.ctx.game && M.ctx.game.startMatch) {
+            M.ctx.game.startMatch({ mapId: "airfield", gameMode: "5v5", difficulty: diff, ranked: false });
           }
         } catch (err) { console.error("[meta] 5v5 start failed", err); }
       }
