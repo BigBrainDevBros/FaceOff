@@ -389,6 +389,10 @@
     ev.on("zombie:armor", function (e) {
       if (e.playerId !== me()) return;
       var h = C.ctx.modules.hud, N = Z.data.ITEM_NAMES;
+      if (e.change === "break" && Z.audio && Z.audio.hit) {
+        var meP = C.ctx.local && C.ctx.local();
+        if (meP) Z.audio.hit("armor", meP.pos, 1, 4);
+      }
       if (!h || !h.toast) return;
       if (e.change === "break") h.toast(T(L("护甲碎了！被打时枪口会跳得更高", "Armour broken! Hits will throw your aim higher")), "bad");
       else if (e.change === "buy") h.toast(T(L("穿上{a}", "{a} equipped"), { a: T(N["armor" + e.tier] || L("护甲", "armour")) }), "");
