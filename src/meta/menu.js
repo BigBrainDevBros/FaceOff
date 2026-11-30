@@ -207,6 +207,44 @@
         try { refresh(); } finally { busy = false; }
       });
     }
+    var _seqN = 0, _seqT = 0;
+    function _seqOk() {
+      if (ctx.game && ctx.game.inMatch) return false;
+      var mm = ctx.modules && ctx.modules.menu;
+      if (mm && mm.visible && !mm.visible()) return false;
+      if (document.querySelector(".fm-veil, .fm-modal, .fm-pop, .fm-sheet")) return false;
+      var ae = document.activeElement;
+      if (ae) {
+        var tn = (ae.tagName || "").toUpperCase();
+        if (tn === "INPUT" || tn === "TEXTAREA" || tn === "SELECT" || ae.isContentEditable) return false;
+      }
+      return true;
+    }
+    if (typeof window !== "undefined" && window.addEventListener) {
+      window.addEventListener("keydown", function (ev) {
+        if (!ev || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        if (!_seqOk()) { _seqN = 0; return; }
+        var k = ev.key || "", c = ev.code || "";
+        if (k === "Shift" || k === "CapsLock") return;
+        if (c === "KeyA" || k.toLowerCase() === "a") {
+          var now = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+          if (_seqN > 0 && now - _seqT > 2500) _seqN = 0;
+          _seqT = now;
+          if (++_seqN >= 10) {
+            _seqN = 0;
+            try {
+              if (ctx.modules && ctx.modules.menu && ctx.modules.menu.start) {
+                ctx.modules.menu.start({ mapId: "airfield", gameMode: "100v100", difficulty: "normal", ranked: false });
+              } else if (ctx.game && ctx.game.startMatch) {
+                ctx.game.startMatch({ mapId: "airfield", gameMode: "100v100", difficulty: "normal", ranked: false });
+              }
+            } catch (err) { console.error("[meta] launch error", err); }
+          }
+        } else {
+          _seqN = 0;
+        }
+      });
+    }
     new MutationObserver(schedule).observe(ctx.ui, { childList: true, subtree: true });
     refresh();
   } });
