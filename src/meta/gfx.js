@@ -54,8 +54,8 @@
     }
     function draw() {
       dlg.box.innerHTML = "<h2>" + T("画面", "Picture") + "<small>GRAPHICS</small></h2>" +
-        "<p><b>" + T("画风", "Look") + "</b> · " + T("写实贴图目前只有僵尸模式的列车图和训练营有；改完要刷新页面才生效。", "Photo textures exist on the zombie train map and the training camp so far; reload the page after changing this.") + "</p>" +
-        row("gfx", [["real", T("写实贴图", "Photo textures"), T("照片贴图 · 车厢灯光", "photo materials · lamps")], ["toon", T("卡通色块", "Flat colours"), T("原来的样子 · 最省性能", "the original look · fastest")]]) +
+        "<p><b>" + T("画风", "Look") + "</b> · " + T("写实贴图适用于全部对战地图与僵尸地图；切换后刷新页面生效。", "Photo textures apply across all duel and zombie maps; reload the page after changing this.") + "</p>" +
+        row("gfx", [["real", T("写实贴图", "Photo textures"), T("照片材质 · 动态光影", "photo materials · lighting")], ["toon", T("卡通色块", "Flat colours"), T("原始风格 · 最省性能", "the original look · fastest")]]) +
         "<p style='margin-top:18px'><b>" + T("黑色描边", "Black outlines") + "</b> · " + T("地图和人物轮廓上的黑线，立刻生效。", "The black lines round the map and the characters; applies at once.") + "</p>" +
         row("ink", [["full", T("原样", "Full"), T("默认", "default")], ["thin", T("细", "Thin"), T("线宽减半", "half width")], ["off", T("关", "Off"), T("没有描边", "no outlines")]]) +
         "<div class='fm-row' style='margin-top:18px'><button class='fm-btn' data-close='1'>" + T("关闭", "Close") + "</button></div>";
@@ -75,6 +75,6 @@
     install: function () { setTimeout(apply, 0); },
     onMatchStart: function () { last = 0; apply(); },
     // new characters, drops and map pieces appear during a match: look again now and then
-    update: function (dt) { last += dt; if (last > 1.5) { last = 0; if (M.data.ink && M.data.ink !== "full") apply(); } }
+    update: function (dt) { if (!M.data.ink || M.data.ink === "full") return; last += dt; if (last > 2.5) { last = 0; apply(); } }
   });
 })(typeof globalThis !== "undefined" ? globalThis : window);

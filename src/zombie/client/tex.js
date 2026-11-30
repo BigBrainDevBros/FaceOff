@@ -18,12 +18,12 @@
   var IDS = ["metal", "plate", "planks", "fabric", "concrete", "road", "plaster", "roof", "wall"];
   // tile = metres per repeat; metal / rough = material factors (rough multiplies the map)
   var DEF = {
-    metal: { tile: 2.0, metal: 0.55, rough: 0.9 }, plate: { tile: 1.0, metal: 0.6, rough: 0.9 }, planks: { tile: 1.6, metal: 0, rough: 1 },
-    fabric: { tile: 0.5, metal: 0, rough: 1 }, concrete: { tile: 2.5, metal: 0, rough: 1 }, road: { tile: 3.0, metal: 0, rough: 1 },
-    plaster: { tile: 2.4, metal: 0, rough: 1, gain: 1.5 }, wall: { tile: 2.4, metal: 0, rough: 1 }, roof: { tile: 2.0, metal: 0.1, rough: 1 },
+    metal: { tile: 2.0, metal: 0.55, rough: 0.86, ns: 0.85 }, plate: { tile: 1.0, metal: 0.62, rough: 0.85, ns: 0.9 }, planks: { tile: 1.6, metal: 0, rough: 0.96, ns: 0.95 },
+    fabric: { tile: 0.5, metal: 0, rough: 1, ns: 0.8 }, concrete: { tile: 2.5, metal: 0, rough: 0.96, ns: 0.85 }, road: { tile: 3.0, metal: 0, rough: 0.94, ns: 0.8 },
+    plaster: { tile: 2.4, metal: 0, rough: 0.96, gain: 1.5, ns: 0.7 }, wall: { tile: 2.4, metal: 0, rough: 0.95, ns: 0.75 }, roof: { tile: 2.0, metal: 0.12, rough: 0.92, ns: 0.9 },
     // classes that reuse the files of another one with different factors
-    paint: { src: "metal", tile: 3.2, metal: 0, rough: 0.7 },    // painted wall panels
-    glass: { plain: true, alpha: 0.28, metal: 0, rough: 0.06 }  // no texture, see-through
+    paint: { src: "metal", tile: 3.2, metal: 0.08, rough: 0.68, ns: 0.65 },    // painted wall panels
+    glass: { plain: true, alpha: 0.28, metal: 0, rough: 0.06, ns: 0.5 }  // no texture, see-through
   };
   function src(id) { return (DEF[id] && DEF[id].src) || id; }
   var S = { bytes: null, loading: null, index: null, tex: {}, env: null };
@@ -74,7 +74,7 @@
     img.src = URL.createObjectURL(new Blob([S.bytes[id][kind]], { type: "image/jpeg" }));
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false;
     if (kind === "c" && "colorSpace" in t && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
-    try { t.anisotropy = Math.min(4, ctx.renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
+    try { t.anisotropy = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
     return (S.tex[key] = t);
   }
   // environment for reflections: the sky photo's light when there is one, else a plain
@@ -129,22 +129,23 @@
   // The game lights its flat materials with a stepped ramp that never goes fully dark. A
   // physically lit surface in the shade of a roof would be nearly black, so textured
   // materials get a constant fill of their own colour (the lamps of a car, in effect).
-  var FILL = [0.26, 0.25, 0.24];
+  var FILL = [0.22, 0.215, 0.21];
   function fill(m) {
     if (m.userData._zbFill) return;
     m.userData._zbFill = true;
     m.onBeforeCompile = function (sh) {
       sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_end>",
-        // replaces the scene's ambient term (its dusk tint turns pale paint purple), keeps sun, lamps and reflections
-        "#include <lights_fragment_end>\n\treflectedLight.indirectDiffuse = diffuseColor.rgb * vec3(" + FILL.join(", ") + ");");
+        // blends a soft neutral bounce fill with subtle scene ambient so shaded geometry keeps depth without purple cast
+        "#include <lights_fragment_end>\n\treflectedLight.indirectDiffuse = diffuseColor.rgb * vec3(" + FILL.join(", ") + ") + reflectedLight.indirectDiffuse * 0.22;");
     };
-    m.customProgramCacheKey = function () { return "zbfill"; };
+    m.customProgramCacheKey = function () { return "zbfill2"; };
   }
   // material for run-time scenery; `size` = [u metres, v metres] of the mesh face for the repeat
   function material(ctx, id, color, size) {
     var THREE = ctx.THREE, d = DEF[id];
     if (!enabled() || !S.bytes || !d || !THREE.MeshStandardMaterial) return new THREE.MeshLambertMaterial({ color: color });
     var m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(gain(id)), metalness: d.metal, roughness: d.rough });
+    if (d.ns != null && THREE.Vector2) m.normalScale = new THREE.Vector2(d.ns, d.ns);
     ["c", "n", "r"].forEach(function (k) {
       var t = texture(ctx, id, k).clone(); t.needsUpdate = true;
       t.repeat.set((size ? size[0] : d.tile) / d.tile, (size ? size[1] : d.tile) / d.tile);
@@ -159,15 +160,16 @@
     var THREE = ctx.THREE, d = DEF[id], key = "surf_" + id;
     if (S.tex[key]) return S.tex[key];
     var k = gain(id), m = new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color(k, k, k), metalness: d.metal, roughness: d.rough });
+    if (d.ns != null && THREE.Vector2) m.normalScale = new THREE.Vector2(d.ns, d.ns);
     if (!d.plain) { m.map = texture(ctx, id, "c"); m.normalMap = texture(ctx, id, "n"); m.roughnessMap = m.metalnessMap = texture(ctx, id, "r"); }
-    m.envMap = env(ctx); m.envMapIntensity = S.envFromSky ? 1.2 : 0.9; m.name = "T_" + id; fill(m);
+    m.envMap = env(ctx); m.envMapIntensity = S.envFromSky ? 1.35 : 0.95; m.name = "T_" + id; fill(m);
     return (S.tex[key] = m);
   }
   // after a textured map was loaded: shadows, reflections and sharper sampling on its materials
   function finish(ctx, root) {
     if (!root) return 0;
     var e = env(ctx), n = 0, aniso = 1;
-    try { aniso = Math.min(4, ctx.renderer.capabilities.getMaxAnisotropy()); } catch (x) {}
+    try { aniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()); } catch (x) {}
     root.traverse(function (o) {
       if (!o.isMesh || !o.userData.keepMaterial || !o.material || !o.material.isMeshStandardMaterial) return;
       o.receiveShadow = true; n++;

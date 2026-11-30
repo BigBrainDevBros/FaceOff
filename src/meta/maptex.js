@@ -19,14 +19,26 @@
 (function (root) {
   "use strict";
   var M = root._foM;
-  var busy = false, sky = null;
+  var busy = false, sky = null, scratch = null;
 
-  function srgb(v) { return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; }
+  // Precomputed 256-entry linear->sRGB LUT avoids 3 Math.pow() calls per triangle during map dressing
+  var SRGB_LUT = new Float32Array(257);
+  for (var li = 0; li <= 256; li++) {
+    var lv = li / 256;
+    SRGB_LUT[li] = lv <= 0.0031308 ? 12.92 * lv : 1.055 * Math.pow(lv, 1 / 2.4) - 0.055;
+  }
+  function srgb(v) {
+    if (v <= 0) return 0;
+    if (v >= 1) return 1;
+    return SRGB_LUT[(v * 256 + 0.5) | 0];
+  }
   // colour (linear r, g, b) and face normal y -> texture class
   function classify(r, g, b, ny, cont) {
-    r = srgb(r); g = srgb(g); b = srgb(b);
-    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, sat = mx - mn;
     if (cont) return "paint";                                   // shipping containers
+    r = srgb(r); g = srgb(g); b = srgb(b);
+    var mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    var mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    var l = (mx + mn) * 0.5, sat = mx - mn;
     if (ny > 0.7) return l < 0.3 ? "road" : sat > 0.35 ? "wall" : "concrete"; // ground and tops
     if (l < 0.22) return "metal";                               // dark navy trim, rails, frames
     if (sat > 0.3 && r > g && g >= b) return "planks";          // reds, oranges, yellows: boards, crates, barn walls
@@ -39,34 +51,46 @@
     if (!src.attributes.color || !src.attributes.normal) return false;
     var g = src.index ? src.toNonIndexed() : src.clone();
     mesh.updateWorldMatrix(true, false);
-    var mw = mesh.matrixWorld, P = g.attributes.position, C = g.attributes.color, N = g.attributes.normal, n = P.count / 3 | 0;
-    var cont = /^VIS_cont/.test(mesh.name), cls = new Array(n), uv = new Float32Array(n * 6), order = {}, i, k;
-    var a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3(), w = [a, b, c];
+    var mw = mesh.matrixWorld, P = g.attributes.position, C = g.attributes.color, n = P.count / 3 | 0;
+    var cont = /^VIS_cont/.test(mesh.name), uv = new Float32Array(n * 6), order = {}, i, k;
+    if (!scratch) {
+      var sa = new THREE.Vector3(), sb = new THREE.Vector3(), sc = new THREE.Vector3();
+      scratch = { a: sa, b: sb, c: sc, e1: new THREE.Vector3(), e2: new THREE.Vector3(), fn: new THREE.Vector3(), w: [sa, sb, sc] };
+    }
+    var a = scratch.a, b = scratch.b, c = scratch.c, e1 = scratch.e1, e2 = scratch.e2, fn = scratch.fn, w = scratch.w;
     for (i = 0; i < n; i++) {
-      a.fromBufferAttribute(P, i * 3).applyMatrix4(mw); b.fromBufferAttribute(P, i * 3 + 1).applyMatrix4(mw); c.fromBufferAttribute(P, i * 3 + 2).applyMatrix4(mw);
+      var i3 = i * 3;
+      a.fromBufferAttribute(P, i3).applyMatrix4(mw); b.fromBufferAttribute(P, i3 + 1).applyMatrix4(mw); c.fromBufferAttribute(P, i3 + 2).applyMatrix4(mw);
       fn.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)); var len = fn.length(); if (len > 1e-9) fn.multiplyScalar(1 / len); else fn.set(0, 1, 0);
-      var id = classify((C.getX(i * 3) + C.getX(i * 3 + 1) + C.getX(i * 3 + 2)) / 3, (C.getY(i * 3) + C.getY(i * 3 + 1) + C.getY(i * 3 + 2)) / 3, (C.getZ(i * 3) + C.getZ(i * 3 + 1) + C.getZ(i * 3 + 2)) / 3, fn.y, cont);
+      var id = classify((C.getX(i3) + C.getX(i3 + 1) + C.getX(i3 + 2)) / 3, (C.getY(i3) + C.getY(i3 + 1) + C.getY(i3 + 2)) / 3, (C.getZ(i3) + C.getZ(i3 + 1) + C.getZ(i3 + 2)) / 3, fn.y, cont);
       if (!Z.tex.DEF[id]) id = "wall";
-      cls[i] = id; (order[id] = order[id] || []).push(i);
-      var t = Z.tex.DEF[id].tile || 2, ax = Math.abs(fn.x), ay = Math.abs(fn.y), az = Math.abs(fn.z);
+      (order[id] = order[id] || []).push(i);
+      var t = Z.tex.DEF[id].tile || 2, invT = 1 / t, ax = Math.abs(fn.x), ay = Math.abs(fn.y), az = Math.abs(fn.z);
+      var top = ay >= ax && ay >= az, xdom = ax >= az;
       for (k = 0; k < 3; k++) {
         var p = w[k], u, v;
-        if (ay >= ax && ay >= az) { u = p.x; v = p.z; } else if (ax >= az) { u = p.z; v = -p.y; } else { u = p.x; v = -p.y; }
-        if (id === "planks" && !(ay >= ax && ay >= az)) { var sw = u; u = v; v = sw; } // boards stand upright on walls
-        uv[(i * 3 + k) * 2] = u / t; uv[(i * 3 + k) * 2 + 1] = v / t;
+        if (top) { u = p.x; v = p.z; } else if (xdom) { u = p.z; v = -p.y; } else { u = p.x; v = -p.y; }
+        if (id === "planks" && !top) { var sw = u; u = v; v = sw; } // boards stand upright on walls
+        var uo = (i3 + k) * 2;
+        uv[uo] = u * invT; uv[uo + 1] = v * invT;
       }
     }
     // regroup: triangles of one class next to each other, one draw group and material per class
     var ids = Object.keys(order).sort(), out = new THREE.BufferGeometry(), names = ["position", "normal", "color"], arrs = {}, at = 0, mats = [];
     names.forEach(function (nm) { arrs[nm] = new Float32Array(n * 9); });
     var U = new Float32Array(n * 6);
+    var pAttr = g.attributes.position, nAttr = g.attributes.normal, cAttr = g.attributes.color;
+    var pArr = arrs.position, nArr = arrs.normal, cArr = arrs.color;
     ids.forEach(function (id, gi) {
       var list = order[id];
       for (var q = 0; q < list.length; q++) {
         var s0 = list[q] * 3;
         for (var j = 0; j < 3; j++) {
-          names.forEach(function (nm) { var A = g.attributes[nm]; arrs[nm][(at + j) * 3] = A.getX(s0 + j); arrs[nm][(at + j) * 3 + 1] = A.getY(s0 + j); arrs[nm][(at + j) * 3 + 2] = A.getZ(s0 + j); });
-          U[(at + j) * 2] = uv[(s0 + j) * 2]; U[(at + j) * 2 + 1] = uv[(s0 + j) * 2 + 1];
+          var dst3 = (at + j) * 3, srcI = s0 + j;
+          pArr[dst3] = pAttr.getX(srcI); pArr[dst3 + 1] = pAttr.getY(srcI); pArr[dst3 + 2] = pAttr.getZ(srcI);
+          nArr[dst3] = nAttr.getX(srcI); nArr[dst3 + 1] = nAttr.getY(srcI); nArr[dst3 + 2] = nAttr.getZ(srcI);
+          cArr[dst3] = cAttr.getX(srcI); cArr[dst3 + 1] = cAttr.getY(srcI); cArr[dst3 + 2] = cAttr.getZ(srcI);
+          U[(at + j) * 2] = uv[srcI * 2]; U[(at + j) * 2 + 1] = uv[srcI * 2 + 1];
         }
         at += 3;
       }
@@ -79,6 +103,7 @@
     if (!out.boundingSphere) out.computeBoundingSphere();
     mesh.userData.fmFlat = { geometry: src, material: mesh.material };
     mesh.geometry = out; mesh.material = mats; mesh.receiveShadow = true;
+    if (cont) mesh.castShadow = true;
     g.dispose();
     return true;
   }
@@ -105,6 +130,7 @@
           var gs = ctx.scene.getObjectByName("look.sky"); if (gs) { gs.userData.fmHidden = true; gs.visible = false; }
         }
       }
+      if (ctx.renderer && ctx.renderer.shadowMap) ctx.renderer.shadowMap.needsUpdate = true;
     }
     return n;
   }
