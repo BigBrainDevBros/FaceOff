@@ -696,6 +696,13 @@
     c.classList.remove("on"); void c.offsetWidth; c.classList.add("on");
   }
   function fmtT(s) { s = Math.max(0, Math.ceil(s)); return (s / 60 | 0) + ":" + ("0" + (s % 60)).slice(-2); }
+  function dirArrow(me, pos) {
+    var dx = pos[0] - me.pos[0], dz = pos[2] - me.pos[2];
+    var rel = Z.lib.wrapAngle(Math.atan2(-dx, -dz) - (me.yaw || 0));
+    if (Math.abs(rel) < 0.62) return null;
+    if (Math.abs(rel) > 2.35) return "▼";
+    return rel > 0 ? "◀" : "▶";
+  }
 
   function hud() {
     var c = U.ctx, sim = c.sim, st = sim.state, zm = st.zm, me = c.local() || st.players[0], ph = st.match.phase;
@@ -726,15 +733,26 @@
     var html = parts.join("");
     if (html !== U.lastHud) { U.el.hud.innerHTML = html; U.lastHud = html; }
 
-    // Boss HP bar & charge telegraph
-    if (U.el.boss) {
-      var boss = null;
-      if (ph === "combat" && st.enemies) {
-        for (var bi = 0; bi < st.enemies.length; bi++) {
-          var bz = st.enemies[bi];
-          if (bz && bz.type === "boss" && bz.st !== "dead" && bz.hp > 0) { boss = bz; break; }
+    // Single-pass enemy scan for Boss HP bar + Off-screen threat chevrons
+    var boss = null, expWarn = false, bossWarn = false, thBits = [];
+    var checkThreats = ph === "combat" && me.alive && !dn;
+    if (ph === "combat" && st.enemies) {
+      for (var ei = 0; ei < st.enemies.length; ei++) {
+        var ez = st.enemies[ei];
+        if (!ez || ez.st === "dead") continue;
+        if (!boss && ez.type === "boss" && ez.hp > 0) boss = ez;
+        if (checkThreats) {
+          if (!expWarn && ez.type === "exploder" && ez.st === "fuse") {
+            var ea = dirArrow(me, ez.pos);
+            if (ea) { thBits.push("<span>" + ea + " " + T(L("自爆预警", "EXPLODER")) + "</span>"); expWarn = true; }
+          } else if (!bossWarn && ez.type === "boss" && (ez.st === "wind" || ez.st === "charge")) {
+            var ba = dirArrow(me, ez.pos);
+            if (ba) { thBits.push("<span>" + ba + " " + T(L("Boss 冲锋", "BOSS CHARGE")) + "</span>"); bossWarn = true; }
+          }
         }
       }
+    }
+    if (U.el.boss) {
       var bossHtml = "", charging = false;
       if (boss) {
         var bpct = Math.max(0, Math.min(100, Math.round(boss.hp / Math.max(1, boss.max) * 100)));
@@ -751,110 +769,86 @@
       }
     }
 
-    // Minimal quick-switch / quick-ammo HUD pill (only visible inside Armory car)
-    if (U.el.qsw) {
-      var stash = Z.shop && Z.shop.ensureStash ? Z.shop.ensureStash(st, me) : null;
-      var activeSlot = (me.slot === "primary" || me.slot === "secondary") ? me.slot : (me.inv.primary ? "primary" : "secondary");
-      var activeW = me.inv[activeSlot];
-      var nextSw = stash && stash.weapons.length ? (stash.weapons.find(function (x) { return x.slot === activeSlot; }) || stash.weapons[0]) : null;
-      var bankedAct = stash && activeW ? (stash.ammo[activeW] | 0) : 0;
-      var qswHtml = "";
-      if (inArmNow && me.alive && !dn && ph !== "matchEnd" && ph !== "victory" && (nextSw || bankedAct > 0)) {
-        var N = Z.data.ITEM_NAMES, bits = [];
-        if (nextSw) {
-          bits.push("<span class='k'>Q</span><b>" + esc(T(N[nextSw.weapon] || L(nextSw.weapon, nextSw.weapon))) + "</b> " + nextSw.mag + "/" + nextSw.reserve + (stash.weapons.length > 1 ? " (+" + (stash.weapons.length - 1) + ")" : ""));
-        }
-        if (bankedAct > 0) bits.push("<span class='k'>H</span>+" + bankedAct);
-        bits.push("<span class='k'>I</span>" + T(L("军火库", "Stash")));
-        qswHtml = bits.join(" · ");
-      }
-      if (qswHtml !== U.lastQsw) {
-        U.el.qsw.innerHTML = qswHtml;
-        U.el.qsw.classList.toggle("on", !!qswHtml);
-        U.lastQsw = qswHtml;
-      }
-    }
-
-    // Subtle Armory Car / Shop Zone badge
-    if (U.el.zone) {
-      var zoneHtml = (inArmNow && me.alive && !dn && ph !== "matchEnd" && ph !== "victory") ?
-        T(sim._zr && sim._zr.train ? L("军械车厢 · 商店/军火库可用", "ARMORY CAR · SHOP & STASH") : L("军械区 · 商店/军火库可用", "ARMORY ZONE · SHOP & STASH")) : "";
-      if (zoneHtml !== U.lastZone) {
-        U.el.zone.textContent = zoneHtml;
-        U.el.zone.classList.toggle("on", !!zoneHtml);
-        U.lastZone = zoneHtml;
-      }
-    }
-
-    // AI Teammate Status Chip + tactical order indicator
-    if (U.el.mate) {
-      var mate = null;
-      for (var mi = 0; mi < st.players.length; mi++) if (st.players[mi].id !== me.id) { mate = st.players[mi]; break; }
-      var mateHtml = "", mateDown = false;
-      if (mate && ph !== "matchEnd" && ph !== "victory") {
-        var mps = zm.pl[mate.id];
-        mateDown = !!(mps && mps.down);
-        var mw = mate.inv.primary || mate.inv.secondary || "knife";
-        var mName = Z.data.ITEM_NAMES[mw] ? T(Z.data.ITEM_NAMES[mw]) : mw;
-        var ord = zm.order && zm.order.type ? (zm.order.type === "hold" ? T(L("驻守", "HOLD")) : T(L("跟随", "FOLLOW"))) : T(L("自主", "AUTO"));
-        mateHtml = "<b>" + T(L("队友", "ALLY")) + "</b> <span class='hp'>" + (mateDown ? T(L("倒地！", "DOWN!")) : (Math.ceil(mate.hp) + " HP")) + "</span>" +
-          (mate.armor > 0 && !mateDown ? " · " + Math.round(mate.armor) + "A" : "") +
-          " · " + esc(mName) + " <span class='ord'>" + esc(ord) + "</span>" +
-          " <span class='k'>X</span><span class='k'>V</span>";
-      }
-      if (mateHtml !== U.lastMate) {
-        U.el.mate.innerHTML = mateHtml;
-        U.el.mate.classList.toggle("on", !!mateHtml);
-        U.el.mate.classList.toggle("down", mateDown);
-        U.lastMate = mateHtml;
-      }
-    }
-
-    // Active Station Mods HUD strip
-    if (U.el.mods) {
-      var modsHtml = "";
-      if (ps && ps.perks && ps.perks.length && ph !== "matchEnd" && ph !== "victory") {
-        modsHtml = ps.perks.map(function (pid) {
-          var P = Z.perks && Z.perks.BY[pid];
-          return "<span>" + esc(P ? T(P.name) : pid) + "</span>";
-        }).join("");
-      }
-      if (modsHtml !== U.lastMods) {
-        U.el.mods.innerHTML = modsHtml;
-        U.el.mods.classList.toggle("on", !!modsHtml);
-        U.lastMods = modsHtml;
-      }
-    }
-
-    // Off-screen threat chevrons (fusing exploder, charging boss, downed teammate)
-    if (U.el.threats) {
-      var thBits = [];
-      if (ph === "combat" && me.alive && !dn) {
-        var dirArrow = function (pos) {
-          var dx = pos[0] - me.pos[0], dz = pos[2] - me.pos[2];
-          var rel = Z.lib.wrapAngle(Math.atan2(-dx, -dz) - (me.yaw || 0));
-          if (Math.abs(rel) < 0.62) return null;
-          if (Math.abs(rel) > 2.35) return "▼";
-          return rel > 0 ? "◀" : "▶";
-        };
-        if (st.enemies) {
-          var expWarn = false, bossWarn = false;
-          for (var ti = 0; ti < st.enemies.length; ti++) {
-            var tz = st.enemies[ti];
-            if (!tz || tz.st === "dead") continue;
-            if (!expWarn && tz.type === "exploder" && tz.st === "fuse") {
-              var ea = dirArrow(tz.pos);
-              if (ea) { thBits.push("<span>" + ea + " " + T(L("自爆预警", "EXPLODER")) + "</span>"); expWarn = true; }
-            } else if (!bossWarn && tz.type === "boss" && (tz.st === "wind" || tz.st === "charge")) {
-              var ba = dirArrow(tz.pos);
-              if (ba) { thBits.push("<span>" + ba + " " + T(L("Boss 冲锋", "BOSS CHARGE")) + "</span>"); bossWarn = true; }
-            }
+    // Throttle secondary HUD badges (15 Hz) to minimize per-frame string churn during hordes
+    if (st.tick % 4 === 0 || !U.lastMate) {
+      if (U.el.qsw) {
+        var stash = Z.shop && Z.shop.ensureStash ? Z.shop.ensureStash(st, me) : null;
+        var activeSlot = (me.slot === "primary" || me.slot === "secondary") ? me.slot : (me.inv.primary ? "primary" : "secondary");
+        var activeW = me.inv[activeSlot];
+        var nextSw = stash && stash.weapons.length ? (stash.weapons.find(function (x) { return x.slot === activeSlot; }) || stash.weapons[0]) : null;
+        var bankedAct = stash && activeW ? (stash.ammo[activeW] | 0) : 0;
+        var qswHtml = "";
+        if (inArmNow && me.alive && !dn && ph !== "matchEnd" && ph !== "victory" && (nextSw || bankedAct > 0)) {
+          var N = Z.data.ITEM_NAMES, bits = [];
+          if (nextSw) {
+            bits.push("<span class='k'>Q</span><b>" + esc(T(N[nextSw.weapon] || L(nextSw.weapon, nextSw.weapon))) + "</b> " + nextSw.mag + "/" + nextSw.reserve + (stash.weapons.length > 1 ? " (+" + (stash.weapons.length - 1) + ")" : ""));
           }
+          if (bankedAct > 0) bits.push("<span class='k'>H</span>+" + bankedAct);
+          bits.push("<span class='k'>I</span>" + T(L("军火库", "Stash")));
+          qswHtml = bits.join(" · ");
         }
+        if (qswHtml !== U.lastQsw) {
+          U.el.qsw.innerHTML = qswHtml;
+          U.el.qsw.classList.toggle("on", !!qswHtml);
+          U.lastQsw = qswHtml;
+        }
+      }
+
+      if (U.el.zone) {
+        var zoneHtml = (inArmNow && me.alive && !dn && ph !== "matchEnd" && ph !== "victory") ?
+          T(sim._zr && sim._zr.train ? L("军械车厢 · 商店/军火库可用", "ARMORY CAR · SHOP & STASH") : L("军械区 · 商店/军火库可用", "ARMORY ZONE · SHOP & STASH")) : "";
+        if (zoneHtml !== U.lastZone) {
+          U.el.zone.textContent = zoneHtml;
+          U.el.zone.classList.toggle("on", !!zoneHtml);
+          U.lastZone = zoneHtml;
+        }
+      }
+
+      if (U.el.mate) {
+        var mate = null;
+        for (var mi = 0; mi < st.players.length; mi++) if (st.players[mi].id !== me.id) { mate = st.players[mi]; break; }
+        var mateHtml = "", mateDown = false;
+        if (mate && ph !== "matchEnd" && ph !== "victory") {
+          var mps = zm.pl[mate.id];
+          mateDown = !!(mps && mps.down);
+          var mw = mate.inv.primary || mate.inv.secondary || "knife";
+          var mName = Z.data.ITEM_NAMES[mw] ? T(Z.data.ITEM_NAMES[mw]) : mw;
+          var ord = zm.order && zm.order.type ? (zm.order.type === "hold" ? T(L("驻守", "HOLD")) : T(L("跟随", "FOLLOW"))) : T(L("自主", "AUTO"));
+          mateHtml = "<b>" + T(L("队友", "ALLY")) + "</b> <span class='hp'>" + (mateDown ? T(L("倒地！", "DOWN!")) : (Math.ceil(mate.hp) + " HP")) + "</span>" +
+            (mate.armor > 0 && !mateDown ? " · " + Math.round(mate.armor) + "A" : "") +
+            " · " + esc(mName) + " <span class='ord'>" + esc(ord) + "</span>" +
+            " <span class='k'>X</span><span class='k'>V</span>";
+        }
+        if (mateHtml !== U.lastMate) {
+          U.el.mate.innerHTML = mateHtml;
+          U.el.mate.classList.toggle("on", !!mateHtml);
+          U.el.mate.classList.toggle("down", mateDown);
+          U.lastMate = mateHtml;
+        }
+      }
+
+      if (U.el.mods) {
+        var modsHtml = "";
+        if (ps && ps.perks && ps.perks.length && ph !== "matchEnd" && ph !== "victory") {
+          modsHtml = ps.perks.map(function (pid) {
+            var P = Z.perks && Z.perks.BY[pid];
+            return "<span>" + esc(P ? T(P.name) : pid) + "</span>";
+          }).join("");
+        }
+        if (modsHtml !== U.lastMods) {
+          U.el.mods.innerHTML = modsHtml;
+          U.el.mods.classList.toggle("on", !!modsHtml);
+          U.lastMods = modsHtml;
+        }
+      }
+    }
+
+    if (U.el.threats) {
+      if (checkThreats) {
         for (var pi2 = 0; pi2 < st.players.length; pi2++) {
           var pl2 = st.players[pi2];
           if (pl2.id !== me.id && zm.pl[pl2.id] && zm.pl[pl2.id].down) {
-            var aa = dirArrow(pl2.pos) || "!";
+            var aa = dirArrow(me, pl2.pos) || "!";
             thBits.push("<span class='ally'>" + aa + " " + T(L("队友倒地", "ALLY DOWN")) + "</span>");
           }
         }
@@ -866,7 +860,6 @@
         U.lastThreats = thHtml;
       }
     }
-
     // hint line
     var hint = "";
     var b = c.input.bindings ? c.input.bindings() : {}, kb = c.input.codeLabel ? c.input.codeLabel(b.buy || "KeyB") : "B";
@@ -925,10 +918,14 @@
     var victory = st.match.phase === "victory";
     var title = victory ? L("通关！", "YOU MADE IT!") : zm.result === "win" ? L("通关！", "YOU MADE IT!") : L("全军覆没", "OVERRUN");
     var secs = (st.tick - 0) * c.sim.dt;
-    var html = "<h2>" + T(title) + "<small>" + T(L("第 {w} 波", "WAVE {w}"), { w: zm.wave }) + "</small></h2>";
+    var acc = me.stats && me.stats.shots ? Math.round(me.stats.hits / me.stats.shots * 100) : 0;
+    var diffLbl = zm.difficulty === "casual" ? T(L("休闲", "Casual")) : zm.difficulty === "nightmare" ? T(L("噩梦", "Nightmare")) : T(L("标准", "Standard"));
+    var html = "<h2>" + T(title) + "<small>" + T(L("第 {w} 波", "WAVE {w}"), { w: zm.wave }) + " · " + esc(diffLbl) + "</small></h2>";
     if (info && info.record) html += "<p style='color:#ffd166'>" + T(L("新纪录！", "New record!")) + "</p>";
     html += "<div class='zb-stats'><div><b>" + zm.wave + "</b><em>" + T(L("波数", "WAVES")) + "</em></div><div><b>" + ps.kills + "</b><em>" + T(L("击杀", "KILLS")) + "</em></div><div><b>" +
-      (ps.kills ? Math.round(ps.hs / ps.kills * 100) : 0) + "%</b><em>" + T(L("爆头率", "HEADSHOTS")) + "</em></div><div><b>" + fmtT(secs) + "</b><em>" + T(L("用时", "TIME")) + "</em></div></div>";
+      (ps.kills ? Math.round(ps.hs / ps.kills * 100) : 0) + "%</b><em>" + T(L("爆头率", "HEADSHOTS")) + "</em></div><div><b>" + fmtT(secs) + "</b><em>" + T(L("用时", "TIME")) + "</em></div>" +
+      "<div><b>" + acc + "%</b><em>" + T(L("命中率", "ACCURACY")) + "</em></div><div><b>" + (ps.dmg | 0) + "</b><em>" + T(L("总伤害", "DAMAGE")) + "</em></div>" +
+      "<div><b>" + (ps.revives | 0) + "</b><em>" + T(L("救援", "REVIVES")) + "</em></div><div><b>" + (ps.downs | 0) + "</b><em>" + T(L("倒地", "DOWNS")) + "</em></div></div>";
     if (ps.perks.length) html += "<p>" + T(L("改装：", "Mods: ")) + ps.perks.map(function (id) { return esc(T(Z.perks.BY[id].name)); }).join("、") + "</p>";
     if (info && info.share) html += "<h3>" + T(L("成绩（可复制发给朋友）", "RESULT (copy and share)")) + "</h3><textarea class='zb-copy' readonly></textarea>";
     html += "<div class='zb-row' style='margin-top:16px'>";

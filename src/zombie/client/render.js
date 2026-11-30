@@ -136,15 +136,23 @@
     // remember positions of the previous tick for interpolation (reuse pooled Maps to avoid horde GC stutter)
     if (st.tick !== R.lastTick) {
       if (!R.cur) R.cur = new Map();
+      if (!R.arrPool) R.arrPool = [];
       var tmp = R.prev; R.prev = R.cur; R.cur = tmp;
+      R.cur.forEach(function (v) { R.arrPool.push(v); });
       R.cur.clear();
       for (var i = 0; i < en.length; i++) {
         var z = en[i], slot = R.prev.get(z.id);
-        if (!slot) R.prev.set(z.id, [z.pos[0], z.pos[1], z.pos[2], z.yaw]);
-        R.cur.set(z.id, [z.pos[0], z.pos[1], z.pos[2], z.yaw]);
+        if (!slot) {
+          slot = R.arrPool.pop() || [0, 0, 0, 0];
+          slot[0] = z.pos[0]; slot[1] = z.pos[1]; slot[2] = z.pos[2]; slot[3] = z.yaw;
+          R.prev.set(z.id, slot);
+        }
+        var curSlot = R.arrPool.pop() || [0, 0, 0, 0];
+        curSlot[0] = z.pos[0]; curSlot[1] = z.pos[1]; curSlot[2] = z.pos[2]; curSlot[3] = z.yaw;
+        R.cur.set(z.id, curSlot);
       }
       if (R.prev.size > en.length + 64) {
-        R.prev.forEach(function (_, id) { if (!R.cur.has(id)) R.prev.delete(id); });
+        R.prev.forEach(function (v, id) { if (!R.cur.has(id)) { R.prev.delete(id); R.arrPool.push(v); } });
       }
       R.lastTick = st.tick;
     }
