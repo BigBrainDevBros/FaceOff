@@ -12,7 +12,7 @@ These features live in `src/meta/` and are packed into the main packs as `assets
 - `skins.js`: gun paints and the wardrobe.
 - `knife.js`: the knife grip and the two extra knives.
 - `gfx.js`: the picture settings (look, outlines).
-- `dev.js`: the temporary developer account.
+- `account.js`: online accounts (register, sign in, progress sync).
 - `touch.js`: touch controls and phone layout.
 - `src/zombie/campmap.js`, `src/zombie/course.js`, `src/zombie/client/campview.js`: the training camp and the two courses (in the lazy zombie pack).
 
@@ -50,9 +50,17 @@ The "Picture" chip in the menu dock opens two settings (`gfx.js`), both stored i
 - Look: "Photo textures" (default) or "Flat colours". Photo textures exist on the generated zombie maps that declare them, so far the train and the training camp: photo materials with normal maps, see-through windows, ceiling lamps with real lights in the train cars, and no black hulls on the station. The 1v1 maps are shipped as finished models and are not changed. The setting is read when a map is generated, so it applies after a reload. Sources and licence: `docs/textures.md`.
 - Black outlines: "Full", "Thin" (about half width) or "Off", for the lines round map geometry and the hull round characters, on every map. Applies at once.
 
-## Developer Account
+## Accounts
 
-Temporary, at the owner's request. The "Account" chip in the menu dock opens a sign-in box. One account exists, hard-coded in `src/meta/dev.js` (name `DEV`); while signed in, every gun paint and every knife counts as owned in this browser. Nothing is added to the saved lists, so signing out puts things back, and a paint or knife picked as the developer falls back to the stock one. There is no server and the repository is public, so this is not authentication: it unlocks looks only and must be replaced before it guards anything that matters.
+The "Account" chip in the menu dock opens registration and sign-in with a user name and a password (`account.js`). Playing without an account still works and keeps progress in the browser.
+
+- Backend: a Supabase project, reached with plain `fetch`. Supabase Auth keeps the passwords (hashed); this code sends them to the auth endpoint over HTTPS and stores them nowhere. Supabase identifies users by e-mail, so a user name is turned into a made-up address that players never see, and e-mail confirmation is off. No mail is sent, and there is no password recovery.
+- Database: `tools/accounts.sql` creates `public.profiles` (user name, `is_dev`, a JSON copy of the progress) with row level security: a user reads only their own row and can change only the progress column. A trigger makes the row at registration.
+- Synced with the account: shells, sign-in streak, paints, knives, tutorials and career numbers. Look, outline and touch settings stay with the device. Signing in to an account that has progress replaces the local progress; the guest progress is set aside and returns on signing out. A new account starts with the guest's progress.
+- The developer account is the account named `DEV`: its row has `is_dev = true`, which makes every paint and knife usable. No password is in the source.
+- The key in `account.js` is the project's publishable key and is meant to be public. The secret key must never be committed.
+- Limits: the progress is written by the client, so a determined player can edit their own; do not base rankings on it. If the server cannot be reached, the game continues as a guest. Reachability from mainland China and from inside the Bilibili Toy host is untested. Free Supabase projects are paused after a week without activity.
+- `tools/account-test.js` runs the module against an in-memory stand-in for the two endpoints.
 
 ## Touch Controls
 
