@@ -18,12 +18,49 @@
   };
   var asked = false;
 
+  function open5v5() {
+    var diff = (M.ctx && M.ctx.settings && M.ctx.settings.get("difficulty")) || "hard";
+    var opts = [
+      ["easy", T("简单", "Easy"), "10P"],
+      ["normal", T("普通", "Normal"), "10P"],
+      ["hard", T("困难", "Hard"), "10P"],
+      ["pro", T("职业", "Pro"), "10P"]
+    ];
+    var dlg = M.modal("");
+    function draw() {
+      dlg.box.innerHTML =
+        "<h2>" + T("5v5 团队对战", "5v5 Tactical Arena") + "<small>BETA · AIRFIELD</small></h2>" +
+        "<p>" + T("专属开阔地图「停机坪」：宽阔跑道、西侧机库、东侧货场与中央控制岛，专为 10 人战术团战打造，无通道拥堵。", "Exclusive open map Airfield: wide central runway, West Hangar, East Cargo yard, and Control Island built for 10-player tactical team combat with zero choke congestion.") + "</p>" +
+        "<p><b>" + T("选择 AI 难度：", "Select AI Difficulty:") + "</b></p>" +
+        "<div class='fm-row'>" + opts.map(function (o) {
+          var sel = diff === o[0];
+          return "<button class='fm-btn" + (sel ? " pri" : "") + "' data-d='" + o[0] + "'>" + o[1] + "</button>";
+        }).join("") + "</div>" +
+        "<div class='fm-row' style='margin-top:22px'><button class='fm-btn pri' data-go='1'>" + T("开始 5v5 对战（停机坪）", "Launch 5v5 on Airfield") + "</button><button class='fm-btn' data-close='1'>" + T("取消", "Cancel") + "</button></div>";
+    }
+    dlg.box.addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.close) return dlg.close();
+      if (b.dataset.d) { diff = b.dataset.d; draw(); return; }
+      if (b.dataset.go) {
+        dlg.close();
+        try {
+          if (M.ctx && M.ctx.game && M.ctx.game.start) {
+            M.ctx.game.start({ map: "airfield", gameMode: "5v5", difficulty: diff });
+          }
+        } catch (err) { console.error("[meta] 5v5 start failed", err); }
+      }
+    });
+    draw();
+  }
+
   function blurbs(nav) {
-    // 1. Add or update clear section heading for Play Modes (supports live EN/ZH toggle)
+    // 1. Play Modes section header (supports live EN/ZH toggle)
     var playTxt = T("对战模式 · PLAY MODES", "PLAY MODES"), playEl = nav.querySelector(".fm-sec.play");
     if (!playEl) nav.insertBefore(M.el("div", "fm-sec play", M.esc(playTxt)), nav.firstChild);
     else if (playEl.textContent !== playTxt) playEl.textContent = playTxt;
-    // 2. Inject crisp two-line descriptions onto every mode card (including Ranked pri)
+
+    // 2. Inject crisp descriptions onto every mode/system card
     Array.prototype.forEach.call(nav.querySelectorAll(".nvb"), function (b) {
       var key = b.classList.contains("zb-nvb") ? "zombie" : b.dataset.act, t = BLURB[key], nb = b.querySelector(".nb");
       if (!t || !nb) return;
@@ -31,7 +68,45 @@
       if (!el) b.appendChild(M.el("i", "fm-d", txt));
       else if (el.innerHTML !== txt) el.innerHTML = txt;
     });
-    // 3. Group Settings & How To Play into a neat 2-column System row below Play Modes
+
+    // 3. Group Practice, Rooms, and Zombie into a clean 3-column grid below Ranked
+    var mgrid = nav.querySelector(".fm-mgrid");
+    var lobBtn = nav.querySelector(".nvb[data-act='lobby']"), netBtn = nav.querySelector(".nvb[data-act='net']"), zbBtn = nav.querySelector(".nvb.zb-nvb");
+    if (lobBtn && netBtn && !mgrid) {
+      mgrid = M.el("div", "fm-mgrid");
+      var priBtn = nav.querySelector(".nvb.pri");
+      if (priBtn && priBtn.nextSibling) nav.insertBefore(mgrid, priBtn.nextSibling);
+      else nav.appendChild(mgrid);
+      mgrid.appendChild(lobBtn);
+      mgrid.appendChild(netBtn);
+    }
+    if (mgrid && zbBtn && zbBtn.parentNode !== mgrid) mgrid.appendChild(zbBtn);
+
+    // 4. Dedicated 5v5 Beta Section (separate from existing Play Modes)
+    var betaTxt = T("实验测试 · BETA", "BETA MODE"), betaHead = nav.querySelector(".fm-sec.beta");
+    var betaHeadHtml = M.esc(betaTxt) + "<span class='fm-pill'>BETA</span>";
+    if (!betaHead) {
+      betaHead = M.el("div", "fm-sec beta", betaHeadHtml);
+      var sysRef = nav.querySelector(".fm-sec.sys") || nav.querySelector(".nvb[data-act='settings']");
+      if (sysRef) nav.insertBefore(betaHead, sysRef); else nav.appendChild(betaHead);
+    } else if (betaHead.innerHTML !== betaHeadHtml) betaHead.innerHTML = betaHeadHtml;
+
+    var betaCard = nav.querySelector(".fm-beta-card");
+    var betaHtml =
+      "<div class='fm-beta-main'>" +
+        "<div class='fm-beta-top'><b>" + T("5v5 团队对战", "5v5 TACTICAL") + "</b><em>AIRFIELD · 10P</em></div>" +
+        "<div class='fm-beta-desc'>" + T("专属开阔地图停机坪 · 宽阔跑道与双侧翼 · 10 人战术协作", "Exclusive open Airfield arena · Wide lanes & strategic cover · 10-player team combat") + "</div>" +
+      "</div>" +
+      "<span class='fm-beta-cta'>" + T("进入测试", "PLAY 5V5") + "</span>";
+    if (!betaCard) {
+      betaCard = M.el("button", "fm-beta-card clickable", betaHtml);
+      betaCard.dataset.act = "beta5v5";
+      betaCard.addEventListener("click", function (e) { e.stopPropagation(); e.preventDefault(); open5v5(); });
+      if (betaHead.nextSibling) nav.insertBefore(betaCard, betaHead.nextSibling);
+      else nav.appendChild(betaCard);
+    } else if (betaCard._html !== betaHtml) { betaCard.innerHTML = betaHtml; betaCard._html = betaHtml; }
+
+    // 5. Group Settings & How To Play into a neat 2-column System row at the bottom
     var setBtn = nav.querySelector(".nvb[data-act='settings']"), helpBtn = nav.querySelector(".nvb[data-act='help']");
     var sysTxt = T("系统与帮助 · SYSTEM", "SYSTEM & GUIDE"), sysHead = nav.querySelector(".fm-sec.sys");
     if (sysHead && sysHead.textContent !== sysTxt) sysHead.textContent = sysTxt;
@@ -119,7 +194,7 @@
       asked = true; setTimeout(function () { if (document.querySelector(".fo-menu nav.mm") && !document.querySelector(".fm-veil")) offer(false); }, 600);
     }
   }
-  M.menu = { refresh: refresh, offer: offer, BLURB: BLURB };
+  M.menu = { refresh: refresh, offer: offer, open5v5: open5v5, BLURB: BLURB };
   M.register({ install: function (ctx) {
     var busy = false, raf = 0;
     function schedule() {
