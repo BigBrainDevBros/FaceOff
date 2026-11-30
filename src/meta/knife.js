@@ -11,7 +11,9 @@
  * Models. Besides the stock knife there are two code-built ones, bought with shells
  * in the wardrobe: a butterfly knife whose blade and second handle really swing
  * (it flicks open when drawn and fans when inspected with F), and a karambit that
- * spins on its finger ring. They are looks only: damage, range and speed are the
+ * spins on its finger ring. The stock knife is tossed once when inspected. This file
+ * also takes the F key itself, because the base game's inspect stops working after
+ * the first weapon switch (see update). They are looks only: damage, range and speed are the
  * sim's and are not touched. Like the gun paints they are local to this browser.
  *
  * Geometry attributes follow the base game: position / normal / color (linear) /
@@ -288,12 +290,24 @@
   function update(dt) {
     var r = rig(); if (!r || !S.cur) return;
     patchRig(false);
+    // F inspects. The base game's own check compares a time stamp with 0 and so refuses
+    // after the first weapon switch of a match; the request is taken here instead, for
+    // every weapon, once the draw is over.
+    if (r.itemKey !== S.heldKey) { S.heldKey = r.itemKey; S.heldT = 0; } else S.heldT = (S.heldT || 0) + dt;
+    var hud = M.ctx.hud;
+    if (S.want > 0 && hud && (hud.buyOpen || hud.paused)) S.want = 0;
+    if (S.want > 0) { // the request waits up to a second for the draw to finish
+      S.want -= dt;
+      var drawing = S.heldT < 0.55 || (r.itemKey === "knife" && S.anim && S.anim.kind === "draw") || (r.itemKey === "knife" && S.lastKey !== "knife");
+      if (r.inspectT >= 0 || r.slashT >= 0) S.want = 0;
+      else if (r.item && !drawing) { r.inspectT = 0; S.want = 0; }
+    }
     var it = r.items && r.items.knife, on = r.itemKey === "knife" && it;
     if (!on) { S.lastKey = r.itemKey; S.anim = null; return; }
     if (S.lastKey !== "knife") { S.anim = { kind: "draw", t: 0, dur: S.cur.id === "butterfly" ? 0.62 : 0.5, click: false }; if (S.cur.id !== "stock") sfx("knife_swing", 1.7, -16); }
     S.lastKey = "knife";
     var insp = r.inspectT >= 0;
-    if (insp && S.lastInspect < 0 && (!S.anim || S.anim.kind !== "draw")) S.anim = { kind: "inspect", t: 0, dur: 1.5, click: false };
+    if (insp && S.lastInspect < 0 && (!S.anim || S.anim.kind !== "draw")) S.anim = { kind: "inspect", t: 0, dur: 2.1, click: false };
     if (!insp && S.anim && S.anim.kind === "inspect" && S.anim.t < S.anim.dur * 0.98 && r.slashT >= 0) S.anim = null; // an attack cuts it short
     S.lastInspect = insp ? r.inspectT : -1;
     var A = S.anim, u = 1, kind = "idle";
@@ -309,8 +323,14 @@
       var cz = KR.ring[0], cy = KR.ring[1], c = Math.cos(ang), s = Math.sin(ang);
       it.mesh.rotation.x = ang;
       it.mesh.position.set(0, cy - (cy * c - cz * s), cz - (cy * s + cz * c));
+    } else if (S.cur.id === "stock") { // a toss: one turn about its length with a small hop
+      var fl = kind === "inspect" ? ease(seg(u, 0.18, 0.72)) : 1;
+      it.mesh.rotation.z = kind === "inspect" ? 2 * PI * fl : 0;
+      it.mesh.position.set(0, 0, kind === "inspect" ? 0.035 * Math.sin(fl * PI) : 0);
     }
   }
+  // ask for an inspect from outside (the touch pad: tapping the slot that is already out)
+  function inspect() { S.want = 1; }
 
   // ---- shop (shown inside the wardrobe) ------------------------------------------------
   function buy(id) {
@@ -332,7 +352,13 @@
   }
   function click(id) { if (!byId[id]) return; if (!owned(id) && !buy(id)) return; equip(id); }
 
-  M.knife = { KNIVES: KNIVES, apply: apply, equip: equip, buy: buy, owned: owned, current: current, panel: panel, click: click, state: S,
+  M.knife = { KNIVES: KNIVES, apply: apply, inspect: inspect, equip: equip, buy: buy, owned: owned, current: current, panel: panel, click: click, state: S,
     models: { butterfly: butterfly, karambit: karambit } };
+  // a key event, not a per-frame poll: a quick tap must not be missed on a slow frame
+  if (root.document && root.document.addEventListener) root.document.addEventListener("keydown", function (e) {
+    if (e.code !== "KeyF" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+    if (M.ctx && M.ctx.game && M.ctx.game.inMatch) S.want = 1;
+  });
   M.register({ install: function () { setTimeout(apply, 0); }, onMatchStart: function () { apply(); S.lastKey = null; }, update: function (dt) { update(dt); } });
 })(typeof globalThis !== "undefined" ? globalThis : window);

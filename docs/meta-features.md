@@ -39,6 +39,7 @@ There is no server. The panel collects the player's text, version, mode, map, ro
 
 - Grip: the hand of the rig is one rigid shape made to close around a pistol grip. The knife used to lie under a flat hand; it now sits where a pistol grip sits (the handle inside the fist, the blade leaving it at the top), and the first-person pose is recomputed with the same maths the base game uses. This applies to every knife, in every mode.
 - Two knives can be bought with shells in the wardrobe: a karambit (600) that spins on its finger ring, and a butterfly knife (900) whose blade and second handle are separate parts: it flicks open when drawn and fans when inspected with `F`.
+- Inspecting: `F` inspects the weapon in hand (on touch, tap the slot button of the weapon that is already out). The base game refused this after the first weapon switch of a match because it compared a time stamp with 0; `knife.js` now takes the key itself, for guns as well. Each knife has its own motion: the stock knife is tossed once, the karambit spins on its finger ring, the butterfly knife fans shut and open twice.
 - They change looks and motion only. Damage, reach and speed are the sim's and are not touched, and other players do not see your knife.
 - The rig's toon shader takes a vertex colour only where the second `pbr` component is 1.5 or more. 2 marks the paint area that gun paints recolour; 3 is used for knife steel and pins, which keep their colour under any paint.
 - `tools/knife-check.js` builds the models without a browser and checks the meshes.
