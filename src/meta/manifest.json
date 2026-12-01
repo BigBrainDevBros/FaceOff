@@ -6,6 +6,8 @@
     "wallet.js",
     "career.js",
     "telemetry.js",
+    "profiles.js",
+    "loadouts.js",
     "contracts.js",
     "skins.js",
     "knife.js",

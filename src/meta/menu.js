@@ -151,6 +151,8 @@
           (M.career ? "<button class='fm-chip' data-a='career'><span>" + T("生涯战绩", "CAREER") + "</span><i>" + T("地图与统计", "STATS & MAPS") + "</i></button>" : "") +
           (M.contracts ? (function(){ var cs = M.contracts.summary(); return "<button class='fm-chip" + (cs.claimable > 0 ? " go" : "") + "' data-a='contracts'><span>" + T("战术契约", "CONTRACTS") + "</span><i>" + (cs.claimable > 0 ? M.fmt(T("{n} 项待领", "{n} READY"), { n: cs.claimable }) : cs.done + "/" + cs.total + " " + T("已完成", "DONE")) + "</i></button>"; })() : "") +
           (M.telemetry ? (function(){ var ts = M.telemetry.summary(); return "<button class='fm-chip' data-a='telemetry'><span>" + T("战报遥测", "TELEMETRY") + "</span><i>" + (ts.count > 0 ? T("评级 ", "GRADE ") + ts.lastGrade + " · F6" : T("对局分析 · F6", "SCORECARD · F6")) + "</i></button>"; })() : "") +
+          (M.loadouts ? "<button class='fm-chip' data-a='loadouts'><span>" + T("战术配装", "LOADOUTS") + "</span><i>" + T("F1-F4 快捷购买", "F1-F4 AUTO-BUY") + "</i></button>" : "") +
+          (M.profiles ? "<button class='fm-chip' data-a='profiles'><span>" + T("准星工坊", "CROSSHAIR") + "</span><i>" + T("预览与分享码", "LAB & CODES") + "</i></button>" : "") +
           "<button class='fm-chip" + (tb ? "" : " go") + "' data-a='tutorial'><span>" + T("训练营", "TRAINING") + "</span><i>" + (tb ? T("重温教程", "REPLAY") : T("新手推荐", "START HERE")) + "</i></button>" +
           "<button class='fm-chip' data-a='gfx'><span>" + T("画面风格", "GRAPHICS") + "</span><i>" + (M.data.gfx === "toon" ? T("卡通色块", "FLAT") : T("写实贴图", "PHOTO")) + "</i></button>" +
         "</div>" +
@@ -170,6 +172,8 @@
     if (a === "career" && M.career) M.career.open();
     else if (a === "contracts" && M.contracts) M.contracts.open();
     else if (a === "telemetry" && M.telemetry) M.telemetry.open(0);
+    else if (a === "loadouts" && M.loadouts) M.loadouts.open();
+    else if (a === "profiles" && M.profiles) M.profiles.open();
     if (a === "feedback") M.feedback.open();
     if (a === "gfx" && M.gfx) M.gfx.open();
     if (a === "account" && M.account) M.account.open();
