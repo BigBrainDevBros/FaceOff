@@ -126,6 +126,8 @@ require(path.resolve('src/meta/wallet.js'));
 require(path.resolve('src/meta/career.js'));
 require(path.resolve('src/meta/contracts.js'));
 require(path.resolve('src/meta/telemetry.js'));
+require(path.resolve('src/meta/loadouts.js'));
+require(path.resolve('src/meta/profiles.js'));
 require(path.resolve('src/meta/menu.js'));
 
 const M = globalThis._foM;
@@ -237,6 +239,44 @@ M.data.contracts = null; M.data.telemetry = null;
 assert(M.wallet.importCode(code2).ok === true && !!M.data.contracts && M.data.telemetry.history.length >= 1, 'FO2 save code preserves contracts and telemetry history');
 M.menu.refresh();
 assert(dock.innerHTML.includes("data-a='contracts'") && dock.innerHTML.includes("data-a='telemetry'"), 'Homepage Player Command Hub renders Contracts and Telemetry chips');
+
+// 7. Smart Tactical Loadouts, Eco Fallback & Quick-Buy (F1-F4)
+assert(!!M.loadouts && typeof M.loadouts.executePreset === 'function', 'Tactical Loadouts module registered');
+const ld = M.loadouts.ensure();
+assert(ld.presets.length === 3 && M.loadouts.presetCost(ld.presets[0]) >= 3500, 'Loadouts initializes 3 tactical presets with live costs');
+const queuedBuys = [];
+const mockBuyCtx = {
+  localId: 0,
+  gameMode: 'classic',
+  spectate: false,
+  input: { queueBuy: (id) => queuedBuys.push(id) },
+  sim: {
+    canShop: () => true,
+    canBuy: () => ({ ok: true }),
+    state: { players: [{ id: 0, team: 0, money: 1800, armor: 0, armorType: null, inv: { primary: null, secondary: 'usp', utility: [] }, attach: {} }] }
+  }
+};
+const ecoAdv = M.loadouts.adviseEconomy(mockBuyCtx);
+assert(ecoAdv && ecoAdv.tier === 'eco', 'Economy Advisor classifies $1800 as SAVE / ECO');
+const fbRes = M.loadouts.executePreset(1, mockBuyCtx); // Preset 2 is AWP ($4750), should eco-fallback to MAC-10 ($1050) + Light Armor ($650)
+assert(fbRes.ok && queuedBuys.includes('mac10') && queuedBuys.includes('armor_light'), 'Eco Fallback steps down unaffordable AWP preset to MAC-10 + Light Armor');
+M.loadouts.executePreset(0, { ...mockBuyCtx, sim: { ...mockBuyCtx.sim, canShop: () => false } });
+assert(queuedBuys.length === fbRes.bought.length, 'Quick-Buy blocks purchases outside buy phase/zone');
+
+// 8. Crosshair & Control Profile Lab (FOXH: codes + settings sync)
+assert(!!M.profiles && typeof M.profiles.exportCode === 'function', 'Crosshair Profile Lab registered');
+const customXh = M.profiles.apply({ crosshairStyle: 'classic', crosshairColor: '#00E5FF', crosshairDot: true, crosshairLen: 8, crosshairThick: 2, crosshairGap: 4, crosshairOutline: true });
+assert(customXh.crosshairColor === '#00E5FF' && ctx.settings.get('crosshairLen') === 8, 'Crosshair Lab syncs validated settings live');
+const xhCode = M.profiles.exportCode(customXh);
+assert(xhCode.startsWith('FOXH:'), 'Crosshair export uses FOXH: prefix');
+assert(!M.profiles.importCode(xhCode + 'Z').ok, 'Tampered FOXH: code rejected by checksum');
+M.profiles.apply({ crosshairColor: '#FFFFFF', crosshairLen: 2 });
+assert(M.profiles.importCode(xhCode).ok && ctx.settings.get('crosshairColor') === '#00E5FF' && ctx.settings.get('crosshairLen') === 8, 'Valid FOXH: code restores exact crosshair config');
+const code3 = M.wallet.exportCode();
+M.data.loadouts = null; M.data.profiles = null;
+assert(M.wallet.importCode(code3).ok && !!M.data.loadouts && !!M.data.profiles, 'FO2 save code preserves loadouts and crosshair profiles');
+M.menu.refresh();
+assert(dock.innerHTML.includes("data-a='loadouts'") && dock.innerHTML.includes("data-a='profiles'"), 'Homepage Player Command Hub renders Loadouts and Crosshair chips');
 
 console.log(`meta-ui-test: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);
