@@ -26,7 +26,9 @@
     { id: "lava", zh: "熔岩橙", en: "Lava", price: 400, body: 0xe2521c, accent: 0xffd166 },
     { id: "snow", zh: "雪地白", en: "Arctic", price: 400, body: 0xe9eef2, accent: 0x2fe0cf },
     { id: "neon", zh: "霓虹紫", en: "Neon", price: 600, body: 0x7b3fe4, accent: 0x39ff9c },
-    { id: "blackgold", zh: "黑金", en: "Black Gold", price: 900, body: 0x16161a, accent: 0xffc23a }
+    { id: "blackgold", zh: "黑金", en: "Black Gold", price: 900, body: 0x16161a, accent: 0xffc23a },
+    { id: "cyber_prism", zh: "赛博棱镜", en: "Cyber Prism", price: 750, body: 0x16d6e8, body2: 0x8a3ffc, accent: 0x4cffb3, pattern: "gradient" },
+    { id: "crimson_carbon", zh: "绯红碳纤", en: "Crimson Carbon", price: 1100, body: 0x1a1d24, body2: 0x2f3644, accent: 0xf03a47, pattern: "carbon" }
   ];
   var byId = {}; PAINTS.forEach(function (p) { byId[p.id] = p; });
   var orig = {}; // weapon id -> { geo, color: Float32Array copy }
@@ -54,11 +56,26 @@
     var p = byId[M.data.equip[id]] || byId.stock, src = orig[id].color, i;
     if (!owned(p.id)) p = byId.stock; // e.g. picked while signed in as the developer, then signed out
     if (!p.body) { col.array.set(src); col.needsUpdate = true; return; }
-    var b = rgb(p.body), a = rgb(p.accent);
+    var b = rgb(p.body), b2 = p.body2 ? rgb(p.body2) : b, a = rgb(p.accent), pos = g.attributes.position;
     for (i = 0; i < col.count; i++) {
-      var paint = pbr.array[i * 3 + 1] > 1.5 && pbr.array[i * 3 + 1] < 2.5, strip = pbr.array[i * 3 + 2] > 0.5, c = paint ? b : strip ? a : null;
-      if (c) { col.array[i * 3] = c[0]; col.array[i * 3 + 1] = c[1]; col.array[i * 3 + 2] = c[2]; }
-      else { col.array[i * 3] = src[i * 3]; col.array[i * 3 + 1] = src[i * 3 + 1]; col.array[i * 3 + 2] = src[i * 3 + 2]; }
+      var paint = pbr.array[i * 3 + 1] > 1.5 && pbr.array[i * 3 + 1] < 2.5, strip = pbr.array[i * 3 + 2] > 0.5;
+      if (paint) {
+        var mixT = 0;
+        if (pos && p.pattern === "gradient") {
+          mixT = Math.max(0, Math.min(1, (pos.array[i * 3 + 2] + 0.35) / 0.7));
+        } else if (pos && p.pattern === "carbon") {
+          var u = Math.floor((pos.array[i * 3] + pos.array[i * 3 + 2]) * 48);
+          var v = Math.floor((pos.array[i * 3 + 1] - pos.array[i * 3 + 2]) * 48);
+          mixT = ((u ^ v) & 1) ? 0.85 : 0.0;
+        }
+        col.array[i * 3] = b[0] + (b2[0] - b[0]) * mixT;
+        col.array[i * 3 + 1] = b[1] + (b2[1] - b[1]) * mixT;
+        col.array[i * 3 + 2] = b[2] + (b2[2] - b[2]) * mixT;
+      } else if (strip) {
+        col.array[i * 3] = a[0]; col.array[i * 3 + 1] = a[1]; col.array[i * 3 + 2] = a[2];
+      } else {
+        col.array[i * 3] = src[i * 3]; col.array[i * 3 + 1] = src[i * 3 + 1]; col.array[i * 3 + 2] = src[i * 3 + 2];
+      }
     }
     col.needsUpdate = true;
   }
@@ -70,10 +87,19 @@
     var col = g.attributes.color, pbr = g.attributes.pbr, p = byId[M.data.equip[id]] || byId.stock;
     if (!owned(p.id)) p = byId.stock;
     if (!g.userData._fmColor) g.userData._fmColor = new Float32Array(col.array);
-    var src = g.userData._fmColor, b = p.body ? rgb(p.body) : null, a = p.body ? rgb(p.accent) : null;
+    var src = g.userData._fmColor, b = p.body ? rgb(p.body) : null, b2 = p.body2 ? rgb(p.body2) : b, a = p.body ? rgb(p.accent) : null, pos = g.attributes.position;
     for (var i = 0; i < col.count; i++) {
-      var c = !b ? null : (pbr.array[i * 3 + 1] > 1.5 && pbr.array[i * 3 + 1] < 2.5) ? b : pbr.array[i * 3 + 2] > 0.5 ? a : null;
-      col.array[i * 3] = c ? c[0] : src[i * 3]; col.array[i * 3 + 1] = c ? c[1] : src[i * 3 + 1]; col.array[i * 3 + 2] = c ? c[2] : src[i * 3 + 2];
+      var paint = b && pbr.array[i * 3 + 1] > 1.5 && pbr.array[i * 3 + 1] < 2.5, strip = b && pbr.array[i * 3 + 2] > 0.5;
+      if (paint) {
+        var mixT = 0;
+        if (pos && p.pattern === "gradient") mixT = Math.max(0, Math.min(1, (pos.array[i * 3 + 2] + 0.25) / 0.5));
+        else if (pos && p.pattern === "carbon") mixT = (((Math.floor((pos.array[i * 3] + pos.array[i * 3 + 2]) * 48)) ^ (Math.floor((pos.array[i * 3 + 1] - pos.array[i * 3 + 2]) * 48))) & 1) ? 0.85 : 0;
+        col.array[i * 3] = b[0] + (b2[0] - b[0]) * mixT; col.array[i * 3 + 1] = b[1] + (b2[1] - b[1]) * mixT; col.array[i * 3 + 2] = b[2] + (b2[2] - b[2]) * mixT;
+      } else if (strip) {
+        col.array[i * 3] = a[0]; col.array[i * 3 + 1] = a[1]; col.array[i * 3 + 2] = a[2];
+      } else {
+        col.array[i * 3] = src[i * 3]; col.array[i * 3 + 1] = src[i * 3 + 1]; col.array[i * 3 + 2] = src[i * 3 + 2];
+      }
     }
     col.needsUpdate = true;
   }
