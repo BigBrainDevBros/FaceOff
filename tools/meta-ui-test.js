@@ -130,6 +130,8 @@ require(path.resolve('src/meta/loadouts.js'));
 require(path.resolve('src/meta/profiles.js'));
 require(path.resolve('src/meta/aimassist.js'));
 require(path.resolve('src/meta/skins.js'));
+require(path.resolve('src/meta/perf.js'));
+require(path.resolve('src/meta/combatux.js'));
 require(path.resolve('src/meta/menu.js'));
 
 const M = globalThis._foM;
@@ -310,6 +312,33 @@ M.data.aimview = null;
 assert(M.wallet.importCode(code4).ok && !!M.data.aimview, 'FO2 save code preserves Aim & View settings');
 M.menu.refresh();
 assert(dock.innerHTML.includes("data-a='aimassist'"), 'Homepage Player Command Hub renders Aim & View chip');
+
+// 11. Live Performance Overlay & Adaptive Auto-Quality Scaler (F8)
+assert(!!M.perf && typeof M.perf.stepAutoQuality === 'function', 'Performance & Auto-Quality module registered');
+assert(M.perf.toggleOverlay() === true && !!docBody.querySelector('.fm-perf'), 'F8 Performance Overlay mounts cleanly');
+assert(M.perf.toggleOverlay() === false && !docBody.querySelector('.fm-perf'), 'F8 Performance Overlay unmounts cleanly');
+ctx.settings.set('quality', 'high');
+M.perf._resetAuto('high');
+assert(M.perf.stepAutoQuality(1.5, ctx, 35) === null, 'Auto-Quality waits for 3s hysteresis before downshifting');
+assert(M.perf.stepAutoQuality(1.6, ctx, 35) === 'medium' && ctx.settings.get('quality') === 'medium', 'Auto-Quality steps down high -> medium on sustained <42 FPS');
+assert(M.perf.stepAutoQuality(12.5, ctx, 60) === 'high' && ctx.settings.get('quality') === 'high', 'Auto-Quality restores medium -> high after 12s >=58 FPS');
+assert(M.perf.stepAutoQuality(15.0, ctx, 120) === null, 'Auto-Quality never exceeds user base quality ceiling');
+
+// 12. Tactical Kill-Feed & Responsive Hitmarker Feedback
+assert(!!M.combatux && typeof M.combatux.pushKill === 'function', 'Combat UX module registered');
+M.onMatchStart(ctx);
+mockSim.events.emit('player:damage', { attacker: 0, victim: 1, amount: 75, headshot: true });
+assert(!!docBody.querySelector('.fm-hm'), 'player:damage flashes SVG hitmarker');
+for (let k = 0; k < 7; k++) {
+  mockSim.events.emit('player:death', { attacker: 0, victim: 1, weapon: 'ak47', headshot: true, wallbang: k === 0 });
+}
+const kf = docBody.querySelector('.fm-kf');
+assert(!!kf && kf.children.length === 5, 'Kill-Feed caps visible rows at 5');
+const code5 = M.wallet.exportCode();
+M.data.perf = null; M.data.combatux = null;
+assert(M.wallet.importCode(code5).ok && !!M.data.perf && !!M.data.combatux, 'FO2 save code preserves perf and combatux settings');
+M.menu.refresh();
+assert(dock.innerHTML.includes("data-a='perf'"), 'Homepage Player Command Hub renders PERF chip');
 
 console.log(`meta-ui-test: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);
