@@ -476,3 +476,55 @@ The following additions are applied cleanly on top of the packed `assets/game.js
 - **Human-To-AI Tactical Pings (`2f80fe6`)**: Registered `_foPings` in `fu` (`Z`/`MMB` target ping, `X` Follow Me, `V` Hold Position) writing orders to `_tb.order` consumed by AI teammates in `lF`.
 - **3v3 Team Economy Coordination (`36fde29`)**: Added 3v3-only `teamEco` / `teamFull` coordination in `_T()` based on team average cash and readiness.
 - **Solo Aim And Spray Practice Trainer (`8ce273b`)**: Registered `_foTrainer` in `fu` (`F6` live 30-shot recoil/spray canvas + accuracy/HS telemetry, `F7` solo infinite ammo toggle).
+## Mode Memory Patches
+
+Three patches keep a 5v5 match from becoming the remembered menu mode. They touch only the client menu and the match settings, so every fixed-seed 1v1 hash in `tools/regress-baseline.json` is unchanged.
+
+### P26. Do not remember 5v5 as the menu play mode
+
+Before:
+
+```js
+!se&&!K&&gm!=="zombie"&&gm!=="100v100"&&(i.get("mapId")!==b.mapId&&i.set("mapId",b.mapId),
+```
+
+After:
+
+```js
+!se&&!K&&gm!=="zombie"&&gm!=="100v100"&&gm!=="5v5"&&(i.get("mapId")!==b.mapId&&i.set("mapId",b.mapId),
+```
+
+Why: every match start writes the mode and map it ran with back to the settings so the menu remembers them. 5v5 is launched from its own BETA card with an explicit mode and map, so it must not write them; otherwise one 5v5 match leaves `gameMode: "5v5"` and `mapId: "airfield"` behind and the next match from the plain Play Modes button becomes another 5v5 on Airfield.
+
+### P27. Menu GO falls back to a 1v1 mode, not to 5v5
+
+Before:
+
+```js
+gameMode:_foMode(X.pick.gameMode||e.settings.get("gameMode")),
+```
+
+After:
+
+```js
+gameMode:(function(m){m=_foMode(X.pick.gameMode||m);return m==="5v5"||m==="100v100"?"classic":m})(e.settings.get("gameMode")),
+```
+
+Why: the mode picker only offers classic / mirror / escalation / 3v3, so `pick.gameMode` is empty until the player touches it and GO falls back to the remembered mode. The ranked-bot button (`startBot`) goes through this path with no mode, which is how a ranked match turned into 5v5. 5v5 / 100v100 now fall back to classic, which also heals a save written before P26.
+
+### P28. Direct startMatch falls back to a 1v1 mode, not to 5v5
+
+Before:
+
+```js
+gm=K?_foMode(K.gameMode||J.gameMode):_foMode(J.gameMode||t.get("mode")||i.get("gameMode")),
+```
+
+After:
+
+```js
+gm=K?_foMode(K.gameMode||J.gameMode):_foMode(J.gameMode||t.get("mode")||(function(m){return m==="5v5"||m==="100v100"?"classic":m})(i.get("gameMode"))),
+```
+
+Why: same guard for callers that reach the match starter without a mode (restart, console, any future button). 5v5 and 100v100 always pass their mode explicitly, and the URL `?mode=` override is untouched.
+

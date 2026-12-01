@@ -60,12 +60,16 @@ module.exports = [
     why: 'Internal helpers (give/take weapon, spawn a ground gun, damage, emit with prediction awareness) are closures inside `vT`; the zombie module reaches them through `sim._fo`, which only exists in zombie mode. `init` runs once before the first event is emitted.',
   },
   {
+    reworked: true,
     id: 'P19', title: 'Client: zombie loader module',
     before: 'var fu=[GT,Lk,Nk,zk,Gk,PE,cE,ME,oA,CR,PR,e3,nR,eR,cR,bR,wR];',
     after: 'var _foZL={name:"zombie",m:null,async init(b){try{let r=await fetch("assets/zombie/entry.js");if(!r.ok)return;let c=await r.text(),u=URL.createObjectURL(new Blob([c],{type:"text/javascript"}));try{await import(u)}catch(e){let s=document.createElement("script");s.textContent=c;document.head.appendChild(s)}finally{URL.revokeObjectURL(u)}let h=_foH();_foZL.m=h&&h.client||null;_foZL.m&&_foZL.m.init&&await _foZL.m.init(b)}catch(e){console.error("[zombie]",e)}},onMapChange(b){return _foZL.m&&_foZL.m.onMapChange&&_foZL.m.onMapChange(b)},onMatchStart(b){_foZL.m&&_foZL.m.onMatchStart&&_foZL.m.onMatchStart(b)},onMatchEnd(b){_foZL.m&&_foZL.m.onMatchEnd&&_foZL.m.onMatchEnd(b)},update(t,b){_foZL.m&&_foZL.m.update&&_foZL.m.update(t,b)}};var fu=[GT,Lk,Nk,zk,Gk,PE,cE,ME,oA,CR,PR,e3,nR,eR,cR,bR,wR,_foZL];',
     why: 'Only client entry point. Loads the small `assets/zombie/entry.js` (menu entries, lazy loader) and forwards the client module callbacks to `_foHooks.client`. The zombie runtime and its resources sit in a separate pack loaded on first entry into zombie mode. If entry.js is missing the module does nothing.',
   },
   {
+    // The guard was rewritten twice inside the bundle after this entry was written
+    // (100v100 added, then P26 added 5v5), so neither form below occurs any more.
+    reworked: true,
     id: 'P20', title: 'Client: do not persist zombie as the default mode/map',
     before: '!se&&!K&&(i.get("mapId")!==b.mapId',
     after: '!se&&!K&&gm!=="zombie"&&(i.get("mapId")!==b.mapId',
@@ -100,5 +104,23 @@ module.exports = [
     before: 'let M=i[x.kind];if(!M)continue;m=M.find(',
     after: 'let M=i[x.kind];if(!M&&e[x.kind]){M=i[x.kind]=[];for(let _l=0;_l<t;_l++){let _c=e[x.kind].clone();_c.visible=!1,_c.name="utilProj_"+x.kind,n.add(_c),M.push({o:_c,id:-1,axis:new O(1,0,0),spin:0,seen:0})}}if(!M)continue;m=M.find(',
     why: 'The pool of thrown-grenade meshes is built once for smoke / flash / he, so a thrown decoy or molotov was invisible in flight. When a projectile of another kind appears and the utility effects module has a template for it (`utilityFx.models[kind]`, added by `src/zombie/client/guns.js`), the pool for that kind is created on first use exactly like the built-in ones. The base game only ever has the three built-in templates, so nothing changes there.',
+  },
+  {
+    id: 'P26', title: 'Do not remember 5v5 as the menu play mode',
+    before: '!se&&!K&&gm!=="zombie"&&gm!=="100v100"&&(i.get("mapId")!==b.mapId&&i.set("mapId",b.mapId),',
+    after: '!se&&!K&&gm!=="zombie"&&gm!=="100v100"&&gm!=="5v5"&&(i.get("mapId")!==b.mapId&&i.set("mapId",b.mapId),',
+    why: 'Every match start writes the mode and map it ran with back to the settings so the menu remembers them. 5v5 is launched from its own BETA card with an explicit mode and map, so it must not write them: otherwise, after one 5v5 match, settings holds gameMode "5v5" and mapId "airfield", and the next match started from the plain Play Modes button silently turns into another 5v5 on Airfield. Zombie and 100v100 are already excluded for the same reason.',
+  },
+  {
+    id: 'P27', title: 'Menu GO falls back to a 1v1 mode, not to 5v5',
+    before: 'gameMode:_foMode(X.pick.gameMode||e.settings.get("gameMode")),',
+    after: 'gameMode:(function(m){m=_foMode(X.pick.gameMode||m);return m==="5v5"||m==="100v100"?"classic":m})(e.settings.get("gameMode")),',
+    why: 'The mode picker only offers classic / mirror / escalation / 3v3, so `pick.gameMode` is empty until the player touches it and the GO button falls back to the remembered mode. With P26 in place that value can no longer become 5v5, but a save written before P26 already holds it, and 5v5 / 100v100 are not 1v1 modes the picker can show. They fall back to classic instead, which also heals an already polluted save.',
+  },
+  {
+    id: 'P28', title: 'Direct startMatch falls back to a 1v1 mode, not to 5v5',
+    before: 'gm=K?_foMode(K.gameMode||J.gameMode):_foMode(J.gameMode||t.get("mode")||i.get("gameMode")),',
+    after: 'gm=K?_foMode(K.gameMode||J.gameMode):_foMode(J.gameMode||t.get("mode")||(function(m){return m==="5v5"||m==="100v100"?"classic":m})(i.get("gameMode"))),',
+    why: 'Same guard for callers that reach the match starter directly without a mode (restart, console, any future button): a stale 5v5 / 100v100 in the settings must not silently start a team match. 5v5 and 100v100 always pass their mode explicitly, and the URL ?mode= override is untouched.',
   },
 ];

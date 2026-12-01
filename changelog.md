@@ -51,6 +51,7 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 
 ### Fixed
 
+- Play Modes no longer turn into 5v5 after a 5v5 match (`assets/game.js`, `assets/pack-00..02.js`, `assets/boot.js`, `tools/bundle-patches.js` P26–P28): every match start wrote the mode and map it ran with back to the settings, and 5v5 — unlike zombie and 100v100 — was not excluded, so the next match started from the plain Play Modes button, ranked bots included, silently became another 5v5 on Airfield. 5v5 no longer writes the menu mode or map, and the menu GO button and direct match starts fall back to classic instead of 5v5, which also repairs a save that already holds `5v5`.
 - Train map: the ceiling lamps no longer wash out the gun and hands (lamp light reduced, fill light raised to compensate).
 - Fixed inspecting with `F`: it stopped working after the first weapon switch of a match (the base game compared a time stamp with 0), so the knife motions were only ever seen on draw. `src/meta/knife.js` now takes the key itself, for every weapon; a quick tap is no longer missed on a slow frame. The stock knife got a toss of its own, and on touch a second tap on the current weapon slot inspects.
 - Regression checks retain exact state comparisons for repeated runs and round player pitch to 12 decimal places for cross-platform baselines. 回归测试逐位比较同平台重复运行的状态，跨平台基准仅将玩家俯仰角保留至小数点后十二位。
