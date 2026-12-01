@@ -8,6 +8,8 @@
     "telemetry.js",
     "profiles.js",
     "aimassist.js",
+    "combatux.js",
+    "perf.js",
     "loadouts.js",
     "contracts.js",
     "skins.js",

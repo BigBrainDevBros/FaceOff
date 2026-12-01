@@ -97,6 +97,8 @@
       if (m.loadouts && typeof m.loadouts === "object") M.data.loadouts = m.loadouts;
       if (m.profiles && typeof m.profiles === "object") M.data.profiles = m.profiles;
       if (m.aimview && typeof m.aimview === "object") M.data.aimview = m.aimview;
+      if (m.perf && typeof m.perf === "object") M.data.perf = m.perf;
+      if (m.combatux && typeof m.combatux === "object") M.data.combatux = m.combatux;
       if (typeof m.touchSens === "number") M.data.touchSens = m.touchSens;
       if (Array.isArray(m.knives)) M.data.knives = m.knives;
       if (typeof m.knife === "string") M.data.knife = m.knife;
