@@ -96,6 +96,7 @@
       if (m.telemetry && typeof m.telemetry === "object") M.data.telemetry = m.telemetry;
       if (m.loadouts && typeof m.loadouts === "object") M.data.loadouts = m.loadouts;
       if (m.profiles && typeof m.profiles === "object") M.data.profiles = m.profiles;
+      if (m.aimview && typeof m.aimview === "object") M.data.aimview = m.aimview;
       if (typeof m.touchSens === "number") M.data.touchSens = m.touchSens;
       if (Array.isArray(m.knives)) M.data.knives = m.knives;
       if (typeof m.knife === "string") M.data.knife = m.knife;
