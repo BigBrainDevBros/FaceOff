@@ -124,6 +124,8 @@ globalThis.requestAnimationFrame = (fn) => { fn(); return 1; };
 require(path.resolve('src/meta/core.js'));
 require(path.resolve('src/meta/wallet.js'));
 require(path.resolve('src/meta/career.js'));
+require(path.resolve('src/meta/contracts.js'));
+require(path.resolve('src/meta/telemetry.js'));
 require(path.resolve('src/meta/menu.js'));
 
 const M = globalThis._foM;
@@ -197,6 +199,44 @@ mockSim.events.emit('match:end', { winnerTeam: 0 });
 assert(M.data.career.matches === 1 && M.data.career.wins === 1 && M.data.career.kills === 6 && M.data.career.headshots === 3, 'Career records 3v3 match win, kills, and headshots');
 assert(M.data.career.byMap.depot && M.data.career.byMap.depot.w === 1, 'Career records per-map depot win');
 assert(dock.innerHTML.includes('100%'), 'Home Screen Player Command Hub KPIs refresh immediately after match:end');
+
+// 5. Daily & Weekly Tactical Contracts System
+assert(!!M.contracts && typeof M.contracts.open === 'function', 'Tactical Contracts module registered');
+const cState = M.contracts.ensure();
+assert(cState.daily.length === 3 && cState.weekly.length === 2, 'Contracts generates 3 Daily + 2 Weekly objectives');
+const firstDaily = cState.daily[0];
+const prevShells = M.data.shells;
+M.contracts.addProgress(firstDaily.stat, firstDaily.target);
+assert(M.contracts.summary().claimable >= 1, 'Completed contract surfaces as claimable');
+const cRes = M.contracts.claim(firstDaily.id);
+assert(cRes.ok && M.data.shells === prevShells + firstDaily.reward, 'Claiming contract awards Shells via M.wallet.add');
+const unfin = cState.daily.find(d => !d.claimed && d.prog < d.target);
+if (unfin) {
+  const rr1 = M.contracts.reroll(unfin.id);
+  assert(rr1.ok && rr1.item.id !== unfin.id && cState.rerollsLeft === 0, 'Free Daily Reroll swaps unfinished contract once');
+  const rr2 = M.contracts.reroll(rr1.item.id);
+  assert(!rr2.ok, 'Second same-day reroll is blocked');
+}
+
+// 6. Live Match Telemetry, Callouts & Scorecard History
+assert(!!M.telemetry && typeof M.telemetry.open === 'function', 'Match Telemetry module registered');
+M.onMatchStart(ctx);
+mockSim.events.emit('round:start', {});
+mockSim.events.emit('weapon:fire', { playerId: 0, weapon: 'ak47', melee: false });
+mockSim.events.emit('weapon:fire', { playerId: 0, weapon: 'ak47', melee: false });
+mockSim.events.emit('player:damage', { attacker: 0, victim: 1, amount: 112, weapon: 'ak47', headshot: true });
+mockSim.events.emit('player:death', { attacker: 0, victim: 1, weapon: 'ak47', headshot: true, distance: 26, wallbang: false });
+assert(!!docBody.querySelector('.fm-call'), 'First Blood / Longshot triggers live tactical callout banner');
+mockSim.events.emit('round:end', { winner: 0 });
+mockSim.events.emit('match:end', { winner: 0 });
+const tHist = M.telemetry.history();
+assert(tHist.length >= 1 && tHist[0].adr >= 112 && tHist[0].firstKills === 1 && tHist[0].weapons.ak47.k === 1, 'Telemetry records ADR, First Kills, per-weapon stats, and grade');
+assert(['S+', 'S', 'A', 'B', 'C', 'D'].includes(tHist[0].grade), 'Telemetry computes valid tactical performance grade');
+const code2 = M.wallet.exportCode();
+M.data.contracts = null; M.data.telemetry = null;
+assert(M.wallet.importCode(code2).ok === true && !!M.data.contracts && M.data.telemetry.history.length >= 1, 'FO2 save code preserves contracts and telemetry history');
+M.menu.refresh();
+assert(dock.innerHTML.includes("data-a='contracts'") && dock.innerHTML.includes("data-a='telemetry'"), 'Homepage Player Command Hub renders Contracts and Telemetry chips');
 
 console.log(`meta-ui-test: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);
