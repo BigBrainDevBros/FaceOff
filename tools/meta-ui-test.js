@@ -147,7 +147,7 @@ const ctx = {
   gameMode: '3v3',
   game: { inMatch: false },
   params: new URLSearchParams(),
-  settings: { get: (k) => (k === 'lang' ? curLang : null) },
+  settings: { _m: {}, get(k) { return k === 'lang' ? curLang : (k in this._m ? this._m[k] : null); }, set(k, v) { this._m[k] = v; } },
   sim: mockSim,
 };
 M.install(ctx);
