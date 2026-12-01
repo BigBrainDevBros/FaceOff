@@ -128,6 +128,8 @@ require(path.resolve('src/meta/contracts.js'));
 require(path.resolve('src/meta/telemetry.js'));
 require(path.resolve('src/meta/loadouts.js'));
 require(path.resolve('src/meta/profiles.js'));
+require(path.resolve('src/meta/aimassist.js'));
+require(path.resolve('src/meta/skins.js'));
 require(path.resolve('src/meta/menu.js'));
 
 const M = globalThis._foM;
@@ -277,6 +279,37 @@ M.data.loadouts = null; M.data.profiles = null;
 assert(M.wallet.importCode(code3).ok && !!M.data.loadouts && !!M.data.profiles, 'FO2 save code preserves loadouts and crosshair profiles');
 M.menu.refresh();
 assert(dock.innerHTML.includes("data-a='loadouts'") && dock.innerHTML.includes("data-a='profiles'"), 'Homepage Player Command Hub renders Loadouts and Crosshair chips');
+
+// 9. Two New Procedural Patterned Skins (Cyber Prism & Crimson Carbon)
+assert(!!M.skins && Array.isArray(M.skins.PAINTS), 'Skins module registered');
+const pCyber = M.skins.PAINTS.find(p => p.id === 'cyber_prism');
+const pCarbon = M.skins.PAINTS.find(p => p.id === 'crimson_carbon');
+assert(!!pCyber && pCyber.pattern === 'gradient' && pCyber.price === 750, 'Cyber Prism iridescent gradient skin registered');
+assert(!!pCarbon && pCarbon.pattern === 'carbon' && pCarbon.price === 1100, 'Crimson Carbon weave skin registered');
+M.data.shells = 2500;
+assert(M.skins.buy('cyber_prism') === true && M.skins.buy('crimson_carbon') === true, 'Both new skins purchasable with Shells');
+M.skins.equip('ak47', 'cyber_prism');
+assert(M.data.equip.ak47 === 'cyber_prism', 'Cyber Prism equips cleanly onto ak47');
+
+// 10. Configurable Aim Assistance & Camera/View Readability (F7)
+assert(!!M.aimassist && typeof M.aimassist.computeDelta === 'function', 'Aim Assist & View Lab registered');
+const avCfg = M.aimassist.ensure();
+const meA = { id: 0, team: 0, alive: true, crouched: false, pos: [0, 0, 0] };
+const foeA = { id: 1, team: 1, alive: true, crouched: false, pos: [0.4, 0, -12] };
+const mockVisSim = { canSee: () => true, state: { players: [meA, foeA] } };
+const mockBlkSim = { canSee: () => false, state: { players: [meA, foeA] } };
+const dVis = M.aimassist.computeDelta(meA, mockVisSim, 0, 0, 1 / 60, avCfg, false);
+const dAds = M.aimassist.computeDelta(meA, mockVisSim, 0, 0, 1 / 60, avCfg, true);
+assert(!!dVis && dVis.dy < 0 && Math.abs(dVis.dy) <= 1.45 * Math.PI / 180, 'Aim Assist pulls gently toward visible enemy within cone & cap');
+assert(!!dAds && Math.abs(dAds.dy) > Math.abs(dVis.dy), 'ADS Boost smoothly increases aim assist responsiveness');
+assert(M.aimassist.computeDelta(meA, mockBlkSim, 0, 0, 1 / 60, avCfg, false) === null, 'Aim Assist strictly refuses targets occluded behind walls/smoke');
+assert(M.aimassist.computeDelta(meA, mockVisSim, 1.5, 0, 1 / 60, avCfg, false) === null, 'Aim Assist ignores targets outside angular cone');
+assert(M.aimassist.computeDelta(meA, mockVisSim, 0, 0, 1 / 60, { ...avCfg, enabled: false }, false) === null, 'Aim Assist disables cleanly when toggled off');
+const code4 = M.wallet.exportCode();
+M.data.aimview = null;
+assert(M.wallet.importCode(code4).ok && !!M.data.aimview, 'FO2 save code preserves Aim & View settings');
+M.menu.refresh();
+assert(dock.innerHTML.includes("data-a='aimassist'"), 'Homepage Player Command Hub renders Aim & View chip');
 
 console.log(`meta-ui-test: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);
