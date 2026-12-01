@@ -92,6 +92,8 @@
       if (m.equip && typeof m.equip === "object") M.data.equip = m.equip;
       if (m.tut && typeof m.tut === "object") M.data.tut = m.tut;
       if (m.career && typeof m.career === "object") M.data.career = m.career;
+      if (m.contracts && typeof m.contracts === "object") M.data.contracts = m.contracts;
+      if (m.telemetry && typeof m.telemetry === "object") M.data.telemetry = m.telemetry;
       if (typeof m.touchSens === "number") M.data.touchSens = m.touchSens;
       if (Array.isArray(m.knives)) M.data.knives = m.knives;
       if (typeof m.knife === "string") M.data.knife = m.knife;
