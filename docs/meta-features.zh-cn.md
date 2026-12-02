@@ -13,6 +13,8 @@
 - `knife.js`：握刀方式和两把新刀。
 - `gfx.js`：画面设置（画风、描边）。
 - `maptex.js`：给成品的 1v1 地图贴照片材质。
+- `stairs.js`：让人物站在脚下那级台阶上（楼梯的碰撞是平滑斜坡），只改画面。
+- `refund.js`：1v1 商店里的“退枪”按钮（`R`，或右键那把枪的格子），本回合买的、还没开过枪的枪可以全价退。
 - `account.js`：在线账号（注册、登录、进度同步）。
 - `touch.js`：触屏操作和手机排版。
 - `src/zombie/campmap.js`、`src/zombie/course.js`、`src/zombie/client/campview.js`：训练营地图和两节训练课（在按需加载的僵尸资源包里）。

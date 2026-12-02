@@ -76,6 +76,7 @@ jobs:
           node tools/vision-penetration-test.js --game "$tmp/assets/game.js" --maps "$tmp/assets"
           node tools/ai-tactics-test.js --game "$tmp/assets/game.js" --maps "$tmp/assets"
           node tools/map5v5-test.js --game "$tmp/assets/game.js" --maps "$tmp/assets"
+          node tools/refund-test.js --game "$tmp/assets/game.js"
           node tools/meta-ui-test.js
           node tools/zombie-dry-run.js --game "$tmp/assets/game.js"
           node tools/zombie-rules-test.js --game "$tmp/assets/game.js"

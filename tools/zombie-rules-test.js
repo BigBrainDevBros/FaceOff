@@ -228,5 +228,45 @@ function awpLine(types, part, perk, opt) {
   ok(perk.slice(0, 5).every((z) => z.dead) && perk[5].frac === 0, 'AWP mod pierces one more body ' + JSON.stringify(perk));
 }
 
+// ---- refund: undo the last gun bought this break -------------------------------------
+{
+  const { sim, p, step, buy } = newRun(3);
+  const ev = []; sim.events.on('eco:refund', (e) => ev.push(e));
+  p.money = 10000;
+  buy('!refund');
+  eq(p.money, 10000, 'nothing to refund yet');
+  buy('ak47'); buy('am_ak47'); buy('am_ak47');
+  const spent = C.weapons.ak47.price + 2 * C.weapons.ak47.magazinePrice;
+  eq(p.money, 10000 - spent, 'AK + two magazines bought');
+  const rf = Z.shop.refundable(sim, p);
+  ok(rf.ok && rf.amount === spent && rf.mags === 2, 'refund offer covers the gun and both magazines ' + JSON.stringify(rf.ok && { a: rf.amount, m: rf.mags }));
+  buy('!refund');
+  eq(p.inv.primary, null, 'refunded AK is taken away');
+  eq(p.money, 10000, 'full price back, magazines included');
+  ok(ev.length === 1 && ev[0].item === 'ak47' && ev[0].refund === spent, 'eco:refund event');
+  buy('!refund');
+  eq(p.money, 10000, 'a second refund has nothing left to undo');
+  // a gun that went to the ground (slot full) is refunded while it is still lying there
+  buy('elite');
+  ok(sim.state.drops.some((d) => d.weapon === 'elite'), 'Dual Berettas on the ground (USP in hand)');
+  const d0 = sim.state.drops.length;
+  buy('!refund');
+  eq(sim.state.drops.length, d0 - 1, 'refunded ground gun removed');
+  eq(p.money, 10000, 'ground gun refunded at full price');
+  // stash purchase
+  buy('!stash_buy_p90');
+  eq(p.money, 10000 - C.weapons.p90.price, 'P90 bought into the stash');
+  buy('!refund');
+  eq(p.money, 10000, 'stash gun refunded');
+  eq(Z.shop.ensureStash(sim.state, p).weapons.length, 0, 'stash is empty again');
+  // a refund only covers magazines that are still unfired, and only during the break
+  buy('ak47'); buy('am_ak47');
+  p.ammo.ak47.reserve = 5; p.ammo.ak47.mag = 0;
+  eq(Z.shop.refundable(sim, p).amount, C.weapons.ak47.price, 'fired magazine is not refunded');
+  sim.state.match.phase = 'wave';
+  ok(!Z.shop.refundable(sim, p).ok, 'no refund outside the break');
+  sim.state.match.phase = 'intermission';
+}
+
 console.log('zombie rules: ' + passes + ' passed, ' + fails + ' failed');
 process.exit(fails ? 1 : 0);

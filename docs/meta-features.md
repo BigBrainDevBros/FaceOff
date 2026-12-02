@@ -13,6 +13,8 @@ These features live in `src/meta/` and are packed into the main packs as `assets
 - `knife.js`: the knife grip and the two extra knives.
 - `gfx.js`: the picture settings (look, outlines).
 - `maptex.js`: photo textures on the shipped 1v1 maps.
+- `stairs.js`: draws players standing on the step under their feet (the stairs collide as smooth ramps); picture only.
+- `refund.js`: the Refund button in the 1v1 buy menu (`R`, or right-click the gun) for a gun bought this round and never fired.
 - `account.js`: online accounts (register, sign in, progress sync).
 - `touch.js`: touch controls and phone layout.
 - `src/zombie/campmap.js`, `src/zombie/course.js`, `src/zombie/client/campview.js`: the training camp and the two courses (in the lazy zombie pack).

@@ -16,6 +16,8 @@
     "knife.js",
     "gfx.js",
     "maptex.js",
+    "stairs.js",
+    "refund.js",
     "tutorial.js",
     "feedback.js",
     "touch.js",

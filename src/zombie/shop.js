@@ -13,6 +13,9 @@
  *   !endless / !finish   after wave 15
  *   !ready        skip the rest of the break (solo, or both players ready)
  *   !car / !decouple     train map actions (M6)
+ *   !refund       undo the last gun bought this break (full price back, plus the
+ *                 magazines bought for it that are still unfired); the gun has to be
+ *                 where the purchase put it: in the hand slot, on the ground or in the stash
  */
 (function (Z) {
   "use strict";
@@ -98,9 +101,9 @@
     var item = r.item, ps = st.zm.pl[p.id];
     p.money -= r.price;
     if (ps) ps.spent += r.price;
-    var where = "hand";
+    var where = "hand", placed = null;
     if (item.kind === "primary" || item.kind === "secondary") {
-      if (p.inv[item.kind]) { placeOnGround(sim, p, item.weapon, item.kind, 0, 0); where = "ground"; }
+      if (p.inv[item.kind]) { placed = placeOnGround(sim, p, item.weapon, item.kind, 0, 0); where = "ground"; }
       else {
         sim._fo.give(p, item.weapon, { mag: 0, reserve: 0 });
         sim._fo.sw(p, item.kind, true);
@@ -111,7 +114,69 @@
     } else if (item.kind === "utility") p.inv.utility.push(item.id);
     else if (item.kind === "revive") ps.charges++;
     else if (item.kind === "armor") Z.coop.setArmor(sim, p, item.tier, Z.cfg.armor.durability, item.tier === Z.coop.armorTier(st, p) ? "repair" : "buy");
+    if (item.kind === "primary" || item.kind === "secondary") {
+      remember(st, p, { weapon: item.weapon, slot: item.kind, price: r.price, where: where, drop: placed ? placed.id : null });
+    } else if (item.kind === "ammo") countMag(st, p, item.weapon, 1);
     sim._fo.emit("eco:buy", { playerId: p.id, item: id, cost: r.price, money: p.money, where: where });
+  }
+
+  // ---- refunds: the guns bought this break, newest last --------------------------
+  function breakKey(st) { return (st.zm && st.zm.wave) | 0; }
+  function refunds(st, p) {
+    var ps = st.zm && st.zm.pl[p.id];
+    if (!ps) return null;
+    if (!ps.refunds || ps.refundsAt !== breakKey(st)) { ps.refunds = []; ps.refundsAt = breakKey(st); }
+    return ps.refunds;
+  }
+  function remember(st, p, e) {
+    var list = refunds(st, p);
+    if (!list) return;
+    e.mags = 0;
+    list.push(e);
+    if (list.length > 8) list.shift();
+  }
+  function countMag(st, p, weapon, n) {
+    var list = refunds(st, p);
+    if (!list) return;
+    for (var i = list.length - 1; i >= 0; i--) if (list[i].weapon === weapon && list[i].where === "hand") { list[i].mags += n; return; }
+  }
+  // where the newest refundable gun is now: {ok, entry, amount, reason}
+  function refundable(sim, p) {
+    var st = sim.state;
+    if (!st.zm || !p || !p.alive) return { ok: false, reason: "dead" };
+    if (!shopOpen(st)) return { ok: false, reason: "phase" };
+    if (!inShop(sim, p)) return { ok: false, reason: "zone" };
+    var list = refunds(st, p) || [];
+    while (list.length) {
+      var e = list[list.length - 1], wc = Z.cfg.weapons[e.weapon], rounds = -1, at = null;
+      if (e.where === "hand" && p.inv[e.slot] === e.weapon) { var am = p.ammo[e.weapon] || { mag: 0, reserve: 0 }; rounds = (am.mag | 0) + (am.reserve | 0); }
+      else if (e.where === "ground") { for (var i = 0; i < st.drops.length; i++) if (st.drops[i].id === e.drop) { at = i; rounds = (st.drops[i].mag | 0) + (st.drops[i].reserve | 0); break; } }
+      else if (e.where === "stash") {
+        var sh = ensureStash(st, p);
+        for (var k = 0; sh && k < sh.weapons.length; k++) if (sh.weapons[k].id === e.stash) { at = k; rounds = (sh.weapons[k].mag | 0) + (sh.weapons[k].reserve | 0); break; }
+      }
+      if (rounds < 0) { list.pop(); continue; } // sold, dropped, picked up by someone: no longer refundable
+      var mags = wc && wc.magazineRounds ? Math.min(e.mags | 0, Math.floor(rounds / wc.magazineRounds)) : 0;
+      return { ok: true, entry: e, at: at, mags: mags, amount: e.price + mags * (wc ? wc.magazinePrice : 0) };
+    }
+    return { ok: false, reason: "nothing" };
+  }
+  function refund(sim, p) {
+    var st = sim.state, r = refundable(sim, p);
+    if (!r.ok) { sim._fo.emit("eco:buyFailed", { playerId: p.id, item: "!refund", reason: r.reason }); return; }
+    var e = r.entry;
+    if (e.where === "hand") {
+      sim._fo.take(p, e.slot);
+      if (p.slot === e.slot) sim._fo.sw(p, p.inv.primary ? "primary" : p.inv.secondary ? "secondary" : "knife", true);
+    } else if (e.where === "ground") {
+      var d = st.drops.splice(r.at, 1)[0];
+      sim._fo.emit("drop:remove", { id: d.id });
+    } else ensureStash(st, p).weapons.splice(r.at, 1);
+    refunds(st, p).pop();
+    p.money = Math.min(sim.data.economy.maxMoney, p.money + r.amount);
+    var ps = st.zm.pl[p.id];
+    if (ps) ps.spent = Math.max(0, ps.spent - r.amount);
+    sim._fo.emit("eco:refund", { playerId: p.id, item: e.weapon, refund: r.amount, mags: r.mags, money: p.money, where: e.where });
   }
 
   var STASH_MAX_WEAPONS = 12, STASH_AMMO_MULT = 3;
@@ -216,6 +281,7 @@
       if (st.zm.pl[p.id]) st.zm.pl[p.id].spent += wcB.price;
       var slB = widB === "elite" || widB === "deagle" ? "secondary" : "primary";
       stash.weapons.push({ id: stash.nextId++, weapon: widB, slot: slB, mag: 0, reserve: 0 });
+      remember(st, p, { weapon: widB, slot: slB, price: wcB.price, where: "stash", stash: stash.nextId - 1 });
       sim._fo.emit("eco:buy", { playerId: p.id, item: widB, cost: wcB.price, money: p.money, where: "stash" });
       sim._fo.emit("zombie:stash", { playerId: p.id, action: "buy", weapon: widB, slot: slB });
       return;
@@ -306,6 +372,7 @@
           if (st.zm.pl[p.id]) st.zm.pl[p.id].spent += lwc.magazinePrice;
           lam.reserve = Math.min(lwc.reserveMax, lam.reserve + lwc.magazineRounds);
           mags++; cost += lwc.magazinePrice;
+          countMag(st, p, lw, 1);
         }
       }
       if (mags === 0) return fail("full");
@@ -328,6 +395,7 @@
     var st = sim.state, zm = st.zm;
     if (a.slice(0, 6) === "stash_") return stashAction(sim, p, a.slice(6));
     if (a.slice(0, 6) === "order_") return orderAction(sim, p, a.slice(6));
+    if (a === "refund") return refund(sim, p);
     if (a === "perk_reroll") return Z.perks.reroll(sim, p);
     if (a.slice(0, 4) === "perk") return Z.perks.pick(sim, p, +a.slice(4));
     if (a === "endless" && st.match.phase === "victory") return Z.waves.goEndless(sim);
@@ -400,6 +468,6 @@
     }
   }
 
-  Z.shop = { buy: buy, check: check, repairPrice: repairPrice, inShop: inShop, inArmory: inArmory, knockDrops: knockDrops, updateDrops: updateDrops, placeOnGround: placeOnGround,
+  Z.shop = { buy: buy, check: check, refundable: refundable, repairPrice: repairPrice, inShop: inShop, inArmory: inArmory, knockDrops: knockDrops, updateDrops: updateDrops, placeOnGround: placeOnGround,
     ensureStash: ensureStash, stashAmmoCap: stashAmmoCap, STASH_MAX_WEAPONS: STASH_MAX_WEAPONS };
 })(typeof globalThis !== "undefined" ? (globalThis._foZ = globalThis._foZ || {}) : {});

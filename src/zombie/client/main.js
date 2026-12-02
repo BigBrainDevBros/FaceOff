@@ -374,7 +374,7 @@
     });
     ev.on("eco:buyFailed", function (e) {
       if (e.playerId !== me()) return;
-      var R = { money: L("钱不够", "Not enough money"), zone: L("回到商店区域才能买", "Go back to the shop"), phase: L("只能在休息时间购买", "Only between waves"), full: L("备弹已满", "Reserve full"), noGun: L("先买这把枪", "Buy that gun first"), groundCap: L("地上的枪太多了", "Too many ground guns"), lowerTier: L("不能买比身上更低级的护甲", "Lower tier than the one you wear"), armorFull: L("护甲是满的", "Armour is already full"), stashFull: L("军火库武器已满（上限 12 把）", "Stash is full (max 12 weapons)"), stashEmpty: L("军火库里没有可切换的武器", "No weapons in stash to switch"), armoryOnly: L("仅限军械车厢内使用军火库与快捷弹药", "Only available inside the Armory car") };
+      var R = { money: L("钱不够", "Not enough money"), zone: L("回到商店区域才能买", "Go back to the shop"), phase: L("只能在休息时间购买", "Only between waves"), full: L("备弹已满", "Reserve full"), noGun: L("先买这把枪", "Buy that gun first"), groundCap: L("地上的枪太多了", "Too many ground guns"), lowerTier: L("不能买比身上更低级的护甲", "Lower tier than the one you wear"), armorFull: L("护甲是满的", "Armour is already full"), stashFull: L("军火库武器已满（上限 12 把）", "Stash is full (max 12 weapons)"), stashEmpty: L("军火库里没有可切换的武器", "No weapons in stash to switch"), armoryOnly: L("仅限军械车厢内使用军火库与快捷弹药", "Only available inside the Armory car"), nothing: L("这次休息没有可以退的枪", "No gun to refund this break") };
       var h = C.ctx.modules.hud; if (h && h.toast) h.toast(T(R[e.reason] || L("买不了", "Can't buy")), "bad");
     });
     ev.on("zombie:playerHit", function (e) {
@@ -403,6 +403,11 @@
       var h = C.ctx.modules.hud; if (!h || !h.toast) return;
       if (e.where === "ground") h.toast(T(L("身上已有同类枪，新枪放在脚下", "Slot full: the new gun is at your feet")), "");
       else if (e.where === "stash") h.toast(T(L("已存入军火库", "Added to stash")), "");
+    });
+    ev.on("eco:refund", function (e) {
+      if (e.playerId !== me()) return;
+      var h = C.ctx.modules.hud, N = Z.data.ITEM_NAMES; if (!h || !h.toast) return;
+      h.toast(T(L("已退掉 {w} +${r}", "Refunded {w} +${r}"), { w: T(N[e.item] || L(e.item, e.item)), r: e.refund }), "");
     });
     ev.on("zombie:victory", function () { setTimeout(function () { Z.ui.openEnd({}); }, 1500); });
     ev.on("zombie:end", function (e) {

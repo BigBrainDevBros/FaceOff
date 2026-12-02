@@ -416,6 +416,8 @@
     });
     var inArmShop = !Z.shop.inArmory || Z.shop.inArmory(sim, me);
     html += "<div class='zb-row' style='margin-top:14px'>";
+    var rf = Z.shop.refundable ? Z.shop.refundable(sim, me) : null, N = Z.data.ITEM_NAMES;
+    if (rf && rf.ok) html += "<button class='zb-btn zb-refund' title='" + esc(T(L("退回这次休息里最后买的枪：全价退款，没打过的弹匣一起退", "Undo the last gun bought this break: full price, unfired magazines too"))) + "'>" + T(L("退枪：{w} +${p}", "Refund {w} +${p}"), { w: esc(T(N[rf.entry.weapon] || L(rf.entry.weapon, rf.entry.weapon))), p: rf.amount }) + "</button>";
     if (st.match.phase === "intermission") html += "<button class='zb-btn zb-ready'>" + T(L("准备好了 · 提前发车", "Ready · start early")) + "</button>";
     html += "<button class='zb-btn zb-openstash'" + (inArmShop ? "" : " disabled") + ">" + T(L("军火库 ({n}) [I]", "Armory Stash ({n}) [I]"), { n: stCount }) + "</button>";
     if (Z.client.canSave && Z.client.canSave()) html += "<button class='zb-btn zb-warn zb-saveexit'>" + T(L("保存并退出", "Save & Exit")) + "</button>";
@@ -426,6 +428,7 @@
     p.querySelectorAll("[data-perk]").forEach(function (e) { e.onclick = function () { buy("!perk" + e.getAttribute("data-perk")); }; });
     var rr = p.querySelector("[data-reroll]"); if (rr) rr.onclick = function () { buy("!perk_reroll"); };
     var r = p.querySelector(".zb-ready"); if (r) r.onclick = function () { buy("!ready"); closeShop(); };
+    var rb = p.querySelector(".zb-refund"); if (rb) rb.onclick = function () { buy("!refund"); };
     var os = p.querySelector(".zb-openstash"); if (os) os.onclick = function () { openStash(); };
     var se = p.querySelector(".zb-saveexit"); if (se) se.onclick = function () { closePanel(); Z.client.saveAndQuit(); };
     p.querySelector(".zb-close").onclick = closeShop;
@@ -434,7 +437,7 @@
   function shopSig() {
     var c = U.ctx, me = c.local(), st = c.sim.state, ps = st.zm.pl[me.id];
     var tier = Z.coop && Z.coop.armorTier ? Z.coop.armorTier(st, me) : 0;
-    return [me.money, me.inv.primary, me.inv.secondary, me.inv.utility.join(), JSON.stringify(me.ammo), Math.round(me.armor || 0), tier, st.drops.length, st.match.phase, st.zm.station ? JSON.stringify(st.zm.station.options) + JSON.stringify(st.zm.station.picks) + st.zm.station.rerolled : "", c.sim.canShop(me), ps.charges, ps.stash ? ps.stash.weapons.length : 0, U.confirmId || "", Z.lang].join("|");
+    return [me.money, me.inv.primary, me.inv.secondary, me.inv.utility.join(), JSON.stringify(me.ammo), Math.round(me.armor || 0), tier, st.drops.length, st.match.phase, st.zm.station ? JSON.stringify(st.zm.station.options) + JSON.stringify(st.zm.station.picks) + st.zm.station.rerolled : "", c.sim.canShop(me), ps.charges, ps.stash ? ps.stash.weapons.length : 0, U.confirmId || "", Z.lang, (ps.refunds || []).length + "/" + (ps.refundsAt | 0)].join("|");
   }
   function buy(id) { U.ctx.input.queueBuy(id); }
   function safeBuy(id) {
