@@ -254,8 +254,22 @@
   // nearby, after 12 s it climbs back in through the nearest active entry.
   function unstick(sim, z, f, moving) {
     var st = sim.state, g = sim._zr.g;
-    if (!moving || z.st !== "walk") { z.sk = 0; return; }
+    if (z.st !== "walk") { z.sk = 0; return; }
+    if (!moving) z.sk = 0;
     if (st.tick % 64 !== z.id % 64) return;
+    // cut off: no path from here to any player (player on a roof or ledge only some
+    // entries lead to). Such a zombie stood still out of sight and the wave never ended.
+    // After 5 s it climbs back in somewhere that does lead to a player.
+    if (f) {
+      var here = Z.nav.nearestWalkable(g, z.pos[0], z.pos[1], z.pos[2], 2);
+      if (here < 0 || !(f[here] < Infinity)) {
+        z.ur = (z.ur || 0) + 1;
+        if (z.ur >= 5) { z.ur = 0; z.sk = 0; z.lp = null; reroute(sim, z, f); }
+        return;
+      }
+      if (z.ur) z.ur = 0;
+    }
+    if (!moving) return;
     if (z.lp && Math.hypot(z.pos[0] - z.lp[0], z.pos[2] - z.lp[1]) > 0.35) { z.sk = 0; z.lp = [z.pos[0], z.pos[2]]; return; }
     z.lp = [z.pos[0], z.pos[2]]; z.sk = (z.sk || 0) + 1;
     if (z.sk === 4 && f) {
@@ -276,6 +290,27 @@
         sim._fo.emit("zombie:respawn", { id: z.id, entry: pick.id });
       }
     }
+  }
+
+  // put a cut-off zombie where it can reach a player: the active entry with the shortest
+  // path, else a walkable cell about 12 m of path away from the nearest player
+  function reroute(sim, z, f) {
+    var st = sim.state, g = sim._zr.g, ent = Z.waves.activeEntries(sim), pick = null, pf = Infinity, i, n;
+    for (i = 0; i < ent.length; i++) {
+      n = Z.nav.nearestWalkable(g, ent[i].pos[0], ent[i].pos[1], ent[i].pos[2], 2);
+      if (n >= 0 && f[n] < pf) { pf = f[n]; pick = ent[i]; }
+    }
+    if (pick) {
+      z.pos = [pick.pos[0], pick.pos[1], pick.pos[2]]; z.st = "in"; z.t = st.time; z.ent = pick.kind || "rear";
+      sim._fo.emit("zombie:respawn", { id: z.id, entry: pick.id });
+      return;
+    }
+    var best = -1, bd = Infinity;
+    for (n = 0; n < f.length; n++) { var v = f[n]; if (v < Infinity && Math.abs(v - 12) < bd) { bd = Math.abs(v - 12); best = n; } }
+    if (best < 0) return;
+    var np = Z.nav.nodePos(g, best);
+    z.pos = [np[0], np[1], np[2]]; z.st = "in"; z.t = st.time; z.ent = "rear";
+    sim._fo.emit("zombie:respawn", { id: z.id, entry: null });
   }
 
   // push overlapping zombies apart and push players out of zombies (spatial hash, 1 m cells)

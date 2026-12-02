@@ -509,5 +509,27 @@ function reloadTime(perk) {
   ok(!Z.coop.allDown(st), 'run goes on');
 }
 
+// ---- cut-off zombies: a player on the train roof still ends the wave ------------------
+{
+  const { sim } = env.create({ map: 'train', seed: 3 });
+  const st = sim.state, c0 = H.cmd();
+  for (let i = 0; i < 5; i++) sim.step({ 0: c0 });
+  st.zm.wave = 18; st.match.phase = 'intermission'; st.match.timeLeft = 0.1;
+  const p = st.players[0], roof = [0.5, 2.7, -1.4];
+  const rr = []; sim.events.on('zombie:respawn', (e) => rr.push(e));
+  let cleared = false;
+  for (let t = 0; t < 64 * 180 && !cleared; t++) {
+    p.hp = 100; p.alive = true; p.pos = roof.slice(); p.vel = [0, 0, 0];
+    sim.step({ 0: c0 });
+    for (const z of st.enemies) {
+      if (z.st === 'dead' || Math.hypot(z.pos[0] - p.pos[0], z.pos[2] - p.pos[2]) > 2.5 || Math.abs(z.pos[1] - p.pos[1]) > 1) continue;
+      z.st = 'dead'; z.t = st.time; z.hp = 0; st.zm.alive--; st.zm.kills++; Z.combat.onRemoved(sim, z);
+    }
+    if (st.zm.wave === 19 && st.match.phase === 'intermission') cleared = true;
+  }
+  ok(cleared, 'wave 19 ends with the player on the train roof (alive ' + st.zm.alive + ', queue ' + st.zm.queue.length + ')');
+  ok(rr.length > 0, 'zombies cut off inside the cars climbed back in (' + rr.length + ')');
+}
+
 console.log('zombie features: ' + passes + ' passed, ' + fails + ' failed');
 process.exit(fails ? 1 : 0);

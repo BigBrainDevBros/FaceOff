@@ -52,6 +52,7 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 
 ### Fixed
 
+- Zombie mode: a wave no longer hangs with zombies left on the counter but none in sight. Zombies that had no path to any player (for example the player on the train roof while they were inside the cars) stood still out of view forever; after 5 s cut off they now climb back in at an entry that does lead to a player (`src/zombie/zombies.js`, test in `tools/zombie-features-test.js`).
 - Players no longer sink into stairs. The 1v1 maps walk stairs on a smooth ramp while drawing real steps, so between two step edges the feet and the held gun went into the step. Characters are now drawn standing on the step under their feet (`src/meta/stairs.js`, picture only: collision, hitboxes and the sim are unchanged).
 - Play Modes no longer turn into 5v5 after a 5v5 match (`assets/game.js`, `assets/pack-00..02.js`, `assets/boot.js`, `tools/bundle-patches.js` P26–P28): every match start wrote the mode and map it ran with back to the settings, and 5v5 — unlike zombie and 100v100 — was not excluded, so the next match started from the plain Play Modes button, ranked bots included, silently became another 5v5 on Airfield. 5v5 no longer writes the menu mode or map, and the menu GO button and direct match starts fall back to classic instead of 5v5, which also repairs a save that already holds `5v5`.
 - Train map: the ceiling lamps no longer wash out the gun and hands (lamp light reduced, fill light raised to compensate).
