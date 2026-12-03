@@ -408,7 +408,7 @@ const vpDesktop = M.layout.classify(1920, 1080);
 assert(vpDesktop.tier === 'lg' && vpDesktop.short === false && vpDesktop.portrait === false, 'Desktop (1920x1080) classifies as lg');
 const vpUltra = M.layout.classify(3440, 1440);
 assert(vpUltra.tier === 'ultra' && vpUltra.aspect >= 2.15, 'Ultrawide (3440x1440) classifies as ultra');
-const htmlIdx = fs.readFileSync(path.resolve('index.html'), 'utf8');
+const htmlIdx = require('fs').readFileSync(path.resolve('index.html'), 'utf8');
 assert(htmlIdx.includes('viewport-fit=cover'), 'index.html enables viewport-fit=cover for safe-area insets');
 
 console.log(`meta-ui-test: ${passed}/${passed + failed} passed`);
