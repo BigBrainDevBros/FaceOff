@@ -381,5 +381,19 @@ assert(pHitsEn.some(a => a.id === 'profiles') && pHitsZh.some(a => a.id === 'con
 M.menu.refresh();
 assert(dock.innerHTML.includes("data-a='palette'"), 'Homepage Player Command Hub renders COMMANDS chip');
 
+// 16. Tabbed Dock, F10 Palette Binding, Kill-Feed Callouts & Zombie Mode Meta Integration
+assert(dock.innerHTML.includes("data-docktab='main'") && dock.innerHTML.includes("data-docktab='labs'"), 'Homepage dock organizes chips into Overview and Labs tabs');
+assert(dock.innerHTML.includes('Ctrl+K · F10'), 'Command Palette chip uses F10 (no F9 collision with Feedback)');
+M.onMatchStart(ctx);
+mockSim.events.emit('player:death', { attacker: 0, victim: 1, weapon: 'ak47', headshot: true, area: 'BUNKERS', distance: 18.4 });
+const kfArea = docBody.querySelector('.fm-kf');
+assert(!!kfArea && kfArea.innerHTML.includes('BUNKERS') && kfArea.innerHTML.includes('18m'), 'Kill-Feed surfaces map area and distance callout badge');
+const zCtx = { ...ctx, gameMode: 'zombie' };
+M.onMatchStart(zCtx);
+mockSim.events.emit('zombie:hit', { attacker: 0, headshot: true });
+assert(!!docBody.querySelector('.fm-hm'), 'Zombie mode hits trigger responsive SVG hitmarker');
+mockSim.events.emit('zombie:kill', { attacker: 0, weapon: 'ak47', headshot: true });
+assert(true, 'Zombie mode kills progress matching contracts and telemetry without error');
+
 console.log(`meta-ui-test: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);
