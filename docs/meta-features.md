@@ -92,4 +92,6 @@ Checked in headless Chromium: menu layout at 1280 x 720, sign-in, wardrobe, pain
 - **`src/meta/combatux.js` (Kill-Feed & Hitmarkers)**: Top-right 5-row team-colored Kill-Feed with `[HS]`/`[WB]`/`[NS]` and map area/distance callout badges plus responsive SVG hitmarkers across PvP and Zombie modes.
 - **`src/meta/palette.js` (Tactical Command Palette, `Ctrl+K` / `F10`)**: Bilingual (`EN / 中文`) fuzzy-search launcher for all meta panels and quick toggles without colliding with Feedback (`F9`).
 
+- **`src/meta/layout.js` (Responsive Layout & Overlap Prevention)**: Fluid viewport classification (`sm`/`md`/`lg`/`ultra`/`short`/`portrait`), safe-area insets (`viewport-fit=cover`), explicit HUD/modal z-index layering, ultrawide centering, laptop fluid columns, and vertical scrollable mobile/portrait homepage stacking.
+
 All extension states persist cleanly across browser reloads (`src/meta/core.js`), `FO2:` offline save codes (`src/meta/wallet.js`), and cloud account sync (`src/meta/account.js`).

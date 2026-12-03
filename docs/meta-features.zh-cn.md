@@ -92,4 +92,6 @@
 - **`src/meta/combatux.js`（击杀播报与命中反馈）**：右上角 5 行队伍配色击杀播报（含 `[HS]`/`[WB]`/`[NS]` 与区域/距离标识）及 PvP / 僵尸模式通用的 SVG 命中与击杀反馈。
 - **`src/meta/palette.js`（快捷命令面板，`Ctrl+K` / `F10`）**：中英双语模糊搜索面板，一键跳转全部功能与开关，与反馈面板（`F9`）快捷键互不冲突。
 
+- **`src/meta/layout.js`（响应式布局与防重叠引擎）**：实时视口分类（`sm`/`md`/`lg`/`ultra`/`short`/`portrait`）、安全区边距（`viewport-fit=cover`）、显式 HUD 与弹窗 `z-index` 分层、超宽屏居中约束、笔记本流体双栏以及小屏/竖屏单列可滚动主页布局。
+
 以上全部扩展状态均已打通浏览器本地持久化（`src/meta/core.js`）、`FO2:` 离线存档码（`src/meta/wallet.js`）与云端账号同步（`src/meta/account.js`）。
