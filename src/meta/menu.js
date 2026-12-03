@@ -155,6 +155,7 @@
           (M.profiles ? "<button class='fm-chip' data-a='profiles'><span>" + T("准星工坊", "CROSSHAIR") + "</span><i>" + T("预览与分享码", "LAB & CODES") + "</i></button>" : "") +
           (M.aimassist ? "<button class='fm-chip' data-a='aimassist'><span>" + T("辅助与视角", "AIM & VIEW") + "</span><i>" + T("吸附 · FOV · F7", "ASSIST · FOV · F7") + "</i></button>" : "") +
           (M.perf ? "<button class='fm-chip' data-a='perf'><span>" + T("性能监控", "PERF") + "</span><i>" + T("FPS · 自适应 · F8", "FPS · AUTO · F8") + "</i></button>" : "") +
+          (M.palette ? "<button class='fm-chip' data-a='palette'><span>" + T("命令面板", "COMMANDS") + "</span><i>Ctrl+K · F9</i></button>" : "") +
           "<button class='fm-chip" + (tb ? "" : " go") + "' data-a='tutorial'><span>" + T("训练营", "TRAINING") + "</span><i>" + (tb ? T("重温教程", "REPLAY") : T("新手推荐", "START HERE")) + "</i></button>" +
           "<button class='fm-chip' data-a='gfx'><span>" + T("画面风格", "GRAPHICS") + "</span><i>" + (M.data.gfx === "toon" ? T("卡通色块", "FLAT") : T("写实贴图", "PHOTO")) + "</i></button>" +
         "</div>" +
@@ -178,6 +179,7 @@
     else if (a === "profiles" && M.profiles) M.profiles.open();
     else if (a === "aimassist" && M.aimassist) M.aimassist.open();
     else if (a === "perf" && M.perf) M.perf.open();
+    else if (a === "palette" && M.palette) M.palette.open();
     if (a === "feedback") M.feedback.open();
     if (a === "gfx" && M.gfx) M.gfx.open();
     if (a === "account" && M.account) M.account.open();

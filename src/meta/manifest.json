@@ -21,6 +21,7 @@
     "tutorial.js",
     "feedback.js",
     "touch.js",
+    "palette.js",
     "menu.js"
   ]
 }
