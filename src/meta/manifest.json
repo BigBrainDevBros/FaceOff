@@ -2,6 +2,7 @@
   "version": 1,
   "files": [
     "core.js",
+    "layout.js",
     "account.js",
     "wallet.js",
     "career.js",
