@@ -133,6 +133,7 @@ require(path.resolve('src/meta/skins.js'));
 require(path.resolve('src/meta/perf.js'));
 require(path.resolve('src/meta/combatux.js'));
 require(path.resolve('src/meta/palette.js'));
+require(path.resolve('src/meta/layout.js'));
 require(path.resolve('src/meta/menu.js'));
 
 const M = globalThis._foM;
@@ -394,6 +395,21 @@ mockSim.events.emit('zombie:hit', { attacker: 0, headshot: true });
 assert(!!docBody.querySelector('.fm-hm'), 'Zombie mode hits trigger responsive SVG hitmarker');
 mockSim.events.emit('zombie:kill', { attacker: 0, weapon: 'ak47', headshot: true });
 assert(true, 'Zombie mode kills progress matching contracts and telemetry without error');
+
+// 17. Responsive Layout, Multi-Viewport Classification & Overlap Prevention
+assert(!!M.layout && typeof M.layout.classify === 'function', 'Responsive Layout engine registered');
+const vpPhoneP = M.layout.classify(390, 844);
+assert(vpPhoneP.tier === 'sm' && vpPhoneP.portrait === true && vpPhoneP.short === false, 'Portrait phone (390x844) classifies as sm + portrait');
+const vpPhoneL = M.layout.classify(844, 390);
+assert(vpPhoneL.tier === 'sm' && vpPhoneL.short === true && vpPhoneL.portrait === false, 'Landscape phone (844x390) classifies as sm + short');
+const vpLaptop = M.layout.classify(1366, 768);
+assert(vpLaptop.tier === 'md' && vpLaptop.short === false && vpLaptop.portrait === false, 'Laptop (1366x768) classifies as md');
+const vpDesktop = M.layout.classify(1920, 1080);
+assert(vpDesktop.tier === 'lg' && vpDesktop.short === false && vpDesktop.portrait === false, 'Desktop (1920x1080) classifies as lg');
+const vpUltra = M.layout.classify(3440, 1440);
+assert(vpUltra.tier === 'ultra' && vpUltra.aspect >= 2.15, 'Ultrawide (3440x1440) classifies as ultra');
+const htmlIdx = fs.readFileSync(path.resolve('index.html'), 'utf8');
+assert(htmlIdx.includes('viewport-fit=cover'), 'index.html enables viewport-fit=cover for safe-area insets');
 
 console.log(`meta-ui-test: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);
