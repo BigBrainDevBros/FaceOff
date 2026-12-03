@@ -80,3 +80,16 @@ The "Account" chip in the menu dock opens registration and sign-in with a user n
 ## Not Verified
 
 Checked in headless Chromium: menu layout at 1280 x 720, sign-in, wardrobe, paints on the AK-47 and the Negev, the feedback panel with screenshot, both tutorials starting and advancing, the run payout. Touch controls were checked only in phone emulation (844 x 390): menu layout, both tutorials, moving, looking, firing, reloading, switching weapons, pausing and buying in the zombie shop. Not checked: a real phone, iOS Safari, real-device frame rate, and the Bilibili Toy host.
+
+## Progression, Analytics, Loadouts And Utilities
+
+- **`src/meta/contracts.js` (Tactical Contracts)**: Deterministic 3 Daily + 2 Weekly objectives tracking PvP and Zombie combat events (`sim.events`), paying Shells via `M.wallet.add`, with Claim All and 1 free Daily Reroll.
+- **`src/meta/telemetry.js` (Match Telemetry, `F6`)**: Live tactical callout banners (First Blood, Multi-Kills, Wallbang, No-Scope, Longshot HS, 1vN Clutch), real-time ADR/KAST%/HS%/Accuracy%/per-weapon/round-timeline analytics, composite Performance Grades (`S+`–`D`), and 12-match Scorecard history (including Zombie runs).
+- **`src/meta/loadouts.js` (Tactical Loadouts, `F1`–`F4`)**: 3 customizable presets (`F1`–`F3`), `F4` Last-Round Rebuy, smart budget-aware Eco Fallback, optional round-start Auto-Buy, and a live Buy-Phase Quick Bar with Economy Advisor and one-click `!refund` integration.
+- **`src/meta/profiles.js` (Crosshair & Profile Lab)**: Interactive SVG crosshair preview on Dark/Light/Sand backdrops, 5 pro presets, live `ctx.settings` sync, and checksum-verified `FOXH:` shareable codes.
+- **`src/meta/aimassist.js` (Aim Assist & View Lab, `F7`)**: Tunable upper-torso target magnetism with quadratic cone/distance falloff, ADS boost, exponential smoothing, strict `sim.canSee` occlusion guard, Horizontal FOV (`75°–105°`), Compact Viewmodel toggle, and exposure/contrast tuning.
+- **`src/meta/perf.js` (Performance & Auto-Quality, `F8`)**: Zero-allocation 90-frame FPS/P95/WebGL draw-call overlay at 4Hz with hysteresis-guarded adaptive quality downshift (`< 42 FPS` for 3s) and recovery (`>= 58 FPS` for 12s).
+- **`src/meta/combatux.js` (Kill-Feed & Hitmarkers)**: Top-right 5-row team-colored Kill-Feed with `[HS]`/`[WB]`/`[NS]` and map area/distance callout badges plus responsive SVG hitmarkers across PvP and Zombie modes.
+- **`src/meta/palette.js` (Tactical Command Palette, `Ctrl+K` / `F10`)**: Bilingual (`EN / 中文`) fuzzy-search launcher for all meta panels and quick toggles without colliding with Feedback (`F9`).
+
+All extension states persist cleanly across browser reloads (`src/meta/core.js`), `FO2:` offline save codes (`src/meta/wallet.js`), and cloud account sync (`src/meta/account.js`).
