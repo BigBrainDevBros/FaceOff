@@ -132,6 +132,7 @@ require(path.resolve('src/meta/aimassist.js'));
 require(path.resolve('src/meta/skins.js'));
 require(path.resolve('src/meta/perf.js'));
 require(path.resolve('src/meta/combatux.js'));
+require(path.resolve('src/meta/palette.js'));
 require(path.resolve('src/meta/menu.js'));
 
 const M = globalThis._foM;
@@ -339,6 +340,46 @@ M.data.perf = null; M.data.combatux = null;
 assert(M.wallet.importCode(code5).ok && !!M.data.perf && !!M.data.combatux, 'FO2 save code preserves perf and combatux settings');
 M.menu.refresh();
 assert(dock.innerHTML.includes("data-a='perf'"), 'Homepage Player Command Hub renders PERF chip');
+
+// 13. Core Persistence, Prototype Guard, Modal Idempotency & Input Focus Guard
+M.save();
+const reloaded = M.load();
+assert(!!reloaded.contracts && !!reloaded.telemetry && !!reloaded.loadouts && !!reloaded.profiles && !!reloaded.aimview && !!reloaded.perf && !!reloaded.combatux, 'Core load() preserves all meta extension keys across reloads');
+assert(!Object.prototype.hasOwnProperty.call(reloaded, '__proto__') && !Object.prototype.hasOwnProperty.call(reloaded, 'constructor'), 'Core load() rejects unsafe prototype keys');
+let closeHits = 0;
+const testDlg = M.modal('<p>idempotent</p>', () => { closeHits++; });
+testDlg.close(); testDlg.close();
+assert(closeHits === 1, 'M.modal().close() is idempotent and invokes onClose only once');
+assert(typeof M.isTyping === 'function' && M.isTyping() === false, 'M.isTyping() returns false when no input is focused');
+
+// 14. Buy-Phase Quick Bar Upstream Refund Integration
+const refCtx = {
+  localId: 0,
+  gameMode: 'classic',
+  spectate: false,
+  hud: { paused: false },
+  input: { queueBuy: () => {} },
+  sim: {
+    canShop: () => true,
+    refundable: () => ({ ok: true, item: 'ak47', refund: 2700 }),
+    state: { players: [{ id: 0, team: 0, money: 1000, armor: 0, inv: { primary: 'ak47', secondary: 'usp', utility: [] }, attach: {} }] }
+  }
+};
+M.update(0.016, refCtx);
+const qbar = docBody.querySelector('.fm-qbuy');
+assert(!!qbar && qbar.innerHTML.includes("data-refund='1'") && qbar.innerHTML.includes('+$2700'), 'Buy-Phase Quick Bar surfaces one-click Refund button when sim.refundable() is active');
+M.onMatchEnd(refCtx);
+assert(!docBody.querySelector('.fm-qbuy'), 'Buy-Phase Quick Bar cleans up cleanly on match end');
+
+// 15. Unified Tactical Command Palette (Ctrl+K / F9)
+assert(!!M.palette && typeof M.palette.open === 'function', 'Tactical Command Palette registered');
+const pActs = M.palette.buildActions();
+assert(pActs.length >= 10, 'Command Palette indexes all meta panels and quick toggles');
+const pHitsEn = M.palette.matchActions(pActs, 'crosshair');
+const pHitsZh = M.palette.matchActions(pActs, '契约');
+assert(pHitsEn.some(a => a.id === 'profiles') && pHitsZh.some(a => a.id === 'contracts'), 'Command Palette supports bilingual EN/ZH fuzzy search');
+M.menu.refresh();
+assert(dock.innerHTML.includes("data-a='palette'"), 'Homepage Player Command Hub renders COMMANDS chip');
 
 console.log(`meta-ui-test: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);
