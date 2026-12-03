@@ -98,7 +98,7 @@
     if (activeDlg) { activeDlg.close(); return; }
     var all = buildActions(), filtered = all, sel = 0;
     var dlg = activeDlg = M.modal(
-      "<h2>" + T("快捷命令面板", "Tactical Command Palette") + "<small>CTRL+K · F9</small></h2>" +
+      "<h2>" + T("快捷命令面板", "Tactical Command Palette") + "<small>CTRL+K · F10</small></h2>" +
       "<input class='fm-pal-in' type='text' placeholder='" + M.esc(T("搜索功能、快捷键或设置…", "Search tools, hotkeys, or actions...")) + "'>" +
       "<div class='fm-pal-list'></div>",
       function () { activeDlg = null; }
@@ -155,9 +155,9 @@
       if (typeof window !== "undefined" && window.addEventListener) {
         window.addEventListener("keydown", function (ev) {
           if (!ev || ev.repeat) return;
-          var isF9 = ev.key === "F9";
+          var isF10 = ev.key === "F10";
           var isCmdK = (ev.ctrlKey || ev.metaKey) && !ev.altKey && String(ev.key || "").toLowerCase() === "k";
-          if (!isF9 && !isCmdK) return;
+          if (!isF10 && !isCmdK) return;
           if (!isCmdK && M.isTyping && M.isTyping()) return;
           ev.preventDefault();
           open();

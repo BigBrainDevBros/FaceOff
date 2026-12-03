@@ -16,7 +16,7 @@
     settings: ["灵敏度 · 画质 · 音频 · 语言", "Controls · Video · Audio · Language"],
     help: ["键位与模式规则", "Keys & Mode Rules"]
   };
-  var asked = false;
+  var asked = false, dockTab = "main";
 
   function open5v5() {
     var diff = (M.ctx && M.ctx.settings && M.ctx.settings.get("difficulty")) || "hard";
@@ -146,17 +146,23 @@
         "</button>" +
       "</div>" +
       "<div class='fm-card sub'>" +
-        "<div class='fm-grid'>" +
+        "<div class='fm-dtabs'>" +
+          "<button class='fm-dtab" + (dockTab !== "labs" ? " on" : "") + "' data-docktab='main'>" + T("总览", "OVERVIEW") + "</button>" +
+          "<button class='fm-dtab" + (dockTab === "labs" ? " on" : "") + "' data-docktab='labs'>" + T("工坊与设置", "LABS & TOOLS") + "</button>" +
+        "</div>" +
+        "<div class='fm-grid" + (dockTab === "labs" ? " hide" : "") + "'>" +
           "<button class='fm-chip' data-a='wardrobe'><span>" + T("武器衣柜", "WARDROBE") + "</span><i>" + T("涂装与刀具", "PAINTS & KNIVES") + "</i></button>" +
-          (M.career ? "<button class='fm-chip' data-a='career'><span>" + T("生涯战绩", "CAREER") + "</span><i>" + T("地图与统计", "STATS & MAPS") + "</i></button>" : "") +
           (M.contracts ? (function(){ var cs = M.contracts.summary(); return "<button class='fm-chip" + (cs.claimable > 0 ? " go" : "") + "' data-a='contracts'><span>" + T("战术契约", "CONTRACTS") + "</span><i>" + (cs.claimable > 0 ? M.fmt(T("{n} 项待领", "{n} READY"), { n: cs.claimable }) : cs.done + "/" + cs.total + " " + T("已完成", "DONE")) + "</i></button>"; })() : "") +
+          (M.career ? "<button class='fm-chip' data-a='career'><span>" + T("生涯战绩", "CAREER") + "</span><i>" + T("地图与统计", "STATS & MAPS") + "</i></button>" : "") +
           (M.telemetry ? (function(){ var ts = M.telemetry.summary(); return "<button class='fm-chip' data-a='telemetry'><span>" + T("战报遥测", "TELEMETRY") + "</span><i>" + (ts.count > 0 ? T("评级 ", "GRADE ") + ts.lastGrade + " · F6" : T("对局分析 · F6", "SCORECARD · F6")) + "</i></button>"; })() : "") +
           (M.loadouts ? "<button class='fm-chip' data-a='loadouts'><span>" + T("战术配装", "LOADOUTS") + "</span><i>" + T("F1-F4 快捷购买", "F1-F4 AUTO-BUY") + "</i></button>" : "") +
+          "<button class='fm-chip" + (tb ? "" : " go") + "' data-a='tutorial'><span>" + T("训练营", "TRAINING") + "</span><i>" + (tb ? T("重温教程", "REPLAY") : T("新手推荐", "START HERE")) + "</i></button>" +
+        "</div>" +
+        "<div class='fm-grid" + (dockTab !== "labs" ? " hide" : "") + "'>" +
           (M.profiles ? "<button class='fm-chip' data-a='profiles'><span>" + T("准星工坊", "CROSSHAIR") + "</span><i>" + T("预览与分享码", "LAB & CODES") + "</i></button>" : "") +
           (M.aimassist ? "<button class='fm-chip' data-a='aimassist'><span>" + T("辅助与视角", "AIM & VIEW") + "</span><i>" + T("吸附 · FOV · F7", "ASSIST · FOV · F7") + "</i></button>" : "") +
           (M.perf ? "<button class='fm-chip' data-a='perf'><span>" + T("性能监控", "PERF") + "</span><i>" + T("FPS · 自适应 · F8", "FPS · AUTO · F8") + "</i></button>" : "") +
-          (M.palette ? "<button class='fm-chip' data-a='palette'><span>" + T("命令面板", "COMMANDS") + "</span><i>Ctrl+K · F9</i></button>" : "") +
-          "<button class='fm-chip" + (tb ? "" : " go") + "' data-a='tutorial'><span>" + T("训练营", "TRAINING") + "</span><i>" + (tb ? T("重温教程", "REPLAY") : T("新手推荐", "START HERE")) + "</i></button>" +
+          (M.palette ? "<button class='fm-chip' data-a='palette'><span>" + T("命令面板", "COMMANDS") + "</span><i>Ctrl+K · F10</i></button>" : "") +
           "<button class='fm-chip' data-a='gfx'><span>" + T("画面风格", "GRAPHICS") + "</span><i>" + (M.data.gfx === "toon" ? T("卡通色块", "FLAT") : T("写实贴图", "PHOTO")) + "</i></button>" +
         "</div>" +
       "</div>" +
@@ -169,6 +175,7 @@
   function click(e) {
     var b = e.target.closest("button"); if (!b) return;
     e.stopPropagation(); e.preventDefault();
+    if (b.dataset.docktab) { dockTab = b.dataset.docktab; refresh(); return; }
     var a = b.dataset.a;
     if (a === "sign") { M.wallet.signIn(); refresh(); }
     if (a === "wardrobe") M.skins.open();

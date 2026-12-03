@@ -37,7 +37,7 @@
     timeout: 12000
   };
   var SESSION = "faceoff.auth.v1", GUEST = "faceoff.meta.guest";
-  var SYNC = ["shells", "earned", "sign", "paints", "equip", "tut", "knives", "knife", "career"];
+  var SYNC = ["shells", "earned", "sign", "paints", "equip", "tut", "knives", "knife", "career", "contracts", "telemetry", "loadouts", "profiles", "aimview", "perf", "combatux"];
   var S = { session: null, profile: null, dirty: false, pushing: false, lastPush: 0, status: "", timer: null };
   var store = root.localStorage;
 
@@ -113,9 +113,9 @@
   function dropSession() { S.session = null; S.profile = null; saveSession(); restoreGuest(); }
 
   // ---- progress -------------------------------------------------------------------------
-  function snapshot() { var o = {}; SYNC.forEach(function (k) { o[k] = JSON.parse(JSON.stringify(M.data[k])); }); return o; }
+  function snapshot() { var o = {}; SYNC.forEach(function (k) { if (M.data[k] !== undefined) o[k] = JSON.parse(JSON.stringify(M.data[k])); }); return o; }
   function applyData(d) {
-    SYNC.forEach(function (k) { if (d && d[k] != null && typeof d[k] === typeof M.data[k] && Array.isArray(d[k]) === Array.isArray(M.data[k])) M.data[k] = JSON.parse(JSON.stringify(d[k])); });
+    SYNC.forEach(function (k) { if (d && d[k] != null && (M.data[k] == null || (typeof d[k] === typeof M.data[k] && Array.isArray(d[k]) === Array.isArray(M.data[k])))) M.data[k] = JSON.parse(JSON.stringify(d[k])); });
     if (M.data.paints.indexOf("stock") < 0) M.data.paints.unshift("stock");
     rawSave();
   }
