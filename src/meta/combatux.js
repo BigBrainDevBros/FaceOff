@@ -69,6 +69,7 @@
     if (flags.headshot) badges += "<span class='fm-kf-b'>HS</span>";
     if (flags.wallbang) badges += "<span class='fm-kf-b wb'>WB</span>";
     if (flags.noscope) badges += "<span class='fm-kf-b wb'>NS</span>";
+    if (flags.area || flags.distance) badges += "<span class='fm-kf-w'>" + M.esc((flags.area ? String(flags.area) : "") + (flags.area && flags.distance ? " · " : "") + (flags.distance ? Math.round(flags.distance) + "m" : "")) + "</span>";
     var kCls = kTeam === myTeam ? "fm-kf-a" : "fm-kf-e";
     var vCls = vTeam === myTeam ? "fm-kf-a" : "fm-kf-e";
     var row = M.el("div", "fm-kf-row" + (involvesMe ? " me" : ""),
@@ -90,7 +91,7 @@
 
   function bind(ctx) {
     clearAll();
-    if (!ctx || ctx.gameMode === "zombie" || (ctx.params && ctx.params.has("auto"))) return;
+    if (!ctx || (ctx.params && ctx.params.has("auto"))) return;
     var ev = ctx.sim && ctx.sim.events;
     if (!ev || !ev.on) return;
     ensure();
@@ -104,6 +105,8 @@
       clearKfTimers(); if (kfRoot) kfRoot.innerHTML = "";
     });
 
+    ev.on("zombie:hit", function (d) { if (d && d.attacker === myId()) flashHitmarker(d.headshot ? "head" : "hit"); });
+    ev.on("zombie:kill", function (d) { if (d && d.attacker === myId()) flashHitmarker("kill"); });
     ev.on("player:damage", function (d) {
       if (!d || d.attacker !== myId() || d.victim === myId()) return;
       flashHitmarker(d.headshot || (d.amount || 0) >= 60 ? "head" : "hit");
@@ -122,7 +125,7 @@
         victim ? victim.name : ("P" + d.victim),
         victim ? victim.team : -1,
         d.weapon,
-        { headshot: !!d.headshot, wallbang: !!(d.penetrated || d.wallbang), noscope: !!d.noscope },
+        { headshot: !!d.headshot, wallbang: !!(d.penetrated || d.wallbang), noscope: !!d.noscope, area: d.area || null, distance: d.distance || 0 },
         d.attacker === me || d.victim === me,
         myTeam()
       );

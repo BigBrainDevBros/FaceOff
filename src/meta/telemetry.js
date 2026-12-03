@@ -109,7 +109,7 @@
   function bind(ctx) {
     clearCallout();
     liveSession = null;
-    if (!ctx || ctx.gameMode === "zombie" || ctx.spectate || (ctx.params && ctx.params.has("auto"))) return;
+    if (!ctx || ctx.spectate || (ctx.params && ctx.params.has("auto"))) return;
     var ev = ctx.sim && ctx.sim.events;
     if (!ev || !ev.on) return;
     var myId = function () { return ctx.localId >= 0 ? ctx.localId : 0; };
@@ -156,6 +156,12 @@
       ws.ht++;
     });
 
+    ev.on("zombie:kill", function (d) {
+      if (!d || d.attacker !== myId()) return;
+      sess.kills++; sess.rd.kills++;
+      if (d.headshot) sess.headshots++;
+      var ws = wStat(d.weapon); ws.k++; if (d.headshot) ws.hs++;
+    });
     ev.on("player:death", function (d) {
       if (!d) return;
       var me = myId(), players = ctx.sim && ctx.sim.state && ctx.sim.state.players || [];

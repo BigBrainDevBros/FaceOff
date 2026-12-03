@@ -258,7 +258,7 @@
   }
 
   function bind(ctx) {
-    if (!ctx || ctx.gameMode === "zombie" || ctx.spectate || (ctx.params && ctx.params.has("auto"))) return;
+    if (!ctx || ctx.spectate || (ctx.params && ctx.params.has("auto"))) return;
     var ev = ctx.sim && ctx.sim.events;
     if (!ev || !ev.on) return;
     ensure();
@@ -280,6 +280,15 @@
       if (d.duration >= 0.4) addProgress("utility", 1);
     });
 
+    ev.on("zombie:kill", function (d) {
+      if (!d || d.attacker !== myId()) return;
+      addProgress("kills", 1);
+      if (d.headshot) addProgress("headshots", 1);
+      var w = d.weapon || "";
+      if (w === "ak47" || w === "m4a4") addProgress("rifle", 1);
+      else if (w === "usp" || w === "tec9" || w === "deagle") addProgress("pistol", 1);
+      else if (w === "awp") addProgress("sniper", 1);
+    });
     ev.on("player:death", function (d) {
       if (!d || d.attacker !== myId() || d.victim === myId()) return;
       addProgress("kills", 1);
