@@ -387,7 +387,7 @@ assert(dock.innerHTML.includes('Ctrl+K · F10'), 'Command Palette chip uses F10 
 M.onMatchStart(ctx);
 mockSim.events.emit('player:death', { attacker: 0, victim: 1, weapon: 'ak47', headshot: true, area: 'BUNKERS', distance: 18.4 });
 const kfArea = docBody.querySelector('.fm-kf');
-assert(!!kfArea && kfArea.innerHTML.includes('BUNKERS') && kfArea.innerHTML.includes('18m'), 'Kill-Feed surfaces map area and distance callout badge');
+assert(!!kfArea && kfArea.children.some(r => r.innerHTML.includes('BUNKERS') && r.innerHTML.includes('18m')), 'Kill-Feed surfaces map area and distance callout badge');
 const zCtx = { ...ctx, gameMode: 'zombie' };
 M.onMatchStart(zCtx);
 mockSim.events.emit('zombie:hit', { attacker: 0, headshot: true });
