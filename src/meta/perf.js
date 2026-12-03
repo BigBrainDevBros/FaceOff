@@ -192,7 +192,7 @@
       ensure();
       if (typeof window !== "undefined" && window.addEventListener) {
         window.addEventListener("keydown", function (ev) {
-          if (ev && ev.key === "F8" && !ev.repeat) {
+          if (ev && ev.key === "F8" && !ev.repeat && !(M.isTyping && M.isTyping())) {
             ev.preventDefault();
             toggleOverlay();
           }

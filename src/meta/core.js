@@ -24,14 +24,30 @@
   M.esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
 
   // ---- storage ---------------------------------------------------------------
+  var UNSAFE_KEYS = { __proto__: 1, constructor: 1, prototype: 1 };
   function load() {
     var d = null;
     try { d = JSON.parse(root.localStorage.getItem(KEY) || "null"); } catch (e) { d = null; }
     var out = JSON.parse(JSON.stringify(DEF)), k;
-    if (d && typeof d === "object") for (k in out) if (d[k] != null && typeof d[k] === typeof out[k]) out[k] = d[k];
+    if (d && typeof d === "object") {
+      for (k in out) if (d[k] != null && typeof d[k] === typeof out[k]) out[k] = d[k];
+      for (k in d) {
+        if (!Object.prototype.hasOwnProperty.call(d, k) || UNSAFE_KEYS[k] || k in out) continue;
+        if (d[k] !== undefined) out[k] = d[k];
+      }
+    }
     if (!Array.isArray(out.paints) || out.paints.indexOf("stock") < 0) out.paints = ["stock"].concat(Array.isArray(out.paints) ? out.paints : []);
     return out;
   }
+  M.isTyping = function () {
+    try {
+      var ae = typeof document !== "undefined" && document.activeElement;
+      if (!ae) return false;
+      var tn = String(ae.tagName || "").toUpperCase();
+      return tn === "INPUT" || tn === "TEXTAREA" || tn === "SELECT" || !!ae.isContentEditable;
+    } catch (e) { return false; }
+  };
+  M.load = load;
   M.data = load();
   M.save = function () { try { root.localStorage.setItem(KEY, JSON.stringify(M.data)); } catch (e) { /* private mode: keep it in memory */ } };
   M.today = function () { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); };
@@ -130,7 +146,7 @@
     var veil = M.el("div", "fm-veil clickable"), box = M.el("div", "fm-box", html);
     veil.appendChild(box);
     try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) {}
-    function close() { veil.remove(); document.removeEventListener("keydown", key, true); if (onClose) onClose(); }
+    var closed = false; function close() { if (closed) return; closed = true; veil.remove(); document.removeEventListener("keydown", key, true); if (onClose) onClose(); }
     function key(e) { if (e.code === "Escape") { e.stopPropagation(); e.preventDefault(); close(); } }
     veil.addEventListener("mousedown", function (e) { if (e.target === veil) close(); });
     ["mousedown", "mouseup", "click", "wheel", "keydown", "keyup"].forEach(function (n) { box.addEventListener(n, function (e) { e.stopPropagation(); }); });
@@ -141,7 +157,7 @@
   var toasts = 0;
   M.toast = function (text, ms) {
     var t = M.el("div", "fm-toast"); t.textContent = text;
-    t.style.top = (86 + toasts * 40) + "px"; toasts++;
+    t.style.top = (86 + Math.min(toasts, 4) * 40) + "px"; toasts++;
     document.body.appendChild(t);
     setTimeout(function () { t.classList.add("out"); }, ms || 2600);
     setTimeout(function () { t.remove(); toasts = Math.max(0, toasts - 1); }, (ms || 2600) + 450);

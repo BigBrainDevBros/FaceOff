@@ -27,9 +27,11 @@
     return M.data.combatux;
   }
 
-  var kfRoot = null, hmEl = null, hmTimer = 0;
+  var kfRoot = null, hmEl = null, hmTimer = 0, kfTimers = new Set();
+  function clearKfTimers() { kfTimers.forEach(function (id) { clearTimeout(id); }); kfTimers.clear(); }
 
   function clearAll() {
+    clearKfTimers();
     if (kfRoot) { kfRoot.remove(); kfRoot = null; }
     if (hmTimer) { clearTimeout(hmTimer); hmTimer = 0; }
     if (hmEl) { hmEl.remove(); hmEl = null; }
@@ -77,10 +79,13 @@
     );
     kfRoot.appendChild(row);
     while (kfRoot.children.length > 5) kfRoot.firstChild.remove();
-    setTimeout(function () {
+    var t1 = setTimeout(function () {
+      kfTimers.delete(t1);
       row.classList.add("out");
-      setTimeout(function () { if (row.parentNode) row.remove(); }, 280);
+      var t2 = setTimeout(function () { kfTimers.delete(t2); if (row.parentNode) row.remove(); }, 280);
+      kfTimers.add(t2);
     }, 4800);
+    kfTimers.add(t1);
   }
 
   function bind(ctx) {
@@ -96,7 +101,7 @@
     };
 
     ev.on("round:start", function () {
-      if (kfRoot) kfRoot.innerHTML = "";
+      clearKfTimers(); if (kfRoot) kfRoot.innerHTML = "";
     });
 
     ev.on("player:damage", function (d) {

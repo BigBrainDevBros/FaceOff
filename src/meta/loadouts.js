@@ -196,8 +196,10 @@
     return { ok: items.length > 0, bought: items };
   }
 
-  var qbarEl = null;
+  var qbarEl = null, autoTimer = 0;
+  function clearAuto() { if (autoTimer) { clearTimeout(autoTimer); autoTimer = 0; } }
   function clearBar() {
+    clearAuto();
     if (qbarEl) { qbarEl.remove(); qbarEl = null; }
   }
 
@@ -222,11 +224,20 @@
       var rc = presetCost(st.lastRound, ctx.sim);
       html += "<button data-slot='3'" + (me.money < rc ? " class='short'" : "") + "><b>F4</b>" + T("重购", "Rebuy") + " <em>$" + rc + "</em></button>";
     }
+    var refOffer = null;
+    try { refOffer = typeof ctx.sim.refundable === "function" ? ctx.sim.refundable(me) : null; } catch (e) { refOffer = null; }
+    if (refOffer && refOffer.ok) {
+      html += "<button data-refund='1' style='border-color:#F2BD4B'><b>R</b>" + T("退枪", "Refund") + " <em>+$" + refOffer.refund + "</em></button>";
+    }
     if (!qbarEl) {
       qbarEl = M.el("div", "fm-qbuy clickable", html);
       qbarEl.addEventListener("click", function (ev) {
         var b = ev.target.closest("button");
-        if (b && b.dataset.slot != null) executePreset(+b.dataset.slot, M.ctx);
+        if (!b) return;
+        if (b.dataset.refund === "1" && M.ctx && M.ctx.input && M.ctx.input.queueBuy) {
+          M.ctx.input.queueBuy("!refund");
+          M.sfx("select");
+        } else if (b.dataset.slot != null) executePreset(+b.dataset.slot, M.ctx);
       });
       document.body.appendChild(qbarEl);
     } else if (qbarEl._sig !== html) {
@@ -325,8 +336,9 @@
     ev.on("round:start", function () {
       roundBuys = { primary: "", secondary: "", armor: "", attach: "", util: [] };
       var st = ensure();
+      clearAuto();
       if (st.autoBuy >= 1 && st.autoBuy <= 4) {
-        setTimeout(function () { executePreset(st.autoBuy - 1, ctx); }, 250);
+        autoTimer = setTimeout(function () { autoTimer = 0; executePreset(st.autoBuy - 1, ctx); }, 250);
       }
     });
   }
@@ -346,7 +358,7 @@
       ensure();
       if (typeof window !== "undefined" && window.addEventListener) {
         window.addEventListener("keydown", function (ev) {
-          if (!ev || ev.repeat) return;
+          if (!ev || ev.repeat || (M.isTyping && M.isTyping())) return;
           var idx = ev.key === "F1" ? 0 : ev.key === "F2" ? 1 : ev.key === "F3" ? 2 : ev.key === "F4" ? 3 : -1;
           if (idx >= 0 && M.ctx && M.ctx.game && M.ctx.game.inMatch) {
             ev.preventDefault();

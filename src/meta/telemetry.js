@@ -309,7 +309,7 @@
       ensureStore();
       if (typeof window !== "undefined" && window.addEventListener) {
         window.addEventListener("keydown", function (ev) {
-          if (ev && ev.key === "F6" && !ev.repeat) {
+          if (ev && ev.key === "F6" && !ev.repeat && !(M.isTyping && M.isTyping())) {
             ev.preventDefault();
             open(0);
           }

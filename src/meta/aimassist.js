@@ -225,7 +225,7 @@
       ensure();
       if (typeof window !== "undefined" && window.addEventListener) {
         window.addEventListener("keydown", function (ev) {
-          if (ev && ev.key === "F7" && !ev.repeat) {
+          if (ev && ev.key === "F7" && !ev.repeat && !(M.isTyping && M.isTyping())) {
             ev.preventDefault();
             open();
           }
