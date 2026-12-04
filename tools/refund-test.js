@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 1v1 refund (bundle patches P29/P30): buy a gun, refund it during buy time.
+// 1v1 refund (bundle patch P29): buy a gun, refund it during buy time.
 // usage: node tools/refund-test.js [--game build/unpacked/assets/game.js]
 const fs = require('fs'), os = require('os'), path = require('path');
 const args = process.argv.slice(2);
@@ -22,7 +22,8 @@ const ev = []; sim.events.on('eco:refund', (e) => ev.push(e));
 const failed = []; sim.events.on('eco:buyFailed', (e) => failed.push(e));
 step(); step();
 eq(sim.state.match.phase, 'buy', 'round starts in buy time');
-ok(typeof sim.refundable === 'function', 'sim.refundable exposed');
+sim.refundable = sim.state._foRf;
+ok(typeof sim.refundable === 'function', 'refund check exposed as state._foRf');
 p.money = 16000;
 const pistol = p.inv.secondary;
 step(['!refund']);

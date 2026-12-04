@@ -539,24 +539,72 @@ function Rt(I,$){if(_foMc&&_foMc.buy)return void _foMc.buy(Ze,I,$);let Y=ZS(I,$,
 After:
 
 ```js
-function _foRfAdd(I,e){let L=I._fr;(!L||L.r!==y.match.round)&&(L={r:y.match.round,l:[]},Object.defineProperty(I,"_fr",{value:L,writable:!0,configurable:!0,enumerable:!1})),L.l.push(e),L.l.length>8&&L.l.shift()}function _foRfFind(I){if(!I||!I.alive)return{ok:!1,reason:"dead"};if(y.match.phase!=="buy")return{ok:!1,reason:"phase"};if(!_foCanBuy(y.match.gameMode||gm))return{ok:!1,reason:"mode"};if(!C(I))return{ok:!1,reason:"zone"};let L=I._fr;if(L&&L.r===y.match.round)for(let i=L.l.length-1;i>=0;i--){let e=L.l[i],a=I.ammo[e.w],d=n.weapons[e.w];if(I.inv[e.k]===e.w&&a&&d&&a.mag===d.mag&&a.reserve===d.reserve)return{ok:!0,i,item:e.w,slot:e.k,refund:e.p}}return{ok:!1,reason:"nothing"}}function _foRf(I){let f=_foRfFind(I);if(!f.ok)return void x("eco:buyFailed",{playerId:I.id,item:"!refund",reason:f.reason});let e=I._fr.l.splice(f.i,1)[0];Eh(I,e.k),I.money=Math.min(l.maxMoney??1e9,I.money+e.p);let j=e.d>=0?y.drops.findIndex(D=>D.id===e.d):-1;j>=0?Ye(I,j):I.slot===e.k&&te(I,I.inv.primary?"primary":I.inv.secondary?"secondary":"knife",!0),x("eco:refund",{playerId:I.id,item:e.w,refund:e.p,money:I.money,restored:j>=0})}function Rt(I,$){if(_foMc&&_foMc.buy)return void _foMc.buy(Ze,I,$);if($==="!refund")return void _foRf(I);let Y=ZS(I,$,n,J(I)),_od=null;Y.ok?(Y.dropped&&(_od=Ne(Y.dropped,I.pos,!0)),(Y.item.kind==="primary"||Y.item.kind==="secondary")&&_foRfAdd(I,{w:Y.item.id,k:Y.item.kind,p:Y.price,d:_od?_od.id:-1}),x("eco:buy",{playerId:I.id,item:$,cost:Y.price,money:I.money}),
+function _foRfAdd(I,e){let L=I._fr;(!L||L.r!==y.match.round)&&(L={r:y.match.round,l:[]},Object.defineProperty(I,"_fr",{value:L,writable:!0,configurable:!0,enumerable:!1})),L.l.push(e),L.l.length>8&&L.l.shift()}function _foRfFind(I){if(!I||!I.alive)return{ok:!1,reason:"dead"};if(y.match.phase!=="buy")return{ok:!1,reason:"phase"};if(!_foCanBuy(y.match.gameMode||gm))return{ok:!1,reason:"mode"};if(!C(I))return{ok:!1,reason:"zone"};let L=I._fr;if(L&&L.r===y.match.round)for(let i=L.l.length-1;i>=0;i--){let e=L.l[i],a=I.ammo[e.w],d=n.weapons[e.w];if(I.inv[e.k]===e.w&&a&&d&&a.mag===d.mag&&a.reserve===d.reserve)return{ok:!0,i,item:e.w,slot:e.k,refund:e.p}}return{ok:!1,reason:"nothing"}}function _foRf(I){let f=_foRfFind(I);if(!f.ok)return void x("eco:buyFailed",{playerId:I.id,item:"!refund",reason:f.reason});let e=I._fr.l.splice(f.i,1)[0];Eh(I,e.k),I.money=Math.min(l.maxMoney??1e9,I.money+e.p);let j=e.d>=0?y.drops.findIndex(D=>D.id===e.d):-1;j>=0?Ye(I,j):I.slot===e.k&&te(I,I.inv.primary?"primary":I.inv.secondary?"secondary":"knife",!0),x("eco:refund",{playerId:I.id,item:e.w,refund:e.p,money:I.money,restored:j>=0})}Object.defineProperty(y,"_foRf",{value:_foRfFind,enumerable:!1,configurable:!0});function Rt(I,$){if(_foMc&&_foMc.buy)return void _foMc.buy(Ze,I,$);if($==="!refund")return void _foRf(I);let Y=ZS(I,$,n,J(I)),_od=null;Y.ok?(Y.dropped&&(_od=Ne(Y.dropped,I.pos,!0)),(Y.item.kind==="primary"||Y.item.kind==="secondary")&&_foRfAdd(I,{w:Y.item.id,k:Y.item.kind,p:Y.price,d:_od?_od.id:-1}),x("eco:buy",{playerId:I.id,item:$,cost:Y.price,money:I.money}),
 ```
 
-Why: CS2-style refund. Every gun bought through the normal buy path is written to a small per-player ledger for the current round (`I._fr`, a non-enumerable property, so state hashes, snapshots and the regression baseline never see it). The buy id `!refund` gives back the newest gun of that ledger that is still in its slot and has never been fired (magazine and reserve still full), at the price paid, during buy time inside the buy zone. If the purchase had pushed an older gun onto the ground and that gun is still there, it is put back in the hand. Zombie mode keeps its own buy hook (`_foMc.buy`, src/zombie/shop.js), so this only runs in the buying 1v1 / team modes. Nothing changes unless `!refund` is sent.
+Why: CS2-style refund. Every gun bought through the normal buy path is written to a small per-player ledger for the current round (`I._fr`, a non-enumerable property, so state hashes, snapshots and the regression baseline never see it). The buy id `!refund` gives back the newest gun of that ledger that is still in its slot and has never been fired (magazine and reserve still full), at the price paid, during buy time inside the buy zone. If the purchase had pushed an older gun onto the ground and that gun is still there, it is put back in the hand. Zombie mode keeps its own buy hook (`_foMc.buy`, src/zombie/shop.js), so this only runs in the buying 1v1 / team modes. Nothing changes unless `!refund` is sent. The same check is reachable read-only as `sim.state._foRf(player)` (non-enumerable) so the buy menu (src/meta/refund.js) only shows its button when the command would succeed.
 
-### P30. Expose the refund check to the client
+### P31. Bots spray into smoke less often
 
 Before:
 
 ```js
-_foMc&&_foMc.init&&_foMc.init(Ze);return Ge($e),Ze}
+gn={pro:.78,hard:.55,normal:.15}[t]||0
 ```
 
 After:
 
 ```js
-Ze.refundable=_foRfFind;_foMc&&_foMc.init&&_foMc.init(Ze);return Ge($e),Ze}
+gn={pro:.4,hard:.25,normal:.1}[t]||0
 ```
 
-Why: The buy menu (src/meta/refund.js) asks the sim the same question the refund command does, so its button only shows when the command would succeed. Read-only.
+Why: Hard and pro bots answered almost every lost sight or heard step with a burst into the smoke (55% / 78%), which players read as bots locking on through smoke. Now 25% / 40% (normal 10%).
+
+### P32. Smoke sprays aim at an area, not at you
+
+Before:
+
+```js
+let qt=t==="pro"?.28:t==="hard"?.38:.65,ys=[D[0]+(h.next()-.5)*2*qt,D[1]+(h.next()-.5)*.35,D[2]+(h.next()-.5)*2*qt]
+```
+
+After:
+
+```js
+let qt=t==="pro"?1.1:t==="hard"?1.3:1.6,ys=[D[0]+(h.next()-.5)*2*qt,D[1]+(h.next()-.5)*.8,D[2]+(h.next()-.5)*2*qt]
+```
+
+Why: The point a bot sprays into smoke was within 28 cm (pro) of the last known position, so the burst landed on the player. It is now anywhere within about 1.1 / 1.3 / 1.6 m (pro / hard / normal) sideways and 40 cm up or down: a guess, the way a person sprays a smoke.
+
+### P33. Shorter smoke sprays
+
+Before:
+
+```js
+shots:Te.auto?Math.round(v([3,t==="pro"?6:5])):1,startShots:g.myShots,smoke:!0
+```
+
+After:
+
+```js
+shots:Te.auto?Math.round(v([2,4])):1,startShots:g.myShots,smoke:!0
+```
+
+Why: A smoke spray is 2-4 shots (was 3-6).
+
+### P34. Sounds from inside a smoke are harder to place
+
+Before:
+
+```js
+R=(U,q=1)=>{let me=h.next()*Math.PI*2,ge=u.hearError*q*h.next();
+```
+
+After:
+
+```js
+R=(U,q=1)=>{let me=h.next()*Math.PI*2,ge=(r.smokes.some(S=>(U[0]-S.pos[0])**2+(U[1]+1-S.pos[1])**2+(U[2]-S.pos[2])**2<S.radius*S.radius)?Math.max(u.hearError*3,2.5):u.hearError)*q*h.next();
+```
+
+Why: A step or shot heard from inside a smoke is placed with three times the bot's usual hearing error (at least 2.5 m), so a sharp-eared pro bot no longer knows exactly where in the smoke you are.
 

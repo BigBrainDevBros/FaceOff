@@ -2,7 +2,7 @@
  * src/meta/refund.js - "refund" in the 1v1 buy menu.
  *
  * The sim keeps a per-round list of the guns a player bought (bundle patch P29). While
- * the buy menu is open this module asks the sim (sim.refundable, patch P30) whether the
+ * the buy menu is open this module asks the sim (sim.state._foRf, patch P29) whether the
  * newest of them can still be refunded: buy time, inside the buy zone, still in its slot
  * and never fired. If so, a button appears in the menu footer; it, the R key, or a right
  * click on that gun's cell sends the buy id "!refund". The full price comes back and a
@@ -15,7 +15,7 @@
   var btn = null, offer = null, sig = "", bound = null;
 
   function live(ctx) {
-    return !!(ctx && ctx.hud && ctx.hud.buyOpen && ctx.sim && ctx.gameMode !== "zombie" && typeof ctx.sim.refundable === "function");
+    return !!(ctx && ctx.hud && ctx.hud.buyOpen && ctx.sim && ctx.gameMode !== "zombie" && typeof ctx.sim.state._foRf === "function");
   }
   function gunName(ctx, id) {
     var d = ctx.DATA && ctx.DATA.weapons && ctx.DATA.weapons[id];
@@ -55,7 +55,7 @@
     if (!live(ctx)) { offer = null; if (btn) btn.style.display = "none"; return; }
     var me = ctx.local && ctx.local();
     var r = null;
-    try { r = me ? ctx.sim.refundable(me) : null; } catch (e) { r = null; }
+    try { r = me ? ctx.sim.state._foRf(me) : null; } catch (e) { r = null; }
     offer = r && r.ok ? r : null;
     var b = ensure(ctx);
     if (!b) return;
