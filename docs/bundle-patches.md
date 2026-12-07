@@ -1,4 +1,4 @@
-# Bundle patches (build/unpacked/assets/game.js)
+# Bundle Patches (`build/unpacked/assets/game.js`)
 
 Base: build/base/game.js (pristine). All patches are on line 4256 (the simulation line) and lie inside the headless slice `var Nr={` .. `var av={`. Each is a single unique-string replacement; replay them in order. A replay script equivalent to this document is a simple loop of `assert s.count(before)==1; s=s.replace(before,after)`.
 
@@ -201,7 +201,7 @@ nextId:1,mode:s},v=[];_foMc&&(y.enemies=[]);
 
 Why: Task 4. `state.enemies=[]` exists only in zombie mode so the 1v1 state/snapshot shape is unchanged.
 
-# Round 2 (zombie mode)
+# Round 2 (Zombie Mode)
 
 Source of truth: `tools/bundle-patches.js` (applied by `node tools/apply-patches.js`, whole rebuild by `tools/build-zombie.sh`). The section below is generated from it by `node tools/apply-patches.js --doc`; do not edit it by hand. Every new branch is gated by `_foMc` (zombie ModeConfig active), `gm==="zombie"` or `st.enemies` (zombie-only state key), so classic/mirror/escalation run the old code; `node tools/regress.js --check` and `--check --with-zombie` prove it on 9 full matches.
 

@@ -1,4 +1,4 @@
-# cleanup candidates
+# Cleanup Candidates
 
 Suspected dead config and assets. Nothing here has been deleted. Evidence comes from
 grepping the pristine `build/base/game.js` (identical to the unpacked `assets/game.js` of
@@ -7,7 +7,7 @@ sim/config bundle, 4746 = renderer/animation), so anchors are given as unique st
 search for. Every item needs a manual confirmation (including the regress harness
 `node tools/regress.js --check`) before removal.
 
-## 1. old-mode config in the sim data (line 4256)
+## 1. Old-Mode Config In The Sim Data (Line 4256)
 
 The block after `winRounds:Nr.rules.winRounds,maxRounds:...` is a leftover of the earlier
 asymmetric "blackout / switch" mode:
@@ -25,7 +25,7 @@ asymmetric "blackout / switch" mode:
 - Map loader `Td(n)` still accepts `n.format==="blackout-map/1"` besides `"duel-map/1"`.
   Keep unless map files are confirmed to be all `duel-map/1`.
 
-## 2. role skills (line 4256)
+## 2. Role Skills (Line 4256)
 
 - The role factory sets every role to `accessory:"role_"+n` and
   `skill:{id:"none",name:"",charges:0,duration:0,speedMul:1,radius:0,revealTime:0,width:0,height:0,placeDistance:0,placeRange:0}`.
@@ -36,7 +36,7 @@ asymmetric "blackout / switch" mode:
   attacker/defender/wire roles. `wire` has an empty display name. Check whether `wire`
   is referenced anywhere beyond this table.
 
-## 3. role_anchor models
+## 3. Role Anchor Models (`role_anchor`)
 
 - `assets/models/role_anchor.glb` (160 KB) and `role_anchor_lod1.glb` (79 KB): referenced via
   `kit:"role_anchor"` in `ht.models` and `mk=()=>ht.models.kit||"role_anchor"`, and loaded
@@ -45,7 +45,7 @@ asymmetric "blackout / switch" mode:
   the anchor kit is shipped. If accessories are no longer shown for 1v1 modes, both files
   and the `Cs` / `mk` code are removable (verify visually first).
 
-## 4. unused animation clips in assets/models/operator_animated.glb (2.0 MB)
+## 4. Unused Animation Clips In `assets/models/operator_animated.glb` (2.0 MB)
 
 The GLB contains 41 clips (read from its JSON chunk). Game code builds clip names as
 `weapon.anim + "_" + state` (for example `v+"_CrouchIdle"` / `v+"_CrouchWalk"` near
@@ -66,14 +66,14 @@ states each). Removing clips requires re-exporting the GLB; `assets/models/anim/
 and `sockets_viewer.json` (loaded via `ht.models.speeds` / `sockets`) may hold entries
 keyed by the same clip names and should be pruned in step.
 
-## 5. unreferenced or suspicious weapon models
+## 5. Unreferenced Or Suspicious Weapon Models
 
 Models in `assets/models/`: `rifle_dmr.glb`, `rifle_ar.glb`, `sniper.glb`, `mac10.glb`,
 `deagle.glb`, `pistol.glb`, `knife.glb`. Weapon data uses `model:"..."` names; check each
 file name against `model:"` values (for example `rifle_dmr` pairs with the unused DMR
 animation prefix). Not verified here beyond the animation analysis.
 
-## 6. other
+## 6. Other
 
 - `helmet_lod1.glb`, `operator_lod1.glb`: used (`files:{operator:"operator_lod1",helmet:"helmet_lod1",kitSuffix:"_lod1"}`),
   keep.

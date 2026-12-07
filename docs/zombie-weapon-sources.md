@@ -1,4 +1,4 @@
-# CS2 base stats: Negev and P90
+# CS2 Base Stats: Negev And P90
 
 Researched 2026-11-28. Values are base (unarmored body-shot) stats. "not found" = no source gave it.
 
@@ -19,7 +19,7 @@ Researched 2026-11-28. Values are base (unarmored body-shot) stats. "not found" 
 | Crouching inaccuracy | 0.0076 | 0.0102 | [5] only |
 | Moving/running inaccuracy | 0.159 | 0.031 | [5] only; labelled "moving" |
 
-## Negev spray behavior
+## Negev Spray Behavior
 - Qualitative: very inaccurate at the start of continuous fire, then recoil settles and the stream stays tight until the trigger is released ([5], [6], [7]).
 - Duration: [5] says "after about one second" of continuous fire (about 13 shots at 800 RPM). The Fandom wiki ([6]) says recoil is eliminated "after the first 15 rounds" in its body text, but its overview cites the first 10 shots. Rough answer: about 10-15 shots, about 1 s. No datamined numeric curve was found.
 - Also: 150 units/s run speed drops to about 75 while firing (CS:GO figure, [6]).
