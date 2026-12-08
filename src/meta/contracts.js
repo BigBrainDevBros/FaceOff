@@ -24,7 +24,9 @@
     ".fm-ct-btn{padding:6px 11px;border:2px solid #000;background:#1D3252;color:#F2EBDC;font:800 12px/1 system-ui,sans-serif;cursor:pointer}",
     ".fm-ct-btn.claim{background:#2FE0CF;color:#08121E}",
     ".fm-ct-btn.reroll{background:#23334E;color:#BFD3EA;font-size:11px;padding:5px 8px}",
-    ".fm-ct-btn:disabled{opacity:.45;cursor:default}"
+    ".fm-ct-btn:disabled{opacity:.45;cursor:default}",
+    ".fm-ct-trial{background:linear-gradient(135deg,#162844,#102136);border:2px solid #F2BD4B;padding:11px 13px;margin-bottom:10px;display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center}",
+    ".fm-ct-seed{font:800 10px/1 system-ui,sans-serif;padding:3px 6px;background:rgba(242,189,75,.18);color:#F2BD4B;letter-spacing:.1em;margin-left:6px}"
   ].join("");
 
   var DAILY_POOL = [
@@ -45,6 +47,35 @@
     { id: "w_dmg",     stat: "damage",    target: 6500, reward: 190, zh: "重装输出",     en: "Heavy Ordnance",        dzh: "本周累计造成 {n} 点战斗伤害", den: "Deal {n} total damage this week" },
     { id: "w_awp",     stat: "sniper",    target: 12,   reward: 230, zh: "远程威慑",     en: "Sniper Discipline",     dzh: "本周使用 AWP 淘汰 {n} 名对手",den: "Score {n} AWP eliminations this week" }
   ];
+
+  var TRIAL_MAPS = ["range", "depot", "skyline", "patio"];
+  var TRIAL_WEAPONS = [
+    { id: "ak47",   zh: "AK-47",  en: "AK-47",  target: 5 },
+    { id: "m4a4",   zh: "M4A4",   en: "M4A4",   target: 5 },
+    { id: "awp",    zh: "AWP",    en: "AWP",    target: 3 },
+    { id: "deagle", zh: "沙鹰",   en: "Deagle", target: 4 },
+    { id: "mac10",  zh: "MAC-10", en: "MAC-10", target: 5 }
+  ];
+
+  function buildDailyTrial(day) {
+    var h = hashStr("fo-trial-" + day);
+    var map = TRIAL_MAPS[h % TRIAL_MAPS.length];
+    var wep = TRIAL_WEAPONS[(h >>> 4) % TRIAL_WEAPONS.length];
+    var seed = (h & 0xFFFF).toString(16).toUpperCase().padStart(4, "0");
+    return {
+      id: "trial_" + day,
+      seed: seed,
+      map: map,
+      weapon: wep.id,
+      wepZh: wep.zh,
+      wepEn: wep.en,
+      stat: "trial",
+      target: wep.target,
+      reward: 90,
+      prog: 0,
+      claimed: false
+    };
+  }
 
   function hashStr(s) {
     var h = 2166136261 >>> 0;
@@ -95,6 +126,11 @@
       c.day = day;
       c.rerollsLeft = 1;
       c.daily = pickUnique(DAILY_POOL, 3, "fo-d-" + day);
+      c.trial = buildDailyTrial(day);
+      changed = true;
+    }
+    if (!c.trial || c.trial.id !== "trial_" + day) {
+      c.trial = buildDailyTrial(day);
       changed = true;
     }
     if (c.week !== week || !Array.isArray(c.weekly) || c.weekly.length !== 2) {
@@ -108,7 +144,7 @@
 
   function allActive() {
     var c = ensure();
-    return c.daily.concat(c.weekly);
+    return (c.trial ? [c.trial] : []).concat(c.daily, c.weekly);
   }
 
   function summary() {
@@ -136,14 +172,14 @@
     }
     if (dirty) M.save();
     for (var j = 0; j < newlyDone.length; j++) {
-      var tpl = findTpl(newlyDone[j].id);
-      if (tpl) {
-        M.toast(M.fmt(T("契约完成：{name}（+{r} 弹壳待领）", "Contract Complete: {name} (+{r} Shells ready)"), {
-          name: T(tpl.zh, tpl.en),
-          r: newlyDone[j].reward
-        }));
-        M.sfx("select");
-      }
+      var item = newlyDone[j];
+      var tpl = findTpl(item.id);
+      var label = tpl ? T(tpl.zh, tpl.en) : (item.stat === "trial" ? T("每日种子试炼", "Daily Seeded Trial") : item.id);
+      M.toast(M.fmt(T("契约完成：{name}（+{r} 弹壳待领）", "Contract Complete: {name} (+{r} Shells ready)"), {
+        name: label,
+        r: item.reward
+      }));
+      M.sfx("select");
     }
   }
 
@@ -223,11 +259,27 @@
 
   function open() {
     var dlg = M.modal("");
+    function renderTrial(tr) {
+      if (!tr) return "";
+      var pct = Math.min(100, Math.round((tr.prog / Math.max(1, tr.target)) * 100));
+      var ready = tr.prog >= tr.target && !tr.claimed;
+      var btn = ready
+        ? "<button class='fm-ct-btn claim' data-claim='" + M.esc(tr.id) + "'>" + T("领取", "CLAIM") + " +" + tr.reward + "</button>"
+        : tr.claimed
+          ? "<button class='fm-ct-btn' disabled>" + T("已领取", "CLAIMED") + "</button>"
+          : "";
+      return "<div class='fm-ct-trial" + (ready ? " done" : tr.claimed ? " claimed" : "") + "'>" +
+        "<div><div class='fm-ct-title'>" + T("每日种子试炼", "Daily Seeded Trial") + "<span class='fm-ct-seed'>SEED #" + M.esc(tr.seed) + "</span></div>" +
+        "<div class='fm-ct-desc'>" + M.esc(M.fmt(T("在 {m} 地图或使用 {w} 完成 {n} 次淘汰", "Score {n} eliminations on {m} or with {w}"), { m: tr.map.toUpperCase(), w: T(tr.wepZh, tr.wepEn), n: tr.target })) + "</div></div>" +
+        "<div class='fm-ct-acts'><div class='fm-ct-meta'>" + Math.floor(tr.prog) + "/" + tr.target + " · +" + tr.reward + "</div>" + btn + "</div>" +
+        "<div class='fm-ct-bar'><i style='width:" + pct + "%'></i></div></div>";
+    }
     function draw() {
       var c = ensure(), sum = summary();
       var html =
         "<h2>" + T("战术契约", "Tactical Contracts") + "<small>CONTRACTS</small></h2>" +
         "<p>" + T("完成每日与每周战术目标即可领取弹壳奖励，每日可免费刷新 1 次未完成契约。", "Complete Daily and Weekly tactical objectives to earn Shells. You get 1 free Daily reroll per day.") + "</p>" +
+        renderTrial(c.trial) +
         "<div class='fm-ct-sec'><span>" + T("每日契约", "DAILY CONTRACTS") + " · " + M.esc(c.day) + "</span>" +
         "<span>" + M.fmt(T("免费刷新：{n}", "FREE REROLL: {n}"), { n: c.rerollsLeft | 0 }) + "</span></div>" +
         "<div class='fm-ct-list'>" + c.daily.map(function (it) { return renderItem(it, true, c.rerollsLeft | 0); }).join("") + "</div>" +
@@ -280,6 +332,13 @@
       if (d.duration >= 0.4) addProgress("utility", 1);
     });
 
+    function checkTrialKill(weapon) {
+      var tr = ensure().trial;
+      if (!tr || tr.claimed || tr.prog >= tr.target) return;
+      if (weapon === tr.weapon || (ctx.mapId && String(ctx.mapId).toLowerCase() === tr.map)) {
+        addProgress("trial", 1);
+      }
+    }
     ev.on("zombie:kill", function (d) {
       if (!d || d.attacker !== myId()) return;
       addProgress("kills", 1);
@@ -288,6 +347,7 @@
       if (w === "ak47" || w === "m4a4") addProgress("rifle", 1);
       else if (w === "usp" || w === "tec9" || w === "deagle") addProgress("pistol", 1);
       else if (w === "awp") addProgress("sniper", 1);
+      checkTrialKill(w);
     });
     ev.on("player:death", function (d) {
       if (!d || d.attacker !== myId() || d.victim === myId()) return;
@@ -298,6 +358,7 @@
       if (w === "ak47" || w === "m4a4") addProgress("rifle", 1);
       else if (w === "usp" || w === "tec9" || w === "deagle") addProgress("pistol", 1);
       else if (w === "awp") addProgress("sniper", 1);
+      checkTrialKill(w);
     });
 
     ev.on("round:end", function (d) {
@@ -317,6 +378,7 @@
     reroll: reroll,
     summary: summary,
     addProgress: addProgress,
+    dailyTrial: function () { return ensure().trial; },
     DAILY_POOL: DAILY_POOL,
     WEEKLY_POOL: WEEKLY_POOL
   };

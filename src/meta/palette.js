@@ -28,7 +28,11 @@
     }
     if (M.contracts) {
       var cs = M.contracts.summary();
+      var tr = M.contracts.dailyTrial && M.contracts.dailyTrial();
       add("contracts", "战术契约", "Tactical Contracts", "查看每日与每周目标并领取弹壳", "View Daily & Weekly objectives and claim Shells", "", cs.claimable > 0 ? cs.claimable + " READY" : cs.done + "/" + cs.total, function () { M.contracts.open(); });
+      if (tr) {
+        add("daily_trial", "每日种子试炼", "Daily Seeded Trial", "查看今日固定种子地图与武器挑战", "View today's shared-seed map and weapon trial", "", "SEED #" + tr.seed, function () { M.contracts.open(); });
+      }
       if (cs.claimable > 0) {
         add("claim_all", "一键领取所有契约奖励", "Claim All Contract Rewards", "立即领取全部已完成契约的弹壳", "Immediately claim all completed contract Shells", "", "+" + cs.claimable, function () {
           var r = M.contracts.claimAll();

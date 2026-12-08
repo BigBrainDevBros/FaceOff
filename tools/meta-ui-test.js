@@ -430,5 +430,14 @@ assert(!docBody.querySelector('.fm-rrecap'), 'Post-Round Tactical Recap cleans u
 const palWithCx = M.palette.buildActions();
 assert(palWithCx.some(a => a.id === 'toggle_round_recap') && palWithCx.some(a => a.id === 'toggle_audio_cues'), 'Command Palette exposes Round Recap and Tactical Audio Cues toggles');
 
+// 19. Daily Seeded Arena Trial (Shared Seed, Progress & Claim)
+const trial = M.contracts.dailyTrial();
+assert(!!trial && /^[0-9A-F]{4}$/.test(trial.seed) && trial.reward === 90, 'Daily Seeded Trial generates deterministic 4-char hex seed and +90 Shells reward');
+const shBeforeTrial = M.data.shells;
+M.contracts.addProgress('trial', trial.target);
+const trClaim = M.contracts.claim(trial.id);
+assert(trClaim.ok && M.data.shells === shBeforeTrial + 90, 'Completing and claiming Daily Seeded Trial awards +90 Shells');
+assert(M.palette.buildActions().some(a => a.id === 'daily_trial'), 'Command Palette exposes Daily Seeded Trial shortcut');
+
 console.log(`meta-ui-test: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);
