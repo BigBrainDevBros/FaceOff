@@ -61,6 +61,21 @@
       add("perf", "性能监控与自适应画质", "Performance & Auto-Quality", "查看 FPS/P95 统计并配置动态画质", "Inspect FPS/P95 stats and adaptive quality scaling", "F8", pf.autoQuality ? "AUTO" : "MANUAL", function () { M.perf.open(); });
       add("toggle_perf", "切换性能悬浮窗", "Toggle Performance Overlay", "显示或隐藏左上角 FPS 与渲染负载", "Show or hide top-left FPS and render telemetry", "F8", pf.overlay ? "ON" : "OFF", function () { M.perf.toggleOverlay(); });
     }
+    if (M.combatux) {
+      var cx = M.combatux.ensure();
+      add("toggle_round_recap", "切换回合战术简报", "Toggle Post-Round Tactical Recap", "回合结束时显示伤害、爆头与暴露决胜简报", "Show damage, headshots, and Expose-Flip banner at round end", "", cx.roundRecap ? "ON" : "OFF", function () {
+        var c = M.combatux.ensure();
+        c.roundRecap = !c.roundRecap;
+        M.save();
+        M.toast(c.roundRecap ? T("回合战术简报：已开启", "Round Recap: Enabled") : T("回合战术简报：已关闭", "Round Recap: Disabled"));
+      });
+      add("toggle_audio_cues", "切换命中与暴露音效", "Toggle Tactical Audio Cues", "切换爆头、击杀与 20 秒位置暴露提示音", "Toggle procedural headshot, kill, and Expose audio cues", "", cx.audioCues ? "ON" : "OFF", function () {
+        var c = M.combatux.ensure();
+        c.audioCues = !c.audioCues;
+        M.save();
+        M.toast(c.audioCues ? T("战术提示音：已开启", "Tactical Audio Cues: Enabled") : T("战术提示音：已关闭", "Tactical Audio Cues: Disabled"));
+      });
+    }
     if (M.skins) {
       add("wardrobe", "武器衣柜（涂装与刀具）", "Wardrobe (Paints & Knives)", "解锁与装备枪械涂装和刀具", "Unlock and equip gun paints and knives", "", (M.data.shells | 0) + " SH", function () { M.skins.open(); });
     }

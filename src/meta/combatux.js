@@ -1,11 +1,12 @@
 /*
  * src/meta/combatux.js - In-match Tactical Kill-Feed (top-right, team-colored
- * with [HS]/[WB]/[NS] badges) and responsive SVG Hitmarker / Kill-Confirm
- * crosshair feedback. Purely read-only sim.events listener.
+ * with [HS]/[WB]/[NS] badges), responsive SVG Hitmarker / Kill-Confirm
+ * crosshair feedback, Post-Round Tactical Recap with Expose-Flip indicator,
+ * and optional procedural Web Audio cues. Purely read-only sim.events listener.
  */
 (function (root) {
   "use strict";
-  var M = root._foM;
+  var M = root._foM, T = M.T;
 
   var CSS = [
     ".fm-kf{position:fixed;right:16px;top:98px;z-index:8750;pointer-events:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:340px}",
@@ -17,28 +18,82 @@
     ".fm-kf-b{font-size:10px;padding:1px 4px;background:#F04747;color:#fff;font-weight:900}",
     ".fm-kf-b.wb{background:#F2BD4B;color:#09101C}",
     ".fm-hm{position:fixed;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;z-index:8860;pointer-events:none;opacity:0;transform:scale(.85);transition:opacity .08s,transform .08s}",
-    ".fm-hm.on{opacity:1;transform:scale(1)}.fm-hm.kill{transform:scale(1.22)}"
+    ".fm-hm.on{opacity:1;transform:scale(1)}.fm-hm.kill{transform:scale(1.22)}",
+    ".fm-rrecap{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:8780;pointer-events:none;display:flex;align-items:center;gap:12px;padding:8px 14px;background:rgba(9,16,28,.92);border:1.5px solid #000;border-bottom:3px solid #2FE0CF;color:#F2EBDC;font:700 12px/1.2 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.45)}",
+    ".fm-rrecap.loss{border-bottom-color:#F26B5B}",
+    ".fm-rrecap-res{font-weight:900;letter-spacing:.08em;color:#2FE0CF}.fm-rrecap.loss .fm-rrecap-res{color:#F26B5B}",
+    ".fm-rrecap-stat{color:#BFD3EA;font-weight:600}.fm-rrecap-stat b{color:#F2EBDC;font-weight:800}",
+    ".fm-rrecap-exp{font-size:10px;padding:2px 6px;background:rgba(242,189,75,.2);border:1px solid #F2BD4B;color:#F2BD4B;font-weight:900;letter-spacing:.08em}"
   ].join("");
 
   function ensure() {
     if (!M.data.combatux || typeof M.data.combatux !== "object") {
-      M.data.combatux = { killFeed: true, hitmarker: true };
+      M.data.combatux = { killFeed: true, hitmarker: true, roundRecap: true, audioCues: true };
     }
+    if (typeof M.data.combatux.killFeed !== "boolean") M.data.combatux.killFeed = true;
+    if (typeof M.data.combatux.hitmarker !== "boolean") M.data.combatux.hitmarker = true;
+    if (typeof M.data.combatux.roundRecap !== "boolean") M.data.combatux.roundRecap = true;
+    if (typeof M.data.combatux.audioCues !== "boolean") M.data.combatux.audioCues = true;
     return M.data.combatux;
   }
 
   var kfRoot = null, hmEl = null, hmTimer = 0, kfTimers = new Set();
+  var recapEl = null, recapTimer = 0, lastRecap = null, audioCtx = null;
   function clearKfTimers() { kfTimers.forEach(function (id) { clearTimeout(id); }); kfTimers.clear(); }
+
+  function clearRecap() {
+    if (recapTimer) { clearTimeout(recapTimer); recapTimer = 0; }
+    if (recapEl) { recapEl.remove(); recapEl = null; }
+  }
 
   function clearAll() {
     clearKfTimers();
+    clearRecap();
     if (kfRoot) { kfRoot.remove(); kfRoot = null; }
     if (hmTimer) { clearTimeout(hmTimer); hmTimer = 0; }
     if (hmEl) { hmEl.remove(); hmEl = null; }
   }
 
+  function playCue(kind) {
+    if (!ensure().audioCues) return;
+    var AC = (typeof window !== "undefined") && (window.AudioContext || window.webkitAudioContext);
+    if (!AC) return;
+    try {
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended" && audioCtx.resume) audioCtx.resume();
+      var now = audioCtx.currentTime;
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      if (kind === "head") {
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(1180, now);
+        osc.frequency.exponentialRampToValueAtTime(1640, now + 0.055);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+        osc.start(now); osc.stop(now + 0.07);
+      } else if (kind === "kill") {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.setValueAtTime(880, now + 0.045);
+        gain.gain.setValueAtTime(0.07, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+        osc.start(now); osc.stop(now + 0.12);
+      } else if (kind === "expose") {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(330, now + 0.14);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+        osc.start(now); osc.stop(now + 0.17);
+      }
+    } catch (e) {}
+  }
+
   function flashHitmarker(kind) {
     if (!ensure().hitmarker || typeof document === "undefined" || !document.body) return;
+    if (kind === "head" || kind === "kill") playCue(kind);
     var color = kind === "kill" ? "#FF4757" : kind === "head" ? "#F2BD4B" : "#FFFFFF";
     var svg = "<svg viewBox='0 0 28 28' width='28' height='28'>" +
       "<g stroke='" + color + "' stroke-width='2.2' stroke-linecap='round'>" +
@@ -89,6 +144,25 @@
     kfTimers.add(t1);
   }
 
+  function showRoundRecap(summary) {
+    lastRecap = summary;
+    if (!ensure().roundRecap || typeof document === "undefined" || !document.body) return;
+    clearRecap();
+    var resTxt = summary.won ? T("回合胜利", "ROUND WON") : T("回合失利", "ROUND LOST");
+    var expBadge = summary.exposeFlip
+      ? "<span class='fm-rrecap-exp'>" + M.esc(T("暴露决胜", "EXPOSE FLIP")) + "</span>"
+      : (summary.exposed ? "<span class='fm-rrecap-exp'>" + M.esc(T("位置暴露", "EXPOSED")) + "</span>" : "");
+    recapEl = M.el("div", "fm-rrecap" + (summary.won ? "" : " loss"),
+      "<span class='fm-rrecap-res'>" + M.esc(resTxt) + "</span>" +
+      "<span class='fm-rrecap-stat'>" + M.esc(T("伤害", "DMG")) + " <b>" + Math.round(summary.dealt) + "</b></span>" +
+      "<span class='fm-rrecap-stat'>" + M.esc(T("承伤", "TAKEN")) + " <b>" + Math.round(summary.taken) + "</b></span>" +
+      "<span class='fm-rrecap-stat'>" + M.esc(T("爆头", "HS")) + " <b>" + summary.headshots + "</b></span>" +
+      expBadge
+    );
+    document.body.appendChild(recapEl);
+    recapTimer = setTimeout(clearRecap, 4200);
+  }
+
   function bind(ctx) {
     clearAll();
     if (!ctx || (ctx.params && ctx.params.has("auto"))) return;
@@ -100,16 +174,34 @@
       var p = ctx.sim && ctx.sim.state && ctx.sim.state.players[myId()];
       return p ? p.team : 0;
     };
+    var rDealt = 0, rTaken = 0, rHs = 0, rExposed = false, rExposeKill = false;
+    function resetRound() { rDealt = 0; rTaken = 0; rHs = 0; rExposed = false; rExposeKill = false; }
 
     ev.on("round:start", function () {
-      clearKfTimers(); if (kfRoot) kfRoot.innerHTML = "";
+      clearKfTimers();
+      clearRecap();
+      resetRound();
+      if (kfRoot) kfRoot.innerHTML = "";
+    });
+
+    ev.on("round:expose", function () {
+      rExposed = true;
+      playCue("expose");
     });
 
     ev.on("zombie:hit", function (d) { if (d && d.attacker === myId()) flashHitmarker(d.headshot ? "head" : "hit"); });
     ev.on("zombie:kill", function (d) { if (d && d.attacker === myId()) flashHitmarker("kill"); });
     ev.on("player:damage", function (d) {
-      if (!d || d.attacker !== myId() || d.victim === myId()) return;
-      flashHitmarker(d.headshot || (d.amount || 0) >= 60 ? "head" : "hit");
+      if (!d) return;
+      var me = myId();
+      var amt = Number(d.amount || 0);
+      if (d.attacker === me && d.victim !== me) {
+        rDealt += amt;
+        if (d.headshot || d.part === "head") rHs += 1;
+        flashHitmarker(d.headshot || d.part === "head" || amt >= 60 ? "head" : "hit");
+      } else if (d.victim === me && d.attacker !== me) {
+        rTaken += amt;
+      }
     });
 
     ev.on("player:death", function (d) {
@@ -118,6 +210,8 @@
       var killer = d.attacker != null ? players[d.attacker] : null;
       var victim = d.victim != null ? players[d.victim] : null;
       var me = myId();
+      if (ctx.sim && ctx.sim.state && ctx.sim.state.phase === "expose") rExposed = true;
+      if (rExposed && (d.attacker === me || d.victim === me)) rExposeKill = true;
       if (d.attacker === me && d.victim !== me) flashHitmarker("kill");
       pushKill(
         killer ? killer.name : "WORLD",
@@ -130,12 +224,29 @@
         myTeam()
       );
     });
+
+    ev.on("round:end", function (d) {
+      if (ctx.gameMode === "zombie") return;
+      var winTeam = d && (d.winnerTeam != null ? d.winnerTeam : d.winner);
+      var won = winTeam != null ? winTeam === myTeam() : rDealt >= rTaken;
+      showRoundRecap({
+        won: won,
+        dealt: rDealt,
+        taken: rTaken,
+        headshots: rHs,
+        exposed: rExposed,
+        exposeFlip: rExposed && rExposeKill
+      });
+    });
   }
 
   M.combatux = {
     ensure: ensure,
     flashHitmarker: flashHitmarker,
     pushKill: pushKill,
+    showRoundRecap: showRoundRecap,
+    lastRoundRecap: function () { return lastRecap; },
+    playCue: playCue,
     clearAll: clearAll
   };
 

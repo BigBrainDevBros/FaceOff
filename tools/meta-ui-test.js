@@ -411,5 +411,24 @@ assert(vpUltra.tier === 'ultra' && vpUltra.aspect >= 2.15, 'Ultrawide (3440x1440
 const htmlIdx = require('fs').readFileSync(path.resolve('index.html'), 'utf8');
 assert(htmlIdx.includes('viewport-fit=cover'), 'index.html enables viewport-fit=cover for safe-area insets');
 
+// 18. Post-Round Tactical Recap, Expose-Flip Indicator & Procedural Audio Cue Toggles
+const cxCfg = M.combatux.ensure();
+assert(cxCfg.roundRecap === true && cxCfg.audioCues === true, 'combatux initializes roundRecap and audioCues defaults');
+M.onMatchStart(ctx);
+mockSim.events.emit('round:start', {});
+mockSim.events.emit('player:damage', { attacker: 0, victim: 1, amount: 88, headshot: true });
+mockSim.events.emit('player:damage', { attacker: 1, victim: 0, amount: 34, headshot: false });
+mockSim.events.emit('round:expose', {});
+mockSim.events.emit('player:death', { attacker: 0, victim: 1, weapon: 'ak47', headshot: true });
+mockSim.events.emit('round:end', { winner: 0 });
+const rBanner = docBody.querySelector('.fm-rrecap');
+const rSummary = M.combatux.lastRoundRecap();
+assert(!!rBanner && rSummary && rSummary.dealt === 88 && rSummary.taken === 34 && rSummary.exposeFlip === true, 'Post-Round Tactical Recap displays round damage, taken, and Expose-Flip state');
+assert(rBanner.innerHTML.includes('88') && rBanner.innerHTML.includes('34'), 'Post-Round Tactical Recap renders exact dealt and taken figures');
+M.onMatchEnd(ctx);
+assert(!docBody.querySelector('.fm-rrecap'), 'Post-Round Tactical Recap cleans up on match end');
+const palWithCx = M.palette.buildActions();
+assert(palWithCx.some(a => a.id === 'toggle_round_recap') && palWithCx.some(a => a.id === 'toggle_audio_cues'), 'Command Palette exposes Round Recap and Tactical Audio Cues toggles');
+
 console.log(`meta-ui-test: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);
