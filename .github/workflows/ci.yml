@@ -65,7 +65,9 @@ jobs:
         run: |
           node --check tools/regression.mjs
           node tools/regression.mjs --static
-          echo "Static physics, hitbox, navmesh, and collision checks passed."
+          node --check tools/smoke-test.mjs
+          node tools/smoke-test.mjs
+          echo "Static physics, hitbox, navmesh, collision, and entrypoint smoke checks passed."
 
       - name: Sim Regression Check
         run: |
