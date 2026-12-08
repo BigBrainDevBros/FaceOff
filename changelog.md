@@ -10,6 +10,7 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 
 ### Added
 
+- Added **WebGL GPU & Heap Memory Telemetry** (`src/meta/perf.js`): extended the zero-allocation `F8` Performance Overlay to surface live WebGL geometry/texture counts (`renderer.info.memory`) and Chromium JS heap usage alongside FPS, P95, and draw calls (`tools/meta-ui-test.js` expanded to 110 assertions).
 - Added **Daily Seeded Arena Trial** (`src/meta/contracts.js`, `src/meta/palette.js`): deterministic daily shared-seed challenge (`SEED #XXXX`) pairing one of the four arenas with a featured weapon for `+90` bonus Shells, tracked automatically across 1v1, 3v3, and Zombie matches and surfaced in the Contracts panel and Command Palette (`tools/meta-ui-test.js` expanded to 109 assertions).
 - Added **Post-Round Tactical Recap & Procedural Audio Cues** (`src/meta/combatux.js`, `src/meta/palette.js`): non-blocking bilingual round-end banner summarizing damage dealt, damage taken, headshots, and an **Expose Flip** indicator when the final 20s reveal decides the round, plus optional zero-asset Web Audio headshot/kill/expose cues and Command Palette toggles (`tools/meta-ui-test.js` expanded to 106 assertions).
 - Added offline entrypoint and manifest smoke test (`tools/smoke-test.mjs`, wired into `.github/workflows/ci.yml`) verifying `index.html` deferred pack loading, runtime pack presence, syntax of all `src/meta/manifest.json` and `src/zombie/manifest.json` modules, and bilingual README parity.

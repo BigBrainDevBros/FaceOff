@@ -29,7 +29,7 @@
   var rIdx = 0, rCount = 0;
   var hudEl = null, uiAccum = 0;
   var lowTimer = 0, highTimer = 0, baseTier = null;
-  var lastStats = { fps: 60, ms: 16.6, p95: 16.6, calls: 0, tris: 0, tier: "medium" };
+  var lastStats = { fps: 60, ms: 16.6, p95: 16.6, calls: 0, tris: 0, geoms: 0, tex: 0, heapMB: 0, tier: "medium" };
 
   function computeStats(ctx) {
     if (!rCount) return lastStats;
@@ -49,12 +49,17 @@
     var p95 = scratch[Math.min(rCount - 1, Math.floor(rCount * 0.95))];
     var fps = mean > 0.1 ? Math.min(240, 1000 / mean) : 60;
     var rInfo = ctx && ctx.renderer && ctx.renderer.info && ctx.renderer.info.render;
+    var mInfo = ctx && ctx.renderer && ctx.renderer.info && ctx.renderer.info.memory;
+    var pMem = typeof performance !== "undefined" && performance && performance.memory;
     var q = (ctx && ctx.settings && ctx.settings.get && ctx.settings.get("quality")) || "medium";
     lastStats.fps = Math.round(fps);
     lastStats.ms = +mean.toFixed(1);
     lastStats.p95 = +p95.toFixed(1);
     lastStats.calls = rInfo ? (rInfo.calls | 0) : 0;
     lastStats.tris = rInfo ? (rInfo.triangles | 0) : 0;
+    lastStats.geoms = mInfo ? (mInfo.geometries | 0) : 0;
+    lastStats.tex = mInfo ? (mInfo.textures | 0) : 0;
+    lastStats.heapMB = pMem && pMem.usedJSHeapSize ? Math.round(pMem.usedJSHeapSize / 1048576) : 0;
     lastStats.tier = q;
     return lastStats;
   }
@@ -104,10 +109,12 @@
     if (typeof document === "undefined" || !document.body) return;
     if (!ensure().overlay) { hideOverlay(); return; }
     var cls = st.fps < 40 ? "bad" : st.fps < 55 ? "warn" : "";
+    var memLine = (st.heapMB ? st.heapMB + "MB · " : "") + st.geoms + "G/" + st.tex + "T";
     var html =
       "<div class='fm-perf-row'><span>FPS</span><b class='" + cls + "'>" + st.fps + "</b></div>" +
       "<div class='fm-perf-row'><span>FRAME / P95</span><b>" + st.ms + " / " + st.p95 + " ms</b></div>" +
       "<div class='fm-perf-row'><span>DRAW / TRIS</span><b>" + st.calls + " / " + st.tris + "</b></div>" +
+      "<div class='fm-perf-row'><span>MEM / GPU</span><b>" + memLine + "</b></div>" +
       "<div class='fm-perf-row'><span>QUALITY</span><b>" + M.esc(String(st.tier).toUpperCase()) + (ensure().autoQuality ? " · AUTO" : "") + "</b></div>";
     if (!hudEl) {
       hudEl = M.el("div", "fm-perf", html);
@@ -180,6 +187,7 @@
   M.perf = {
     ensure: ensure,
     stats: function () { return lastStats; },
+    computeStats: computeStats,
     stepAutoQuality: stepAutoQuality,
     toggleOverlay: toggleOverlay,
     open: open,

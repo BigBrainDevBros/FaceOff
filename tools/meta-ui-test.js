@@ -439,5 +439,13 @@ const trClaim = M.contracts.claim(trial.id);
 assert(trClaim.ok && M.data.shells === shBeforeTrial + 90, 'Completing and claiming Daily Seeded Trial awards +90 Shells');
 assert(M.palette.buildActions().some(a => a.id === 'daily_trial'), 'Command Palette exposes Daily Seeded Trial shortcut');
 
+// 20. WebGL GPU Memory & Heap Telemetry (Zero-Alloc 4Hz Readout)
+M.update(0.016, ctx);
+const gpuStats = M.perf.computeStats({
+  settings: ctx.settings,
+  renderer: { info: { render: { calls: 42, triangles: 12800 }, memory: { geometries: 18, textures: 9 } } }
+});
+assert(gpuStats.calls === 42 && gpuStats.geoms === 18 && gpuStats.tex === 9, 'Perf telemetry tracks WebGL draw calls, geometries, and textures');
+
 console.log(`meta-ui-test: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);
