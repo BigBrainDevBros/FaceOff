@@ -447,5 +447,16 @@ const gpuStats = M.perf.computeStats({
 });
 assert(gpuStats.calls === 42 && gpuStats.geoms === 18 && gpuStats.tex === 9, 'Perf telemetry tracks WebGL draw calls, geometries, and textures');
 
+// 21. Nemesis, Revenge Bounty (+15 Shells) & Round Hot-Streak Momentum
+M.onMatchStart(ctx);
+for (let n = 0; n < 3; n++) mockSim.events.emit('player:death', { attacker: 1, victim: 0, weapon: 'ak47' });
+assert(M.combatux.rivalryState().nemesisId === 1, '3 consecutive deaths to the same opponent marks them as Nemesis');
+const shBeforeRev = M.data.shells;
+mockSim.events.emit('player:death', { attacker: 0, victim: 1, weapon: 'ak47', headshot: true });
+assert(M.combatux.rivalryState().nemesisId === null && M.combatux.rivalryState().revenges === 1 && M.data.shells === shBeforeRev + 15, 'Eliminating Nemesis triggers Revenge badge and awards +15 Shells');
+for (let w = 0; w < 3; w++) mockSim.events.emit('round:end', { winner: 0 });
+const streakRecap = M.combatux.lastRoundRecap();
+assert(streakRecap && streakRecap.winStreak === 3 && M.career.ensure().bestStreak >= 3, '3 consecutive round wins triggers Hot-Streak momentum and records career bestStreak');
+
 console.log(`meta-ui-test: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);

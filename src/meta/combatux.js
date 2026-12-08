@@ -1,8 +1,9 @@
 /*
  * src/meta/combatux.js - In-match Tactical Kill-Feed (top-right, team-colored
- * with [HS]/[WB]/[NS] badges), responsive SVG Hitmarker / Kill-Confirm
- * crosshair feedback, Post-Round Tactical Recap with Expose-Flip indicator,
- * and optional procedural Web Audio cues. Purely read-only sim.events listener.
+ * with [HS]/[WB]/[NS]/[NEMESIS]/[REVENGE] badges), responsive SVG Hitmarker /
+ * Kill-Confirm crosshair feedback, Post-Round Tactical Recap with Expose-Flip
+ * and Hot-Streak momentum indicators, and optional procedural Web Audio cues.
+ * Purely read-only sim.events listener.
  */
 (function (root) {
   "use strict";
@@ -17,6 +18,8 @@
     ".fm-kf-w{font-size:10px;padding:2px 5px;background:#08111E;color:#BFD3EA;letter-spacing:.08em}",
     ".fm-kf-b{font-size:10px;padding:1px 4px;background:#F04747;color:#fff;font-weight:900}",
     ".fm-kf-b.wb{background:#F2BD4B;color:#09101C}",
+    ".fm-kf-b.nem{background:#8E44AD;color:#fff}",
+    ".fm-kf-b.rev{background:#F2BD4B;color:#09101C}",
     ".fm-hm{position:fixed;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;z-index:8860;pointer-events:none;opacity:0;transform:scale(.85);transition:opacity .08s,transform .08s}",
     ".fm-hm.on{opacity:1;transform:scale(1)}.fm-hm.kill{transform:scale(1.22)}",
     ".fm-rrecap{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:8780;pointer-events:none;display:flex;align-items:center;gap:12px;padding:8px 14px;background:rgba(9,16,28,.92);border:1.5px solid #000;border-bottom:3px solid #2FE0CF;color:#F2EBDC;font:700 12px/1.2 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.45)}",
@@ -38,7 +41,8 @@
   }
 
   var kfRoot = null, hmEl = null, hmTimer = 0, kfTimers = new Set();
-  var recapEl = null, recapTimer = 0, lastRecap = null, audioCtx = null;
+  var recapEl = null, recapTimer = 0, lastRecap = null, audioCtx = null, activeToken = null;
+  var rivalState = { deathsBy: Object.create(null), nemesisId: null, revenges: 0, winStreak: 0 };
   function clearKfTimers() { kfTimers.forEach(function (id) { clearTimeout(id); }); kfTimers.clear(); }
 
   function clearRecap() {
@@ -124,6 +128,8 @@
     if (flags.headshot) badges += "<span class='fm-kf-b'>HS</span>";
     if (flags.wallbang) badges += "<span class='fm-kf-b wb'>WB</span>";
     if (flags.noscope) badges += "<span class='fm-kf-b wb'>NS</span>";
+    if (flags.nemesis) badges += "<span class='fm-kf-b nem'>" + M.esc(T("宿敌", "NEMESIS")) + "</span>";
+    if (flags.revenge) badges += "<span class='fm-kf-b rev'>" + M.esc(T("复仇 +15", "REVENGE +15")) + "</span>";
     if (flags.area || flags.distance) badges += "<span class='fm-kf-w'>" + M.esc((flags.area ? String(flags.area) : "") + (flags.area && flags.distance ? " · " : "") + (flags.distance ? Math.round(flags.distance) + "m" : "")) + "</span>";
     var kCls = kTeam === myTeam ? "fm-kf-a" : "fm-kf-e";
     var vCls = vTeam === myTeam ? "fm-kf-a" : "fm-kf-e";
@@ -152,12 +158,15 @@
     var expBadge = summary.exposeFlip
       ? "<span class='fm-rrecap-exp'>" + M.esc(T("暴露决胜", "EXPOSE FLIP")) + "</span>"
       : (summary.exposed ? "<span class='fm-rrecap-exp'>" + M.esc(T("位置暴露", "EXPOSED")) + "</span>" : "");
+    var streakBadge = summary.winStreak >= 3
+      ? "<span class='fm-rrecap-exp'>" + M.esc(T("连胜 ×" + summary.winStreak, "HOT STREAK ×" + summary.winStreak)) + "</span>"
+      : "";
     recapEl = M.el("div", "fm-rrecap" + (summary.won ? "" : " loss"),
       "<span class='fm-rrecap-res'>" + M.esc(resTxt) + "</span>" +
       "<span class='fm-rrecap-stat'>" + M.esc(T("伤害", "DMG")) + " <b>" + Math.round(summary.dealt) + "</b></span>" +
       "<span class='fm-rrecap-stat'>" + M.esc(T("承伤", "TAKEN")) + " <b>" + Math.round(summary.taken) + "</b></span>" +
       "<span class='fm-rrecap-stat'>" + M.esc(T("爆头", "HS")) + " <b>" + summary.headshots + "</b></span>" +
-      expBadge
+      expBadge + streakBadge
     );
     document.body.appendChild(recapEl);
     recapTimer = setTimeout(clearRecap, 4200);
@@ -165,6 +174,7 @@
 
   function bind(ctx) {
     clearAll();
+    var token = (activeToken = {});
     if (!ctx || (ctx.params && ctx.params.has("auto"))) return;
     var ev = ctx.sim && ctx.sim.events;
     if (!ev || !ev.on) return;
@@ -175,9 +185,11 @@
       return p ? p.team : 0;
     };
     var rDealt = 0, rTaken = 0, rHs = 0, rExposed = false, rExposeKill = false;
+    rivalState = { deathsBy: Object.create(null), nemesisId: null, revenges: 0, winStreak: 0 };
     function resetRound() { rDealt = 0; rTaken = 0; rHs = 0; rExposed = false; rExposeKill = false; }
 
     ev.on("round:start", function () {
+      if (activeToken !== token) return;
       clearKfTimers();
       clearRecap();
       resetRound();
@@ -185,14 +197,15 @@
     });
 
     ev.on("round:expose", function () {
+      if (activeToken !== token) return;
       rExposed = true;
       playCue("expose");
     });
 
-    ev.on("zombie:hit", function (d) { if (d && d.attacker === myId()) flashHitmarker(d.headshot ? "head" : "hit"); });
-    ev.on("zombie:kill", function (d) { if (d && d.attacker === myId()) flashHitmarker("kill"); });
+    ev.on("zombie:hit", function (d) { if (activeToken === token && d && d.attacker === myId()) flashHitmarker(d.headshot ? "head" : "hit"); });
+    ev.on("zombie:kill", function (d) { if (activeToken === token && d && d.attacker === myId()) flashHitmarker("kill"); });
     ev.on("player:damage", function (d) {
-      if (!d) return;
+      if (activeToken !== token || !d) return;
       var me = myId();
       var amt = Number(d.amount || 0);
       if (d.attacker === me && d.victim !== me) {
@@ -205,37 +218,72 @@
     });
 
     ev.on("player:death", function (d) {
-      if (!d) return;
+      if (activeToken !== token || !d) return;
       var players = (ctx.sim && ctx.sim.state && ctx.sim.state.players) || [];
       var killer = d.attacker != null ? players[d.attacker] : null;
       var victim = d.victim != null ? players[d.victim] : null;
       var me = myId();
       if (ctx.sim && ctx.sim.state && ctx.sim.state.phase === "expose") rExposed = true;
       if (rExposed && (d.attacker === me || d.victim === me)) rExposeKill = true;
-      if (d.attacker === me && d.victim !== me) flashHitmarker("kill");
+
+      var isNemesis = false, isRevenge = false;
+      if (d.victim === me && d.attacker != null && d.attacker !== me) {
+        var cnt = (rivalState.deathsBy[d.attacker] || 0) + 1;
+        rivalState.deathsBy[d.attacker] = cnt;
+        if (cnt >= 3) {
+          rivalState.nemesisId = d.attacker;
+          isNemesis = true;
+        }
+      } else if (d.attacker === me && d.victim != null && d.victim !== me) {
+        flashHitmarker("kill");
+        if (rivalState.nemesisId === d.victim) {
+          isRevenge = true;
+          rivalState.nemesisId = null;
+          rivalState.deathsBy[d.victim] = 0;
+          rivalState.revenges += 1;
+          if (M.wallet && M.wallet.add) M.wallet.add(15, "rivalry:revenge");
+          if (M.career && M.career.ensure) {
+            var car = M.career.ensure();
+            car.revenges = (car.revenges | 0) + 1;
+            M.save();
+          }
+        } else {
+          rivalState.deathsBy[d.victim] = 0;
+        }
+      }
+
       pushKill(
         killer ? killer.name : "WORLD",
         killer ? killer.team : -1,
         victim ? victim.name : ("P" + d.victim),
         victim ? victim.team : -1,
         d.weapon,
-        { headshot: !!d.headshot, wallbang: !!(d.penetrated || d.wallbang), noscope: !!d.noscope, area: d.area || null, distance: d.distance || 0 },
+        { headshot: !!d.headshot, wallbang: !!(d.penetrated || d.wallbang), noscope: !!d.noscope, nemesis: isNemesis, revenge: isRevenge, area: d.area || null, distance: d.distance || 0 },
         d.attacker === me || d.victim === me,
         myTeam()
       );
     });
 
     ev.on("round:end", function (d) {
-      if (ctx.gameMode === "zombie") return;
+      if (activeToken !== token || ctx.gameMode === "zombie") return;
       var winTeam = d && (d.winnerTeam != null ? d.winnerTeam : d.winner);
       var won = winTeam != null ? winTeam === myTeam() : rDealt >= rTaken;
+      rivalState.winStreak = won ? (rivalState.winStreak + 1) : 0;
+      if (won && M.career && M.career.ensure) {
+        var car = M.career.ensure();
+        if (rivalState.winStreak > (car.bestStreak | 0)) {
+          car.bestStreak = rivalState.winStreak;
+          M.save();
+        }
+      }
       showRoundRecap({
         won: won,
         dealt: rDealt,
         taken: rTaken,
         headshots: rHs,
         exposed: rExposed,
-        exposeFlip: rExposed && rExposeKill
+        exposeFlip: rExposed && rExposeKill,
+        winStreak: rivalState.winStreak
       });
     });
   }
@@ -246,6 +294,7 @@
     pushKill: pushKill,
     showRoundRecap: showRoundRecap,
     lastRoundRecap: function () { return lastRecap; },
+    rivalryState: function () { return rivalState; },
     playCue: playCue,
     clearAll: clearAll
   };
