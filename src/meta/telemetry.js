@@ -291,20 +291,51 @@
         "<div style='font:800 11px/1 system-ui,sans-serif;letter-spacing:.16em;color:#2FE0CF;margin-top:6px'>" + T("回合时间线", "ROUND TIMELINE") + "</div>" +
         "<div class='fm-tl'>" + tl + "</div>" +
         "<table class='fm-ctbl'><thead><tr><th>" + T("武器", "WEAPON") + "</th><th>" + T("击杀", "KILLS") + "</th><th>HS%</th><th>DMG</th><th>" + T("命中", "ACC") + "</th></tr></thead><tbody>" + wRows + "</tbody></table>" +
-        "<div class='fm-row' style='margin-top:12px'><button class='fm-btn' data-a='close'>" + T("关闭", "Close") + "</button></div>";
+        "<div class='fm-row' style='margin-top:12px'>" +
+          "<button class='fm-btn pri' data-a='copycard'>" + T("复制战报卡片", "Copy Match Card") + "</button>" +
+          "<button class='fm-btn' data-a='close'>" + T("关闭", "Close") + "</button>" +
+        "</div>";
     }
     dlg.box.addEventListener("click", function (e) {
       var b = e.target.closest("button"); if (!b) return;
       if (b.dataset.idx != null) { cur = +b.dataset.idx; draw(); }
+      else if (b.dataset.a === "copycard" && hist[cur]) {
+        var text = formatMatchCard(hist[cur]);
+        if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            M.toast(T("战报卡片已复制", "Match Card copied"));
+          }).catch(function () {
+            M.toast(T("复制失败", "Copy failed"));
+          });
+        } else {
+          M.toast(text, 3200);
+        }
+      }
       else if (b.dataset.a === "close") dlg.close();
     });
     draw();
+  }
+
+  function formatMatchCard(rec) {
+    if (!rec) return "";
+    var hsPct = rec.kills ? Math.round((rec.headshots / rec.kills) * 100) : 0;
+    return [
+      "FACEOFF",
+      String(rec.map || "range").toUpperCase() + " (" + String(rec.mode || "classic").toUpperCase() + ")",
+      (rec.result || "D") + " " + (rec.score || "0-0"),
+      "GRADE " + (rec.grade || "C") + " (" + Number(rec.rating || 0).toFixed(2) + ")",
+      "ADR " + (rec.adr | 0),
+      "KAST " + (rec.kastPct | 0) + "%",
+      "HS " + hsPct + "%",
+      "K/D " + (rec.kills | 0) + "/" + (rec.deaths | 0)
+    ].join(" | ");
   }
 
   M.telemetry = {
     open: open,
     summary: summary,
     computeGrade: computeGrade,
+    formatMatchCard: formatMatchCard,
     history: function () { return ensureStore().history; },
     finalizeSession: finalizeSession
   };

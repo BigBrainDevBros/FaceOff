@@ -458,5 +458,9 @@ for (let w = 0; w < 3; w++) mockSim.events.emit('round:end', { winner: 0 });
 const streakRecap = M.combatux.lastRoundRecap();
 assert(streakRecap && streakRecap.winStreak === 3 && M.career.ensure().bestStreak >= 3, '3 consecutive round wins triggers Hot-Streak momentum and records career bestStreak');
 
+// 22. Shareable Match Box-Score Card Export
+const cardTxt = M.telemetry.formatMatchCard(M.telemetry.history()[0]);
+assert(typeof cardTxt === 'string' && cardTxt.startsWith('FACEOFF |') && cardTxt.includes('GRADE ') && cardTxt.includes('ADR '), 'Telemetry formats shareable plain-text Match Box-Score Card');
+
 console.log(`meta-ui-test: ${passed}/${passed + failed} passed`);
 if (failed > 0) process.exit(1);
