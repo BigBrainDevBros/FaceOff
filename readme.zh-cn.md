@@ -6,6 +6,7 @@
 
 基于 Three.js 构建的浏览器 3D 战术竞技射击游戏，支持 1v1、3v3、5v5 Beta 与僵尸合作模式，包含 5 张地图。
 
+[![Version](https://img.shields.io/badge/Version-V10.1-blue.svg?style=flat-square)](changelog.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](license)
 [![Engine: Three.js](https://img.shields.io/badge/Engine-Three.js-black.svg?style=flat-square)](https://threejs.org)
 [![UI: EN / 中文](https://img.shields.io/badge/UI-EN%20%2F%20%E4%B8%AD%E6%96%87-success.svg?style=flat-square)](#核心特性)
