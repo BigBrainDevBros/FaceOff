@@ -29,6 +29,15 @@
     }
   }
 
+  function strHash(s) {
+    var h = 0;
+    for (var i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) >>> 0;
+    return h >>> 0;
+  }
+
+  // The hash is compared at wave start, when both peers should hold the same state.
+  // Positions are rounded to 1 m so a one-frame snapshot delay cannot raise a false
+  // desync; inventory, ammo and armor are integer fields and are hashed exactly.
   function stateHash(sim) {
     var st = sim && sim.state, zm = st && st.zm;
     if (!zm) return 0;
@@ -36,6 +45,17 @@
     for (var i = 0; i < st.players.length; i++) {
       var p = st.players[i];
       h = Z.lib.hash32(h, ((p.money | 0) * 31) ^ (Math.round(p.hp || 0) << 16));
+      var pos = p.pos || [0, 0, 0];
+      h = Z.lib.hash32(h, (Math.round(pos[0]) | 0) ^ (Math.round(pos[2]) << 16));
+      h = Z.lib.hash32(h, (Math.round(pos[1]) | 0) ^ ((Math.round(p.armor || 0) | 0) << 16));
+      var wp = String((p.inv && p.inv.primary) || "");
+      var ws = String((p.inv && p.inv.secondary) || "");
+      var am = (p.ammo && p.ammo[wp]) || {};
+      var as = (p.ammo && p.ammo[ws]) || {};
+      h = Z.lib.hash32(h, (strHash(wp) ^ ((am.mag | 0) << 16)) >>> 0);
+      h = Z.lib.hash32(h, ((am.reserve | 0) * 31) ^ ((p.armorType ? 1 : 0) << 16));
+      h = Z.lib.hash32(h, (strHash(ws) ^ ((as.mag | 0) << 16)) >>> 0);
+      h = Z.lib.hash32(h, ((as.reserve | 0) * 31));
     }
     return h >>> 0;
   }

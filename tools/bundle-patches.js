@@ -153,4 +153,41 @@ module.exports = [
     after: 'R=(U,q=1)=>{let me=h.next()*Math.PI*2,ge=(r.smokes.some(S=>(U[0]-S.pos[0])**2+(U[1]+1-S.pos[1])**2+(U[2]-S.pos[2])**2<S.radius*S.radius)?Math.max(u.hearError*3,2.5):u.hearError)*q*h.next();',
     why: "A step or shot heard from inside a smoke is placed with three times the bot's usual hearing error (at least 2.5 m), so a sharp-eared pro bot no longer knows exactly where in the smoke you are.",
   },
+
+  {
+    id: 'P35', title: 'Host-side command sanitizer for network input',
+    before: 'function vT({data:n,map:e,seed:t=1,players:i,options:vO={}}){',
+    after: 'function _foAC(sim,c,id){try{if(!sim||!c||typeof c!="object")return c;let st=sim.state,ac=sim._ac||(sim._ac={tick:0,flags:0,players:{},events:[]}),s=ac.players[id]||(ac.players[id]={yaw:null,pitch:null,turns:0,bad:0,maxTurn:0});ac.tick++;let bad=false,y=+c.yaw,p=+c.pitch;if(!isFinite(y)){y=s.yaw==null?0:s.yaw;bad=true}if(!isFinite(p)){p=0;bad=true}p=Math.max(-1.55,Math.min(1.55,p));if(s.yaw!=null){let d=((y-s.yaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI,a=Math.abs(d);if(a>s.maxTurn)s.maxTurn=a;if(a>3){y=s.yaw+(d>0?3:-3);s.turns++;ac.flags++;if(ac.events.length<64)ac.events.push({tick:ac.tick,player:id,kind:"turn",rad:+a.toFixed(3)})}}c.yaw=y;c.pitch=p;s.yaw=y;s.pitch=p;let f=+c.fwd,x=+c.strafe;if(!isFinite(f)||f<-1||f>1){f=Math.max(-1,Math.min(1,isFinite(f)?f:0));bad=true}if(!isFinite(x)||x<-1||x>1){x=Math.max(-1,Math.min(1,isFinite(x)?x:0));bad=true}c.fwd=f;c.strafe=x;let b=+c.buttons;if(!isFinite(b)||(b|0)!==b||(b&~255)!==0){b=Math.max(0,Math.min(255,(isFinite(b)?b:0)|0));bad=true}c.buttons=b;if(c.select!=null&&typeof c.select!="string"){c.select=null;bad=true}if(c.buy!=null&&(!Array.isArray(c.buy)||c.buy.length>8)){c.buy=Array.isArray(c.buy)?c.buy.slice(0,8):null;bad=true}if(bad){s.bad++;ac.flags++;if(ac.events.length<64)ac.events.push({tick:ac.tick,player:id,kind:"input"})}return c}catch(e){return c}}function _foACReport(sim){return sim&&sim._ac?{flags:sim._ac.flags,tick:sim._ac.tick,players:sim._ac.players,events:sim._ac.events.slice(0,64)}:null}function vT({data:n,map:e,seed:t=1,players:i,options:vO={}}){',
+    why: 'M0. Network input is untrusted: every remote command goes through _foAC before the host hands it to sim.step. It enforces hard invariants that a real client can never violate: finite yaw/pitch, at most 3 rad of view rotation per 60 Hz tick (i.e. no single-tick 180 degree snap), fwd/strafe in [-1,1], buttons inside the 8 known bits, and a bounded buy list. Violations are clamped, not dropped, and counted in sim._ac (readable with _foACReport) so a host can inspect them. Nothing in the classic bot path changes: bots never pass through this function and sim.step is untouched.',
+  },
+  {
+    id: 'P36', title: 'Sanitize the remote player command on the host',
+    before: 'se&&(se.fillCommands?se.fillCommands(A):A[se.remoteId]=se.nextCommand()),J.step(A)',
+    after: 'se&&(se.fillCommands?se.fillCommands(A):A[se.remoteId]=_foAC(J,se.nextCommand(),se.remoteId)),J.step(A)',
+    why: 'M0. Only the remote (guest) command is sanitized; the host local command and bot commands are produced by this client\'s own code. With no net object (single player, regression harness) the expression is unchanged.',
+  },
+  {
+    id: 'P37', title: 'Wall-track telemetry for 1v1 aim',
+    before: 'if(bad){s.bad++;ac.flags++;if(ac.events.length<64)ac.events.push({tick:ac.tick,player:id,kind:"input"})}return c}',
+    after: 'if(bad){s.bad++;ac.flags++;if(ac.events.length<64)ac.events.push({tick:ac.tick,player:id,kind:"input"})}if((ac.tick&3)===0&&sim.canSee&&st.players.length===2){let pl=st.players[id],en=st.players[1-id];if(pl&&en&&pl.alive&&en.alive&&pl.team!==en.team){let ex=en.pos[0]-pl.pos[0],ey=en.pos[1]+1.55-pl.pos[1],ez=en.pos[2]-pl.pos[2],ln=Math.sqrt(ex*ex+ey*ey+ez*ez)||1,ax=-Math.sin(y)*Math.cos(p),ay=Math.sin(p),az=-Math.cos(y)*Math.cos(p),dot=(ax*ex+ay*ey+az*ez)/ln;if(dot>Math.cos(.05)){if(sim.canSee(pl,en)){s.onVisible=(s.onVisible||0)+1;s.hiddenRun=0}else{s.hiddenRun=(s.hiddenRun||0)+1;s.onHidden=(s.onHidden||0)+1;if(s.hiddenRun===45){s.wallTracks=(s.wallTracks||0)+1;if(ac.events.length<64)ac.events.push({tick:ac.tick,player:id,kind:"wallTrack",run:s.hiddenRun})}}}else s.hiddenRun=0}}return c}',
+    why: 'M0. A cheat that tracks an enemy behind a wall is the signature of ESP plus aimbot. Every fourth tick the host checks whether the guest aim ray points within ~3 degrees of the opponent while sim.canSee is false; 45 consecutive such samples (3 s) are recorded as a wallTrack event and counted in sim._ac. This is telemetry only: it never changes the game, and a short pre-aim at a common angle does not reach the threshold.',
+  },
+  {
+    id: 'P38', title: 'Cap commands per network message',
+    before: 'l.onMessage=(M,_)=>{if(!(_.t!=="c"||!Array.isArray(_.c))){for(let g of _.c){',
+    after: 'l.onMessage=(M,_)=>{if(!(_.t!=="c"||!Array.isArray(_.c))){if(_.c.length>16)_.c=_.c.slice(-16);for(let g of _.c){',
+    why: 'M0. A guest controls the array length in a command message. Keeping the newest 16 entries is far above a normal batch (one command per tick, at most six catch-up ticks per frame) and stops a single message from forcing thousands of queue insertions.',
+  },
+  {
+    id: 'P39', title: 'Cap the pending command queue',
+    before: 'l.queue.length>l.stats.maxQueue&&(l.stats.maxQueue=l.queue.length)',
+    after: 'l.queue.length>l.stats.maxQueue&&(l.stats.maxQueue=l.queue.length),l.queue.length>240&&(l.stats.dropped=(l.stats.dropped||0)+l.queue.length-240,l.queue.splice(0,l.queue.length-240))',
+    why: 'M0. 240 entries is four seconds at 60 Hz; a normal queue is a handful. Beyond that the oldest inputs are stale and are dropped (and counted in stats.dropped) instead of growing without bound. The host still plays every command it keeps, in order.',
+  },
+  {
+    id: 'P40', title: 'Bound lag compensation by measured RTT',
+    before: 'let g=Math.max(a.tick-r,Math.min(a.tick,l.curVt)),R=Math.floor(g)',
+    after: 'let _r=l.session&&typeof l.session.rtt=="number"&&isFinite(l.session.rtt)?Math.min(r,Math.max(3,Math.ceil(l.session.rtt*.03)+3)):r,g=Math.max(a.tick-_r,Math.min(a.tick,l.curVt)),R=Math.floor(g)',
+    why: 'M0. The guest picks the rewind tick: curVt was clamped only to [tick-15, tick], so a modified client could resolve its shots against the host pose 250 ms in the past. The cap is now the measured one-way delay plus three ticks (maxRewind if the session does not expose rtt, which keeps the headless harnesses unchanged). Honest clients report a view tick inside that window, so their aim resolves exactly as before.',
+  },
 ];

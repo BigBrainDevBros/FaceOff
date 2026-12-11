@@ -608,3 +608,101 @@ R=(U,q=1)=>{let me=h.next()*Math.PI*2,ge=(r.smokes.some(S=>(U[0]-S.pos[0])**2+(U
 
 Why: A step or shot heard from inside a smoke is placed with three times the bot's usual hearing error (at least 2.5 m), so a sharp-eared pro bot no longer knows exactly where in the smoke you are.
 
+
+## Online Command Validation
+
+### P35. Host-side command sanitizer
+
+Before:
+
+```js
+function vT({data:n,map:e,seed:t=1,players:i,options:vO={}}){
+```
+
+After:
+
+```js
+function _foAC(sim,c,id){...}function _foACReport(sim){...}function vT({data:n,map:e,seed:t=1,players:i,options:vO={}}){
+```
+
+Why: Network input is untrusted. `_foAC` clamps remote yaw/pitch to finite values and at most 3 rad of turn per tick, clamps `fwd`/`strafe` to `[-1, 1]`, masks `buttons` to the 8 defined bits and bounds `select`/`buy`. Violations are counted in `sim._ac` (readable with `_foACReport`); `sim.state` is untouched, so state hashes and deterministic replays do not change.
+
+### P36. Sanitize the remote player command
+
+Before:
+
+```js
+se&&(se.fillCommands?se.fillCommands(A):A[se.remoteId]=se.nextCommand()),J.step(A)
+```
+
+After:
+
+```js
+se&&(se.fillCommands?se.fillCommands(A):A[se.remoteId]=_foAC(J,se.nextCommand(),se.remoteId)),J.step(A)
+```
+
+Why: Only the remote (guest) command goes through the sanitizer. The host local command and bot commands are produced by this client's own code, and with no net object the expression is unchanged.
+
+### P37. Wall-track telemetry
+
+Before:
+
+```js
+if(bad){s.bad++;ac.flags++;...}return c}
+```
+
+After:
+
+```js
+if(bad){s.bad++;ac.flags++;...}if((ac.tick&3)===0&&sim.canSee&&st.players.length===2){...}return c}
+```
+
+Why: Every fourth tick the host checks whether the guest aim ray points within about 3 degrees of an enemy it cannot see. 45 consecutive samples (3 s) record a `wallTrack` event and a counter. Detection only; the simulation is not changed.
+
+### P38. Cap commands per message
+
+Before:
+
+```js
+l.onMessage=(M,_)=>{if(!(_.t!=="c"||!Array.isArray(_.c))){for(let g of _.c){
+```
+
+After:
+
+```js
+l.onMessage=(M,_)=>{if(!(_.t!=="c"||!Array.isArray(_.c))){if(_.c.length>16)_.c=_.c.slice(-16);for(let g of _.c){
+```
+
+Why: A guest controls the array length. Keeping the newest 16 entries is far above a normal batch (one command per tick, at most six catch-up ticks per frame).
+
+### P39. Cap the pending command queue
+
+Before:
+
+```js
+l.queue.length>l.stats.maxQueue&&(l.stats.maxQueue=l.queue.length)
+```
+
+After:
+
+```js
+l.queue.length>l.stats.maxQueue&&(l.stats.maxQueue=l.queue.length),l.queue.length>240&&(l.stats.dropped=(l.stats.dropped||0)+l.queue.length-240,l.queue.splice(0,l.queue.length-240))
+```
+
+Why: 240 entries is four seconds at 60 Hz. Older inputs beyond the cap are stale and are dropped (and counted) instead of growing without bound; the host still plays every kept command in order.
+
+### P40. Bound lag compensation by measured RTT
+
+Before:
+
+```js
+let g=Math.max(a.tick-r,Math.min(a.tick,l.curVt)),R=Math.floor(g)
+```
+
+After:
+
+```js
+let _r=l.session&&typeof l.session.rtt=="number"&&isFinite(l.session.rtt)?Math.min(r,Math.max(3,Math.ceil(l.session.rtt*.03)+3)):r,g=Math.max(a.tick-_r,Math.min(a.tick,l.curVt)),R=Math.floor(g)
+```
+
+Why: The guest used to choose any rewind up to 15 ticks (250 ms), which allowed a modified client to resolve shots against a past host pose. The cap is now one-way RTT plus three ticks of jitter, never above `maxRewind`; without a session or RTT the old cap is kept.
