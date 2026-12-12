@@ -120,6 +120,11 @@
       row.appendChild(setBtn);
       row.appendChild(helpBtn);
     }
+    if (!nav.querySelector(".fm-world")) {
+      nav.appendChild(M.el("div", "fm-sec fm-world",
+        '<a style="color:inherit" href="https://amfi-disable.github.io/">AMFI World</a> · ' +
+        '<a style="color:inherit" href="https://amfi-disable.github.io/#arcade">AMFI Arcade</a>'));
+    }
   }
   function dock(nav) {
     var host = nav.parentNode, d = host.querySelector(".fm-dock");
