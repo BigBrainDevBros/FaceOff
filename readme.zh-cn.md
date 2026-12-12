@@ -12,7 +12,9 @@
 [![UI: EN / 中文](https://img.shields.io/badge/UI-EN%20%2F%20%E4%B8%AD%E6%96%87-success.svg?style=flat-square)](#核心特性)
 [![Maps: 5 Arenas](https://img.shields.io/badge/Maps-5%20Arenas-orange.svg?style=flat-square)](#地图列表)
 
-[English](readme.md) · [在线游玩](https://amfi-disable.github.io/FaceOff/) · [操作与工具](#操作与工具) · [本地开发](#本地开发) · [MIT 许可](license)
+[English](readme.md) · [在线游玩](https://bigbraindevbros.github.io/FaceOff/) · [操作与工具](#操作与工具) · [本地开发](#本地开发) · [MIT 许可](license)
+
+[AMFI World](https://amfi-disable.github.io/) · [AMFI Arcade](https://amfi-disable.github.io/#arcade)
 
 </div>
 
@@ -90,11 +92,11 @@ node tools/regression.mjs --static
 
 ## 星标历史
 
-<a href="https://www.star-history.com/?type=date&repos=amfi-disable%2Ffaceoff">
+<a href="https://www.star-history.com/?type=date&repos=BigBrainDevBros%2FFaceOff">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=amfi-disable%2Ffaceoff&type=date&theme=dark&legend=top-left" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=amfi-disable%2Ffaceoff&type=date&legend=top-left" />
-    <img alt="FaceOff Star History Chart" src="https://api.star-history.com/chart?repos=amfi-disable%2Ffaceoff&type=date&legend=top-left" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=BigBrainDevBros%2FFaceOff&type=date&theme=dark&legend=top-left" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=BigBrainDevBros%2FFaceOff&type=date&legend=top-left" />
+    <img alt="FaceOff Star History Chart" src="https://api.star-history.com/chart?repos=BigBrainDevBros%2FFaceOff&type=date&legend=top-left" />
   </picture>
 </a>
 

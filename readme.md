@@ -12,7 +12,9 @@ Browser-based 3D tactical arena shooter built with Three.js — featuring 1v1, 3
 [![UI: EN / 中文](https://img.shields.io/badge/UI-EN%20%2F%20%E4%B8%AD%E6%96%87-success.svg?style=flat-square)](#features)
 [![Maps: 5 Arenas](https://img.shields.io/badge/Maps-5%20Arenas-orange.svg?style=flat-square)](#maps)
 
-[简体中文](readme.zh-cn.md) · [Play Online](https://amfi-disable.github.io/FaceOff/) · [Controls](#controls-and-tools) · [Development](#development) · [MIT License](license)
+[简体中文](readme.zh-cn.md) · [Play Online](https://bigbraindevbros.github.io/FaceOff/) · [Controls](#controls-and-tools) · [Development](#development) · [MIT License](license)
+
+[AMFI World](https://amfi-disable.github.io/) · [AMFI Arcade](https://amfi-disable.github.io/#arcade)
 
 </div>
 
@@ -90,11 +92,11 @@ node tools/regression.mjs --static
 
 ## Star History
 
-<a href="https://www.star-history.com/?type=date&repos=amfi-disable%2Ffaceoff">
+<a href="https://www.star-history.com/?type=date&repos=BigBrainDevBros%2FFaceOff">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=amfi-disable%2Ffaceoff&type=date&theme=dark&legend=top-left" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=amfi-disable%2Ffaceoff&type=date&legend=top-left" />
-    <img alt="FaceOff Star History Chart" src="https://api.star-history.com/chart?repos=amfi-disable%2Ffaceoff&type=date&legend=top-left" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=BigBrainDevBros%2FFaceOff&type=date&theme=dark&legend=top-left" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=BigBrainDevBros%2FFaceOff&type=date&legend=top-left" />
+    <img alt="FaceOff Star History Chart" src="https://api.star-history.com/chart?repos=BigBrainDevBros%2FFaceOff&type=date&legend=top-left" />
   </picture>
 </a>
 
