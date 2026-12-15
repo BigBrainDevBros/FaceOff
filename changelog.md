@@ -8,6 +8,8 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 
 ## [Unreleased]
 
+## [10.2.0] - 2026-12-15
+
 ### Added
 
 - Added host-side online command validation (`_foAC`, `docs/anti-cheat.md` and `docs/anti-cheat.zh-cn.md`): the host clamps remote yaw/pitch to a finite value and at most 3 rad of turn per tick, `fwd`/`strafe` to `[-1, 1]`, buttons to the 8 defined bits and the buy list to 8 entries, counts every clamp in `sim._ac`, caps network commands at 16 per message and 240 pending, bounds the lag-compensation rewind by the measured RTT, records a `wallTrack` event when aim tracks an unseen enemy for 3 seconds, and widens the zombie co-op state hash to positions rounded to 1 m, weapon, ammo and armor (`tools/anticheat-test.js`, `tools/anticheat-net-test.js`). Single player, bots and the deterministic regression hashes are unchanged.
@@ -112,6 +114,7 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 - Added changelog and security policy links to the English and Simplified Chinese README navigation bars.
 - Added bilingual guides to first matches, arenas, bot difficulty comparisons and collision reports.
 - Corrected the play, clone and star history links in both language guides.
+- Pointed the README play link and star history chart at the BigBrainDevBros organization; the old `amfi-disable.github.io` address no longer serves the game.
 - Added English and Simplified Chinese player guides covering practice, maps and room troubleshooting.
 - Added bilingual contributor navigation and updated feedback templates.
 
