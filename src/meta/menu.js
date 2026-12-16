@@ -125,6 +125,7 @@
     var host = nav.parentNode, d = host.querySelector(".fm-dock");
     if (!d) { d = M.el("div", "fm-dock clickable"); host.appendChild(d); d.addEventListener("click", click, true); }
     var can = M.wallet.canSign(), r = M.wallet.nextReward(), tb = M.data.tut.basic === "done";
+    var gift = M.wallet.gift ? M.wallet.gift() : null;
     var acct = M.account && M.account.signedIn() ? M.esc(M.account.name()) : T("游客账号", "GUEST PLAYER");
     var c = M.data.career || {}, matches = c.matches | 0, wins = c.wins | 0, kills = c.kills | 0, hs = c.headshots | 0;
     var winPct = matches ? Math.round((wins / matches) * 100) + "%" : "—";
@@ -140,6 +141,10 @@
           "<div class='fm-kpi'><b>" + winPct + "</b><span>" + T("胜率", "WIN RATE") + "</span></div>" +
           "<div class='fm-kpi'><b>" + hsPct + "</b><span>" + T("爆头", "HS RATE") + "</span></div>" +
         "</div>" +
+        (gift ? "<button class='fm-chip wide go fm-gift' data-a='gift' data-gift='" + M.esc(gift.id) + "'>" +
+          "<span>" + M.esc(gift.title) + " +" + gift.amount + " " + T("弹壳", "SHELLS") + " · " + M.fmt(T("还剩 {n} 天", "{n}D LEFT"), { n: gift.days }) + "</span>" +
+          "<i>" + (gift.state === "claim" ? T("领取", "CLAIM") : T("登录老账号领取", "SIGN IN")) + "</i>" +
+        "</button>" : "") +
         "<button class='fm-chip wide" + (can ? " go" : "") + "' data-a='sign'>" +
           "<span>" + (can ? M.fmt(T("每日签到 +{n} 弹壳", "DAILY CHECK-IN +{n}"), { n: r.amount }) : M.fmt(T("今日已签到 · 连续 {n} 天", "CHECKED IN · DAY {n}"), { n: M.data.sign.streak })) + "</span>" +
           "<i>" + (can ? T("领取", "CLAIM") : T("已完成", "DONE")) + "</i>" +
@@ -162,6 +167,7 @@
           (M.profiles ? "<button class='fm-chip' data-a='profiles'><span>" + T("准星工坊", "CROSSHAIR") + "</span><i>" + T("预览与分享码", "LAB & CODES") + "</i></button>" : "") +
           (M.aimassist ? "<button class='fm-chip' data-a='aimassist'><span>" + T("辅助与视角", "AIM & VIEW") + "</span><i>" + T("吸附 · FOV · F7", "ASSIST · FOV · F7") + "</i></button>" : "") +
           (M.perf ? "<button class='fm-chip' data-a='perf'><span>" + T("性能监控", "PERF") + "</span><i>" + T("FPS · 自适应 · F8", "FPS · AUTO · F8") + "</i></button>" : "") +
+          (M.anticheat ? "<button class='fm-chip' data-a='anticheat'><span>" + T("反作弊", "ANTI-CHEAT") + "</span><i>" + T("状态与记录", "STATUS & LOG") + "</i></button>" : "") +
           (M.palette ? "<button class='fm-chip' data-a='palette'><span>" + T("命令面板", "COMMANDS") + "</span><i>Ctrl+K · F10</i></button>" : "") +
           "<button class='fm-chip' data-a='gfx'><span>" + T("画面风格", "GRAPHICS") + "</span><i>" + (M.data.gfx === "toon" ? T("卡通色块", "FLAT") : T("写实贴图", "PHOTO")) + "</i></button>" +
         "</div>" +
@@ -178,6 +184,7 @@
     if (b.dataset.docktab) { dockTab = b.dataset.docktab; refresh(); return; }
     var a = b.dataset.a;
     if (a === "sign") { M.wallet.signIn(); refresh(); }
+    if (a === "gift") { M.wallet.claimGift(b.dataset.gift).then(refresh); return; }
     if (a === "wardrobe") M.skins.open();
     if (a === "career" && M.career) M.career.open();
     else if (a === "contracts" && M.contracts) M.contracts.open();
@@ -187,6 +194,7 @@
     else if (a === "aimassist" && M.aimassist) M.aimassist.open();
     else if (a === "perf" && M.perf) M.perf.open();
     else if (a === "palette" && M.palette) M.palette.open();
+    else if (a === "anticheat" && M.anticheat) M.anticheat.open();
     if (a === "feedback") M.feedback.open();
     if (a === "gfx" && M.gfx) M.gfx.open();
     if (a === "account" && M.account) M.account.open();
