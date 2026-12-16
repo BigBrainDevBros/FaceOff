@@ -75,7 +75,7 @@
     var first = M.data.tut[def.id] !== "done";
     M.data.tut[def.id] = "done"; M.save();
     M.toast(T("教学完成！", "Tutorial complete!"), 3200);
-    if (first && def.reward && M.wallet) M.wallet.add(def.reward, T("完成教学", "tutorial finished"));
+    if (first && def.reward && M.wallet) M.wallet.add(def.reward, T("完成教学", "tutorial finished"), "tutorial", def.id);
     if (def.onDone) { try { def.onDone(); } catch (e) {} }
   }
   function start(def) {

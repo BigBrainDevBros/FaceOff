@@ -104,11 +104,23 @@
     col.needsUpdate = true;
   }
   function owned(pid) { return (M.dev && M.dev.on()) || M.data.paints.indexOf(pid) >= 0; } // the developer account owns every paint
+  // a guest buys at once (true / false). An account's shells are the server's: use purchase().
   function buy(pid) {
     var p = byId[pid]; if (!p || owned(pid)) return false;
-    if (!M.wallet.spend(p.price)) { M.toast(M.fmt(T("弹壳不够，还差 {n}", "Not enough shells, {n} short"), { n: p.price - M.data.shells })); return false; }
+    if (!M.wallet.spend(p.price)) { if (!M.wallet.server()) M.toast(M.fmt(T("弹壳不够，还差 {n}", "Not enough shells, {n} short"), { n: p.price - M.data.shells })); return false; }
     M.data.paints.push(pid); M.save(); M.sfx("buy_ok");
     return true;
+  }
+  // what the wardrobe uses: resolves to true when the paint is owned afterwards
+  function purchase(pid) {
+    var p = byId[pid]; if (!p) return Promise.resolve(false);
+    if (owned(pid)) return Promise.resolve(true);
+    if (!M.wallet.server()) return Promise.resolve(buy(pid));
+    return M.wallet.buy("paint", pid, p.price).then(function (r) {
+      if (!r.ok) { M.toast(r.msg); return false; }
+      M.sfx("buy_ok");
+      return true;
+    });
   }
   function equip(gun, pid) {
     if (!owned(pid)) return;
@@ -121,7 +133,7 @@
   // ---- wardrobe panel -----------------------------------------------------------
   function hex(h) { return "#" + ("000000" + h.toString(16)).slice(-6); }
   function open() {
-    var sel = null, dlg = M.modal("", function () {});
+    var sel = null, busy = false, dlg = M.modal("", function () {});
     var list = guns(); sel = list[0] || null;
     function draw() {
       var html = "<h2>" + T("衣柜", "Wardrobe") + "<small>GUN PAINTS</small></h2>" +
@@ -148,18 +160,19 @@
       var t = e.target.closest("button"); if (!t) return;
       if (t.dataset.close) return dlg.close();
       if (t.dataset.gun) { sel = t.dataset.gun; return draw(); }
-      if (t.dataset.knife && M.knife) { M.knife.click(t.dataset.knife); list = guns(); return draw(); }
+      if (t.dataset.knife && M.knife) { M.knife.click(t.dataset.knife).then(function () { list = guns(); draw(); }); return; }
       if (t.dataset.all && sel) { equipAll(M.data.equip[sel] || "stock"); M.toast(T("已刷到所有枪上", "Applied to every gun")); return draw(); }
       if (t.dataset.paint && sel) {
-        var pid = t.dataset.paint;
-        if (!owned(pid) && !buy(pid)) return draw();
-        equip(sel, pid); draw();
+        var pid = t.dataset.paint, gun = sel;
+        if (busy) return;
+        busy = true;
+        purchase(pid).then(function (got) { busy = false; if (got) equip(gun, pid); draw(); });
       }
     });
     draw();
   }
 
-  M.skins = { PAINTS: PAINTS, guns: guns, refresh: refresh, tint: tint, open: open, buy: buy, equip: equip, owned: owned };
+  M.skins = { PAINTS: PAINTS, guns: guns, refresh: refresh, tint: tint, open: open, buy: buy, purchase: purchase, equip: equip, owned: owned };
   // weapon geometries exist once the first match has loaded its assets; re-apply on every match start
   M.register({ install: function () { setTimeout(refresh, 0); }, onMatchStart: refresh });
 })(typeof globalThis !== "undefined" ? globalThis : window);

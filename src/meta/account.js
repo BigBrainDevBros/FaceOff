@@ -14,8 +14,11 @@
  *   - The key below is the project's publishable key. It is meant to be public; the
  *     secret / service_role key must never be put in this repository.
  *
- * What is kept with the account: shells, sign-in streak, paints, knives, tutorials
- * and career numbers (SYNC). Device settings (look, outlines, touch) stay local.
+ * What is kept with the account: tutorials, loadouts and career numbers (SYNC), written
+ * by this client. Shells, owned paints / knives and the sign-in streak are different:
+ * once the database has the wallet functions (tools/accounts.sql, part 2) the server
+ * keeps them and this client can only ask (src/meta/wallet.js); WALLET_KEYS are then
+ * not taken from the client-written copy any more. Device settings stay local.
  * Signing in to an account that already has progress replaces the local progress;
  * the guest progress is put aside and comes back on signing out. A new account
  * starts with whatever the guest had. The progress is still written by the client,
@@ -38,6 +41,7 @@
   };
   var SESSION = "faceoff.auth.v1", GUEST = "faceoff.meta.guest";
   var SYNC = ["shells", "earned", "sign", "paints", "equip", "tut", "knives", "knife", "career", "contracts", "telemetry", "loadouts", "profiles", "aimview", "perf", "combatux"];
+  var WALLET_KEYS = { shells: 1, earned: 1, sign: 1, paints: 1, knives: 1 }; // the server's once the wallet is on
   var S = { session: null, profile: null, dirty: false, pushing: false, lastPush: 0, status: "", timer: null };
   var store = root.localStorage;
 
@@ -93,6 +97,19 @@
     return T("服务器返回了错误：", "The server answered with an error: ") + (raw || c || r.status);
   }
 
+  // call a database function. Resolves to { ok, body, missing, net }: `missing` = the
+  // database does not have that function (the SQL script was not run yet), `net` = no answer.
+  function rpc(fn, args, anon) {
+    return (anon ? Promise.resolve(null) : token()).then(function (tk) {
+      if (!tk && !anon) return { ok: false, status: 0, body: null, auth: true };
+      return req("POST", "/rest/v1/rpc/" + fn, args || {}, tk).then(function (r) {
+        var c = code(r);
+        if (!r.ok && (r.status === 404 || c === "PGRST202" || c === "42883")) r.missing = true;
+        return r;
+      });
+    });
+  }
+
   // ---- session ------------------------------------------------------------------------
   function loadSession() { try { S.session = JSON.parse(store.getItem(SESSION) || "null"); } catch (e) { S.session = null; } if (S.session && !S.session.refresh) S.session = null; }
   function saveSession() { try { if (S.session) store.setItem(SESSION, JSON.stringify(S.session)); else store.removeItem(SESSION); } catch (e) {} }
@@ -110,12 +127,14 @@
       return null;
     });
   }
-  function dropSession() { S.session = null; S.profile = null; saveSession(); restoreGuest(); }
+  function dropSession() { S.session = null; S.profile = null; saveSession(); if (M.wallet && M.wallet.left) M.wallet.left(); restoreGuest(); }
+  function walletOn() { return !!(M.wallet && M.wallet.server && M.wallet.server()); }
 
   // ---- progress -------------------------------------------------------------------------
   function snapshot() { var o = {}; SYNC.forEach(function (k) { if (M.data[k] !== undefined) o[k] = JSON.parse(JSON.stringify(M.data[k])); }); return o; }
   function applyData(d) {
-    SYNC.forEach(function (k) { if (d && d[k] != null && (M.data[k] == null || (typeof d[k] === typeof M.data[k] && Array.isArray(d[k]) === Array.isArray(M.data[k])))) M.data[k] = JSON.parse(JSON.stringify(d[k])); });
+    var skip = walletOn() ? WALLET_KEYS : {};
+    SYNC.forEach(function (k) { if (skip[k]) return; if (d && d[k] != null && (M.data[k] == null || (typeof d[k] === typeof M.data[k] && Array.isArray(d[k]) === Array.isArray(M.data[k])))) M.data[k] = JSON.parse(JSON.stringify(d[k])); });
     if (M.data.paints.indexOf("stock") < 0) M.data.paints.unshift("stock");
     rawSave();
   }
@@ -164,10 +183,14 @@
     return fetchProfile().then(function (row) {
       if (!row) return false;
       var has = row.data && typeof row.data === "object" && Object.keys(row.data).length > 0;
-      if (has && !isNew) applyData(row.data); else S.dirty = true;
-      changed();
-      if (S.dirty) push();
-      return true;
+      // what the player had before signing in: a brand-new account may carry part of it over
+      var carry = { shells: M.data.shells, paints: (M.data.paints || []).slice(), knives: (M.data.knives || []).slice() };
+      return (M.wallet && M.wallet.sync ? M.wallet.sync(carry, true) : Promise.resolve()).then(function () {
+        if (has && !isNew) applyData(row.data); else S.dirty = true;
+        changed();
+        if (S.dirty) push();
+        return true;
+      });
     });
   }
 
@@ -216,6 +239,7 @@
         html += "<p>" + T("已登录：", "Signed in as ") + "<b style='color:#2FE0CF'>" + M.esc((p && p.username) || S.session.name || "") + "</b>" +
           (p && p.is_dev ? " <b style='color:#FFD166'>DEV</b> · " + T("所有涂装和刀都可以直接使用", "every paint and knife can be used") : "") + "</p>" +
           "<p>" + T("弹壳、涂装、刀、教程进度和生涯战绩会自动保存到这个账号，换设备登录就能接着用。", "Shells, paints, knives, tutorial progress and career numbers are saved to this account automatically and follow you to other devices.") + "</p>" +
+          (walletOn() ? "<p style='opacity:.8'>" + T("弹壳和已拥有的涂装、刀由服务器记账，改本地存档不会生效。", "Shells and owned paints and knives are kept by the server; editing the local save changes nothing.") + "</p>" : "") +
           (S.status ? "<p style='color:#ff7a6b'>" + M.esc(S.status) + "</p>" : "") + (okMsg ? "<p style='color:#2FE0CF'>" + M.esc(okMsg) + "</p>" : "") +
           "<div class='fm-row'><button class='fm-btn' data-a='sync'>" + T("立即同步", "Sync now") + "</button><button class='fm-btn' data-a='wardrobe'>" + T("打开衣柜", "Open the wardrobe") + "</button>" +
           "<button class='fm-btn' data-a='out'>" + T("退出登录", "Sign out") + "</button><button class='fm-btn' data-a='close'>" + T("关闭", "Close") + "</button></div>";
@@ -256,7 +280,7 @@
       if (a === "tab-reg") { mode = "reg"; return draw(); }
       if (a === "go") return go();
       if (a === "wardrobe") { dlg.close(); if (M.skins) M.skins.open(); return; }
-      if (a === "sync") return push().then(function (ok) { draw("", ok ? T("已同步", "Synced") : ""); });
+      if (a === "sync") return push().then(function (ok) { return (M.wallet && M.wallet.sync ? M.wallet.sync() : Promise.resolve()).then(function () { draw("", ok ? T("已同步", "Synced") : ""); }); });
       if (a === "out") return signOut().then(function () { draw(); });
     });
     dlg.box.addEventListener("keydown", function (e) { if (e.code === "Enter" || e.code === "NumpadEnter") go(); });
@@ -266,15 +290,18 @@
   // ---- wiring -------------------------------------------------------------------------------
   loadSession();
   M.account = { open: open, register: register, signIn: signIn, signOut: signOut, push: push, name: function () { return S.session ? ((S.profile && S.profile.username) || S.session.name) : ""; },
-    signedIn: function () { return !!S.session; }, emailFor: emailFor, nameError: nameError, state: S, config: CFG };
+    signedIn: function () { return !!S.session; }, uid: function () { return S.session ? S.session.uid : ""; }, rpc: rpc, emailFor: emailFor, nameError: nameError, state: S, config: CFG };
   // skins.js and knife.js ask this: the developer account owns every paint and knife
   M.dev = { on: function () { return !!(S.session && S.profile && S.profile.is_dev); }, open: open };
   M.register({
     install: function () {
       if (S.session) fetchProfile().then(function (row) { // a returning player: take what the account has
-        if (row && row.data && Object.keys(row.data).length) applyData(row.data);
-        changed();
+        return (M.wallet && M.wallet.sync ? M.wallet.sync() : Promise.resolve()).then(function () {
+          if (row && row.data && Object.keys(row.data).length) applyData(row.data);
+          changed();
+        });
       });
+      else if (M.wallet && M.wallet.peek) M.wallet.peek(); // signed out: is there a gift worth signing in for?
       if (!S.timer && root.setInterval) S.timer = root.setInterval(function () { if (S.dirty && S.session && Date.now() - S.lastPush > 4000) push(); }, 2000);
       if (root.addEventListener) root.addEventListener("pagehide", function () { if (S.dirty && S.session) push(true); });
     }
