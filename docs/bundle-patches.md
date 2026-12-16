@@ -706,3 +706,19 @@ let _r=l.session&&typeof l.session.rtt=="number"&&isFinite(l.session.rtt)?Math.m
 ```
 
 Why: The guest used to choose any rewind up to 15 ticks (250 ms), which allowed a modified client to resolve shots against a past host pose. The cap is now one-way RTT plus three ticks of jitter, never above `maxRewind`; without a session or RTT the old cap is kept.
+
+### P41. Knife motion hook in the first-person rig
+
+Before:
+
+```js
+if(this.slashT>=0)if(this.slashT+=e,this.heavy){let ie=ft.heavy
+```
+
+After:
+
+```js
+if(this._foKn){let _o=this._foKn(e);_o&&(N+=_o[0],H+=_o[1],j+=_o[2],W+=_o[3],ee+=_o[4],re+=_o[5])}if(this.slashT>=0)if(this.slashT+=e,this.heavy){let ie=ft.heavy
+```
+
+Why: The first-person rig adds up its pose offsets (fist x / y / z, pitch, yaw, roll) inside one function, so nothing outside could move the arm. If the rig carries a `_foKn` function it is now called once a frame with the frame time and its six numbers are added to the pose, just before the old slash code. src/meta/knife.js sets it and plays the knife draw, slashes, stab, hit reactions and inspect through it (and keeps slashT at -1, so the old slash motion never runs for the knife). Without the hook the rig behaves exactly as before. View only: the sim is not touched.

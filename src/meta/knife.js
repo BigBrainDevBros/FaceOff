@@ -9,12 +9,17 @@
  * the blade leans) is recomputed with the same maths the base game uses.
  *
  * Models. Besides the stock knife there are two code-built ones, bought with shells
- * in the wardrobe: a butterfly knife whose blade and second handle really swing
- * (it flicks open when drawn and fans when inspected with F), and a karambit that
- * spins on its finger ring. The stock knife is tossed once when inspected. This file
- * also takes the F key itself, because the base game's inspect stops working after
- * the first weapon switch (see update). They are looks only: damage, range and speed are the
- * sim's and are not touched. Like the gun paints they are local to this browser.
+ * in the wardrobe: a butterfly knife whose blade and second handle really swing and
+ * a karambit that spins on its finger ring. They are looks only: damage, range and
+ * speed are the sim's and are not touched.
+ *
+ * Motion. Every knife motion in first person is played here (see "motion" below): the
+ * draw, a forehand and a backhand cut that alternate, the stab (a rising hook for the
+ * karambit), what the blade does when it meets a body (it stays in for a moment, the
+ * camera takes a knock) or a wall (it bounces back), and the F inspect with a trick of
+ * its own for each knife. The base game's slash, draw and inspect motion for the knife
+ * are switched off. This file also takes the F key itself for every weapon, because the
+ * base game's inspect stops working after the first weapon switch (see update).
  *
  * Geometry attributes follow the base game: position / normal / color (linear) /
  * pbr (roughness, metal or 2 = paint area or 3 = fixed colour, 1 = accent strip) / emis.
@@ -271,25 +276,232 @@
   }
 
   // ---- motion ------------------------------------------------------------------------
-  function ease(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
-  function seg(t, a, b) { return Math.max(0, Math.min(1, (t - a) / (b - a))); }
-  var PI = Math.PI;
-  // butterfly: [blade angle against the held handle, free handle angle against the blade];
-  // (PI, PI) is shut with the blade between the handles, (0, 0) is open
-  function bfDraw(u) { // flick open: the free handle swings all the way round, the blade follows and snaps in
-    var rel = PI * (1 - ease(seg(u, 0.0, 0.5))) - 0.5 * Math.sin(seg(u, 0.5, 1) * PI) * (1 - seg(u, 0.5, 1));
-    var b = PI * (1 - ease(seg(u, 0.18, 0.72)));
-    return [b, rel];
+  // Everything the knife does in the hand is played here: the draw, the two light
+  // slashes (a forehand, then a backhand, alternating while the button is held), the
+  // heavy stab, what happens when the blade meets a body or a wall, and the inspect.
+  // The sim decides hits the instant the button goes down, so every strike reaches its
+  // target within 60 ms: there is no wind-up to wait through, and the blade is where
+  // the hit was when the sound and the marker arrive.
+  //
+  // The base rig calls `rig._foKn(dt)` once a frame (bundle patch P41) and adds the six
+  // numbers it returns to its own pose: x, y, z of the fist (m; +x right, +y up, -z
+  // forward) and pitch, yaw, roll about the fist (rad; + = tip up, to the left, top to
+  // the left). The rig's own slash / draw / inspect motion for the knife is switched off.
+  var PI = Math.PI, D2R = PI / 180;
+  function clamp01(t) { return t < 0 ? 0 : t > 1 ? 1 : t; }
+  function ease(t) { t = clamp01(t); return t * t * (3 - 2 * t); }
+  function seg(t, a, b) { return clamp01((t - a) / (b - a)); }
+  var EASE = {
+    lin: function (t) { return t; },
+    io: ease,
+    out: function (t) { return 1 - Math.pow(1 - t, 3); },
+    "in": function (t) { return t * t; },
+    snap: function (t) { return 1 - Math.pow(1 - t, 4); },   // a strike: most of the way in the first third
+    back: function (t) { var c = 1.4; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); } // overshoot, then settle
+  };
+  var Z6 = [0, 0, 0, 0, 0, 0];
+  // a move is a list of keys: [time (s), [x, y, z (m), pitch, yaw, roll (deg)], ease into the key]
+  function evalKeys(from, keys, t, out) {
+    var pt = 0, prev = from, j;
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (t < k[0]) { var u = EASE[k[2] || "io"](clamp01((t - pt) / Math.max(1e-4, k[0] - pt))); for (j = 0; j < 6; j++) out[j] = prev[j] + (k[1][j] - prev[j]) * u; return false; }
+      pt = k[0]; prev = k[1];
+    }
+    for (j = 0; j < 6; j++) out[j] = prev[j];
+    return true;
   }
-  function bfInspect(u) { // fan it shut and open twice, the free handle making a full turn each time
-    var w = (u * 2) % 1, k = Math.sin(ease(seg(w, 0.04, 0.96)) * PI);
-    if (u >= 1) return [0, 0];
-    return [PI * k, PI * k + 2 * PI * ease(seg(w, 0.1, 0.9))];
+  // contact = when the blade is at the target; stop = how long it stays there on a hit (hit-stop)
+  var MOVES = {
+    // forehand: from the right shoulder across to the left, the blade laying over as it goes
+    lightA: { contact: 0.05, stop: 0.05, shake: 0.2, fov: 0.5, keys: [
+      [0.022, [0.04, 0.04, 0.02, 6, -28, -18], "out"],
+      [0.085, [-0.14, 0.03, -0.09, -11, 50, 42], "lin"],
+      [0.17, [-0.17, 0.02, -0.06, -12, 57, 50], "out"],
+      [0.33, [-0.16, 0.02, -0.05, -11, 53, 46], "io"],
+      [0.56, Z6, "io"]] },
+    // backhand: back from the left shoulder down to the right; with the forehand it draws an X
+    lightB: { contact: 0.05, stop: 0.045, shake: 0.18, fov: 0.45, keys: [
+      [0.028, [-0.18, 0.06, -0.03, -6, 58, 50], "out"],
+      [0.09, [0.06, 0.02, -0.08, 0, -30, -22], "lin"],
+      [0.17, [0.09, 0.0, -0.05, -2, -40, -32], "out"],
+      [0.3, [0.08, 0.0, -0.04, -2, -36, -28], "io"],
+      [0.54, Z6, "io"]] },
+    // stab: a short pull back, the arm drives the point straight in, holds, turns it and pulls out
+    heavy: { contact: 0.06, stop: 0.09, shake: 0.42, fov: 1.1, keys: [
+      [0.03, [0.03, 0.03, 0.07, 8, -8, -10], "out"],
+      [0.1, [-0.1, 0.05, -0.3, -18, 30, 25], "out"],
+      [0.24, [-0.105, 0.052, -0.31, -19, 31, 27], "io"],
+      [0.36, [-0.09, 0.05, -0.24, -22, 26, -5], "io"],
+      [0.56, [0.03, -0.03, 0.05, -8, -5, 8], "io"],
+      [0.86, Z6, "io"]] },
+    // karambit heavy: a hook that comes up from below
+    hook: { contact: 0.06, stop: 0.09, shake: 0.42, fov: 1.1, keys: [
+      [0.03, [0.03, -0.07, 0.03, -22, -6, 12], "out"],
+      [0.1, [-0.1, 0.08, -0.18, 18, 30, 18], "lin"],
+      [0.22, [-0.12, 0.12, -0.16, 25, 35, 20], "out"],
+      [0.34, [-0.115, 0.11, -0.14, 23, 33, 24], "io"],
+      [0.56, [0.03, -0.02, 0.04, -6, -4, 6], "io"],
+      [0.86, Z6, "io"]] },
+    // draw: up from the right hip with a roll, a little past the rest pose and back
+    draw: { from: [0.07, -0.2, 0.09, -48, -16, 44], keys: [
+      [0.22, [-0.008, 0.012, -0.02, 6, 3, -6], "out"],
+      [0.36, Z6, "io"]] },
+    // inspect: lift it and show the flat of the blade, stand it up, play with it, put it back
+    inspect: { keys: [
+      [0.34, [-0.08, 0.06, -0.02, 10, 45, 20], "io"],
+      [1.2, [-0.085, 0.065, -0.02, 12, 48, 24], "io"],
+      [1.52, [-0.1, 0.02, 0, 40, 10, 0], "io"],
+      [2.3, [-0.1, 0.025, 0, 42, 13, -4], "io"],
+      [2.56, [-0.06, 0.03, -0.01, 12, 10, 14], "io"],
+      [3.1, [-0.055, 0.03, -0.01, 12, 10, 12], "io"],
+      [3.5, Z6, "io"]] }
+  };
+  function moveDur(m) { return m.keys[m.keys.length - 1][0]; }
+  var F = { cur: null, pose: [0, 0, 0, 0, 0, 0], out: [0, 0, 0, 0, 0, 0], stop: 0, jolt: [0, 0, 0, 0, 0, 0], lastLight: -9, lastFire: -9, flip: 1, clock: 0,
+    part: null, q: { blade: 0, h2: 0, spin: 0, toss: 0, hop: 0 }, settle: null };
+  function sfx(name, rate, db, delay) { try { M.ctx.modules.audio.engine.play(name, { rate: rate, db: db, delay: delay || 0 }); } catch (e) {} }
+  function camPunch(shake, fov) { try { var c = M.ctx.modules.weaponFx.cam; if (c && c.fire) c.fire(shake, fov, 1); } catch (e) {} }
+  function begin(name, move, extra) {
+    F.cur = { name: name, from: F.pose.slice(), keys: move.keys, t: 0, move: move, contact: move.contact, fired: false, hit: null, back: false };
+    if (extra) for (var k in extra) F.cur[k] = extra[k];
+    return F.cur;
   }
-  function sfx(name, rate, db) { try { M.ctx.modules.audio.engine.play(name, { rate: rate, db: db }); } catch (e) {} }
+  function startDraw() {
+    var m = MOVES.draw; for (var j = 0; j < 6; j++) F.pose[j] = m.from[j];
+    begin("draw", m); F.stop = 0;
+    F.part = { kind: "draw", t: 0, dur: S.cur.id === "butterfly" ? 0.44 : S.cur.id === "karambit" ? 0.4 : 0.3, click: false, rate: 1 };
+    F.settle = null;
+    sfx("knife_swing", S.cur.id === "stock" ? 1.9 : 1.6, S.cur.id === "stock" ? -20 : -16);
+  }
+  function startInspect() {
+    begin("inspect", MOVES.inspect);
+    F.part = { kind: "inspect", t: 0, dur: moveDur(MOVES.inspect), click: 0, rate: 1 };
+    F.settle = null;
+  }
+  // an attack ends whatever the knife was doing: a draw is finished in a hurry, an inspect is dropped
+  function cutPart() {
+    if (!F.part) return;
+    if (F.part.kind === "draw") { F.part.rate = 3; return; }
+    F.part = null; F.settle = { t: 0, dur: 0.09, from: { blade: F.q.blade, h2: F.q.h2, spin: F.q.spin, toss: F.q.toss, hop: F.q.hop } };
+  }
+  function startSwing(e) {
+    var tr = e.traces && e.traces[0], hit = tr && tr.hit === "player" ? "player" : tr && tr.hit === "world" ? "world" : null, back = !!(tr && tr.backstab);
+    // a predicted swing and the host's word for the same swing: the second one only corrects what was hit
+    if (F.cur && F.cur.swing && F.clock - F.lastFire < 0.14) { if (!F.cur.fired) { F.cur.hit = hit; F.cur.back = back; } return; }
+    F.lastFire = F.clock;
+    cutPart();
+    var name;
+    if (e.heavy) name = S.cur.id === "karambit" ? "hook" : "heavy";
+    else {
+      // The backhand is the way back from a forehand: it is played only while the hand is still out
+      // to the left. From rest (after a pause, which is also when the sim gives the stronger first
+      // hit) the cut is always the forehand.
+      name = F.flip < 0 && F.pose[0] < -0.03 && F.clock - F.lastLight < 0.8 ? "lightB" : "lightA";
+      F.flip = name === "lightA" ? -1 : 1; F.lastLight = F.clock;
+    }
+    F.stop = 0;
+    begin(name, MOVES[name], { swing: true, hit: hit, back: back, heavy: !!e.heavy });
+    // the white arc the base game draws for a cut leans the way this cut goes (it flips the sign itself before drawing)
+    if (!e.heavy) { try { M.ctx.modules.weaponFx.slashDir = name === "lightA" ? -1 : 1; } catch (x) {} }
+  }
+  // the blade is at the target
+  function impact(c) {
+    var m = c.move, j = F.jolt, r = function (a) { return (Math.random() * 2 - 1) * a; };
+    if (c.hit === "player") {
+      var k = c.back ? 1.5 : 1;
+      F.stop = m.stop * k;
+      camPunch(m.shake * k, m.fov * k);
+      j[0] += r(0.006); j[1] += r(0.006); j[2] += 0.012 * k; j[3] += r(2) * D2R; j[5] += r(5) * D2R * k;
+      if (c.back) sfx("knife_stab", 0.72, -5, 0.02);        // a deeper second thud for a backstab
+      try { if (root.navigator && root.navigator.vibrate && "ontouchstart" in root) root.navigator.vibrate(c.heavy ? 28 : 14); } catch (e) {}
+    } else if (c.hit === "world") {                          // the blade bounces off: back the way it came, then home
+      var wind = m.keys[0][1], p = F.pose, mid = [];
+      for (var i = 0; i < 6; i++) mid[i] = p[i] + (wind[i] - p[i]) * 0.55;
+      mid[2] += 0.035;
+      c.from = p.slice(); c.t = 0; c.contact = null;
+      c.keys = [[0.075, mid, "out"], [0.34, Z6, "io"]];
+      camPunch(m.shake * 0.5, 0);
+      j[0] += r(0.008); j[1] += r(0.008); j[2] += 0.02; j[3] += r(3) * D2R; j[4] += r(3) * D2R; j[5] += r(7) * D2R;
+    }
+  }
+  // called by the rig every frame while it builds its pose (`this` is the rig)
+  function offsets(dt) {
+    var r = this, o = F.out, p = F.pose, j;
+    if (r.itemKey !== "knife" || !S.cur) { F.cur = null; F.stop = 0; for (j = 0; j < 6; j++) p[j] = F.jolt[j] = 0; return null; }
+    if (r.inspectT >= 0) { r.inspectT = -1; if (!F.cur) startInspect(); } // the base game's own inspect request
+    r.slashT = -1; r.drawUntil = 0;
+    dt = Math.max(0, Math.min(0.1, dt || 0));
+    F.clock += dt;
+    if (S.pose && MOVES[S.pose.kind]) { // a fixed moment of a move, for previews
+      var pm = MOVES[S.pose.kind];
+      evalKeys(pm.from || Z6, pm.keys, S.pose.u * moveDur(pm), p);
+    } else {
+      var c = F.cur, step = dt;
+      if (c) {
+        if (F.stop > 0) { var s = Math.min(F.stop, step); F.stop -= s; step -= s; }
+        c.t += step;
+        if (c.contact != null && !c.fired && c.t >= c.contact) { c.fired = true; c.t = c.contact; evalKeys(c.from, c.keys, c.t, p); impact(c); }
+        if (evalKeys(c.from, c.keys, c.t, p)) F.cur = null;
+      } else { var d = Math.exp(-dt * 20); for (j = 0; j < 6; j++) p[j] *= d; }
+    }
+    var jd = Math.exp(-dt * 26);
+    for (j = 0; j < 6; j++) { F.jolt[j] *= jd; o[j] = (j < 3 ? p[j] : p[j] * D2R) + F.jolt[j]; }
+    return o;
+  }
+  function hookRig(r) {
+    if (r._foKn === offsets) return;
+    r._foKn = offsets;
+    var fire = r.onFire, show = r.show;
+    r.onFire = function (e, def) {
+      var out = fire.apply(this, arguments);
+      if (e && e.melee && this.itemKey === "knife" && S.cur) { this.slashT = -1; try { startSwing(e); } catch (x) {} }
+      return out;
+    };
+    r.show = function (key, now, drawTime) {
+      var out = show.apply(this, arguments);
+      F.cur = null; F.stop = 0; F.part = null; F.settle = null; for (var j = 0; j < 6; j++) F.pose[j] = F.jolt[j] = 0;
+      F.q.blade = F.q.h2 = F.q.spin = F.q.toss = F.q.hop = 0;
+      if (key === "knife" && S.cur) { this.drawUntil = 0; if (drawTime > 0) { try { startDraw(); } catch (x) {} } }
+      return out;
+    };
+  }
+
+  // The moving parts. q = { blade, h2 } for the butterfly (blade against the held handle and
+  // free handle against the blade; PI, PI is shut, 0, 0 is open), spin for the karambit
+  // (turns about its finger ring), toss / hop for the service knife.
+  function parts(kind, u, q) {
+    var id = S.cur.id, w, k;
+    q.blade = q.h2 = q.spin = q.toss = q.hop = 0;
+    if (kind === "draw") {
+      if (id === "butterfly") { // flick open: the free handle swings all the way round, the blade follows and snaps in
+        q.h2 = PI * (1 - ease(seg(u, 0.0, 0.5))) - 0.5 * Math.sin(seg(u, 0.5, 1) * PI) * (1 - seg(u, 0.5, 1));
+        q.blade = PI * (1 - ease(seg(u, 0.18, 0.72)));
+      } else if (id === "karambit") q.spin = -2 * PI * (1 - EASE.out(u));
+      else q.toss = -PI * (1 - EASE.out(seg(u, 0, 0.8)));       // half a turn about its length on the way up
+    } else if (kind === "inspect") {
+      if (id === "butterfly") {
+        // shown open; shut and open again with the free handle making a full turn as it is turned over; fanned twice at the end
+        w = seg(u, 0.36, 0.5); k = Math.sin(ease(w) * PI);
+        q.blade = PI * k; q.h2 = PI * k + 2 * PI * ease(seg(u, 0.37, 0.49));
+        if (u > 0.62) { w = seg(u, 0.64, 0.9); var w2 = (w * 2) % 1; k = w >= 1 ? 0 : Math.sin(ease(seg(w2, 0.04, 0.96)) * PI); q.blade = PI * k; q.h2 = PI * k + (w >= 1 ? 0 : 2 * PI * ease(seg(w2, 0.1, 0.9))); }
+      } else if (id === "karambit") {
+        // one lazy turn on the finger as it is turned over, then three fast ones and a catch
+        q.spin = 2 * PI * ease(seg(u, 0.36, 0.5)) + 2 * PI * 3 * EASE.io(seg(u, 0.66, 0.9));
+      } else {
+        // turned in the fingers as it is turned over, then tossed: one and a half turns, caught by the handle
+        w = seg(u, 0.67, 0.89);
+        q.toss = 2 * PI * ease(seg(u, 0.38, 0.48)) + 2 * PI * ease(w);
+        q.hop = 0.05 * Math.sin(w * PI);
+      }
+    }
+    return q;
+  }
+  function near0(a) { return a - 2 * PI * Math.round(a / (2 * PI)); }
   function update(dt) {
     var r = rig(); if (!r || !S.cur) return;
     patchRig(false);
+    hookRig(r);
     // F inspects. The base game's own check compares a time stamp with 0 and so refuses
     // after the first weapon switch of a match; the request is taken here instead, for
     // every weapon, once the draw is over.
@@ -298,46 +510,66 @@
     if (S.want > 0 && hud && (hud.buyOpen || hud.paused)) S.want = 0;
     if (S.want > 0) { // the request waits up to a second for the draw to finish
       S.want -= dt;
-      var drawing = S.heldT < 0.55 || (r.itemKey === "knife" && S.anim && S.anim.kind === "draw") || (r.itemKey === "knife" && S.lastKey !== "knife");
-      if (r.inspectT >= 0 || r.slashT >= 0) S.want = 0;
-      else if (r.item && !drawing) { r.inspectT = 0; S.want = 0; }
+      if (r.itemKey === "knife") {
+        if (F.cur && F.cur.name === "inspect") S.want = 0;
+        else if (!F.cur && r.item) { startInspect(); S.want = 0; }
+      } else if (r.inspectT >= 0) S.want = 0;
+      else if (r.item && S.heldT >= 0.55) { r.inspectT = 0; S.want = 0; }
     }
     var it = r.items && r.items.knife, on = r.itemKey === "knife" && it;
-    if (!on) { S.lastKey = r.itemKey; S.anim = null; return; }
-    if (S.lastKey !== "knife") { S.anim = { kind: "draw", t: 0, dur: S.cur.id === "butterfly" ? 0.62 : 0.5, click: false }; if (S.cur.id !== "stock") sfx("knife_swing", 1.7, -16); }
-    S.lastKey = "knife";
-    var insp = r.inspectT >= 0;
-    if (insp && S.lastInspect < 0 && (!S.anim || S.anim.kind !== "draw")) S.anim = { kind: "inspect", t: 0, dur: 2.1, click: false };
-    if (!insp && S.anim && S.anim.kind === "inspect" && S.anim.t < S.anim.dur * 0.98 && r.slashT >= 0) S.anim = null; // an attack cuts it short
-    S.lastInspect = insp ? r.inspectT : -1;
-    var A = S.anim, u = 1, kind = "idle";
-    if (A) { A.t += dt; u = A.t / A.dur; kind = A.kind; if (u >= 1) { S.anim = null; u = 1; kind = "idle"; } }
-    if (S.pose) { kind = S.pose.kind; u = S.pose.u; A = null; } // fixed pose for previews (tools / screenshots)
-    if (S.cur.id === "butterfly" && it._fmParts) {
-      var q = kind === "draw" ? bfDraw(u) : kind === "inspect" ? bfInspect(u) : [0, 0];
-      it._fmParts.blade.rotation.x = -q[0]; it._fmParts.h2.rotation.x = -q[1];
-      if (A && !A.click && u > (kind === "draw" ? 0.7 : 0.45)) { A.click = true; sfx("knife_swing", 2.3, -13); }
-    } else if (S.cur.id === "karambit") { // spin on the finger ring
-      var turns = kind === "draw" ? 1 : kind === "inspect" ? 3 : 0, ang = kind === "idle" ? 0 : -2 * PI * turns * (1 - ease(u)) * (kind === "inspect" ? -1 : 1);
-      if (kind === "inspect") ang = 2 * PI * turns * ease(u);
-      var cz = KR.ring[0], cy = KR.ring[1], c = Math.cos(ang), s = Math.sin(ang);
-      it.mesh.rotation.x = ang;
-      it.mesh.position.set(0, cy - (cy * c - cz * s), cz - (cy * s + cz * c));
-    } else if (S.cur.id === "stock") { // a toss: one turn about its length with a small hop
-      var fl = kind === "inspect" ? ease(seg(u, 0.18, 0.72)) : 1;
-      it.mesh.rotation.z = kind === "inspect" ? 2 * PI * fl : 0;
-      it.mesh.position.set(0, 0, kind === "inspect" ? 0.035 * Math.sin(fl * PI) : 0);
+    if (!on) return;
+    var q = F.q, P = F.part, kind = "idle", u = 1;
+    if (S.pose) { kind = S.pose.kind; u = S.pose.u; parts(kind, u, q); }
+    else if (P) {
+      var before = P.t / P.dur;
+      P.t += dt * P.rate; u = P.t / P.dur; kind = P.kind;
+      if (u >= 1) { F.part = null; parts("idle", 1, q); }
+      else {
+        parts(kind, u, q);
+        // the sounds of the moving parts
+        if (S.cur.id === "butterfly") {
+          if (kind === "draw" && before < 0.7 && u >= 0.7) sfx("knife_swing", 2.3, -13);
+          if (kind === "inspect") [0.47, 0.76, 0.89].forEach(function (m) { if (before < m && u >= m) sfx("knife_swing", 2.3, -14); });
+        } else if (S.cur.id === "karambit") {
+          if (kind === "inspect" && before < 0.68 && u >= 0.68) sfx("knife_swing", 1.5, -15);
+        } else if (kind === "inspect" && before < 0.68 && u >= 0.68) sfx("knife_swing", 1.25, -17);
+      }
+    } else if (F.settle) { // parts go home after an interrupted inspect
+      var st = F.settle; st.t += dt; var e = ease(st.t / st.dur);
+      for (var n in st.from) q[n] = n === "hop" ? st.from[n] * (1 - e) : near0(st.from[n]) * (1 - e);
+      if (st.t >= st.dur) { F.settle = null; parts("idle", 1, q); }
+    } else parts("idle", 1, q);
+    if (S.cur.id === "butterfly" && it._fmParts) { it._fmParts.blade.rotation.x = -q.blade; it._fmParts.h2.rotation.x = -q.h2; }
+    else if (S.cur.id === "karambit") { // about the finger ring
+      var cz = KR.ring[0], cy = KR.ring[1], cs = Math.cos(q.spin), sn = Math.sin(q.spin);
+      it.mesh.rotation.x = q.spin;
+      it.mesh.position.set(0, cy - (cy * cs - cz * sn), cz - (cy * sn + cz * cs));
+    } else if (S.cur.id === "stock") {
+      it.mesh.rotation.z = q.toss;
+      it.mesh.position.set(0, 0, q.hop);
     }
   }
   // ask for an inspect from outside (the touch pad: tapping the slot that is already out)
   function inspect() { S.want = 1; }
 
   // ---- shop (shown inside the wardrobe) ------------------------------------------------
+  // a guest buys at once (true / false). An account's shells are the server's: use purchase().
   function buy(id) {
     var k = byId[id]; if (!k || owned(id)) return false;
-    if (!M.wallet.spend(k.price)) { M.toast(M.fmt(T("弹壳不够，还差 {n}", "Not enough shells, {n} short"), { n: k.price - M.data.shells })); return false; }
+    if (!M.wallet.spend(k.price)) { if (!M.wallet.server()) M.toast(M.fmt(T("弹壳不够，还差 {n}", "Not enough shells, {n} short"), { n: k.price - M.data.shells })); return false; }
     M.data.knives = (M.data.knives || []).concat([id]); M.save(); M.sfx("buy_ok");
     return true;
+  }
+  // resolves to true when the knife is owned afterwards
+  function purchase(id) {
+    var k = byId[id]; if (!k) return Promise.resolve(false);
+    if (owned(id)) return Promise.resolve(true);
+    if (!M.wallet.server()) return Promise.resolve(buy(id));
+    return M.wallet.buy("knife", id, k.price).then(function (r) {
+      if (!r.ok) { M.toast(r.msg); return false; }
+      M.sfx("buy_ok");
+      return true;
+    });
   }
   function equip(id) { if (!owned(id)) return false; M.data.knife = id; M.save(); apply(); return true; }
   function panel() {
@@ -350,9 +582,9 @@
           "<br><small style='opacity:.7;font-weight:500;letter-spacing:.04em'>" + (on ? T("使用中", "equipped") : have ? T("已拥有 · 点击使用", "owned · click to use") : k.price + " " + T("弹壳", "shells")) + "</small></button>";
       }).join("") + "</div>";
   }
-  function click(id) { if (!byId[id]) return; if (!owned(id) && !buy(id)) return; equip(id); }
+  function click(id) { if (!byId[id]) return Promise.resolve(false); return purchase(id).then(function (got) { return got ? equip(id) : false; }); }
 
-  M.knife = { KNIVES: KNIVES, apply: apply, inspect: inspect, equip: equip, buy: buy, owned: owned, current: current, panel: panel, click: click, state: S,
+  M.knife = { KNIVES: KNIVES, apply: apply, inspect: inspect, equip: equip, buy: buy, purchase: purchase, owned: owned, current: current, panel: panel, click: click, state: S, feel: F, MOVES: MOVES, evalKeys: evalKeys, parts: parts,
     models: { butterfly: butterfly, karambit: karambit } };
   // a key event, not a per-frame poll: a quick tap must not be missed on a slow frame
   if (root.document && root.document.addEventListener) root.document.addEventListener("keydown", function (e) {
@@ -360,5 +592,5 @@
     var t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
     if (M.ctx && M.ctx.game && M.ctx.game.inMatch) S.want = 1;
   });
-  M.register({ install: function () { setTimeout(apply, 0); }, onMatchStart: function () { apply(); S.lastKey = null; }, update: function (dt) { update(dt); } });
+  M.register({ install: function () { setTimeout(apply, 0); }, onMatchStart: function () { apply(); F.cur = null; F.part = null; F.settle = null; F.lastLight = -9; }, update: function (dt) { update(dt); } });
 })(typeof globalThis !== "undefined" ? globalThis : window);

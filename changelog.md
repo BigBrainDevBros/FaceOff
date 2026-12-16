@@ -8,6 +8,21 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Added three more anti-cheat layers for online play (`src/meta/acfog.js`, `acwatch.js`, `anticheat.js`; `docs/anti-cheat.md`): the host no longer sends the position of a player the guest can neither see nor hear (fog, with last known position and filtered sound events); both sides keep aim statistics on each other (lock on a moving head, snap-and-fire, reaction time, pre-aim on a silent enemy); the guest audits the host's simulation (hp, money, damage, fire rate, ammunition, speed, teleport); each client detects console or script edits of its own state, view and weapon table and tells the other player. Findings show a banner, are listed under Labs > Fair play and are reported for signed-in players; nothing kicks automatically (`tools/anticheat-meta-test.js` 71 assertions, `tools/anticheat-loop-test.js` 37).
+- Added verified identity and reports (`tools/accounts.sql` part 2: `fo_ticket`, `fo_ticket_check`, `fo_report`, `cheat_summary`, `profiles.banned`): signed-in players prove their account to each other before a match; a banned account cannot.
+- Added a server-side shell wallet for signed-in accounts (`fo_wallet`, `fo_sign`, `fo_earn`, `fo_buy`; `src/meta/wallet.js`): balance, owned paints and knives and the sign-in streak can no longer be edited in the browser. Guests keep the local wallet (`tools/wallet-test.js` 38 assertions, `tools/wallet-sql-test.mjs` 63).
+- Added gifts (`gifts`, `fo_gifts`, `fo_claim_gift`): 1000 shells for every account registered before 16 December 2026 12:00 (UTC+8), claimable from the player card until the end of 23 December.
+
+### Changed
+
+- Reworked how all three knives move in first person (`src/meta/knife.js`, bundle patch P41): a faster draw, a forehand and a backhand cut that alternate while the button is held, a stab (a rising hook for the karambit), a hit-stop and camera knock when the blade lands, a bounce off walls, and a longer F inspect with a trick for each knife. Damage, range and timing are the sim's and unchanged (`tools/knife-check.js` 104 assertions).
+
+### Fixed
+
+- `tools/apply-patches.js` no longer applies P35 a second time when run on an already patched bundle (new `marker` field).
+
 ## [10.2.0] - 2026-12-15
 
 ### Added

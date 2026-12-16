@@ -26,6 +26,9 @@ const reworked = [];
 for (const p of patches) {
   const nb = count(src, p.before), na = count(src, p.after);
   if (na === 1) { present++; continue; } // already in the base (an `after` may contain its `before`)
+  // a later patch may have changed this patch's text (P37 edits the function P35 adds): `marker` is a
+  // piece of the patched form that stays, so the patch is not applied a second time
+  if (p.marker && count(src, p.marker) >= 1) { present++; continue; }
   if (nb === 0 && na === 0 && p.reworked) { reworked.push(p.id); continue; } // hook rewritten by a later bundle change
   if (nb !== 1) { console.error(`${p.id}: anchor found ${nb} times (patched form found ${na} times)`); process.exit(1); }
   src = src.replace(p.before, () => p.after);
