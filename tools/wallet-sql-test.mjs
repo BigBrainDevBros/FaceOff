@@ -202,5 +202,27 @@ await as('authenticated', U.odd);
 for (let i = 0; i < 29; i++) await rpc('fo_report', null, 'X', 'aim_lock', 1, '', '{}');
 eq((await rpc('fo_report', null, 'X', 'aim_lock', 1, '', '{}')).error, 'rate', 'thirty reports a day at most');
 
+// ---- a warning from the developers -----------------------------------------------------------------
+await admin();
+await db.query(`update public.profiles set warning = $2, warned_at = now(), warning_seen_at = null where id = $1`, [U.old, 'edited shells: balance set to 3000']);
+await as('authenticated', U.old);
+eq((await rpc('fo_wallet', null)).wallet.warning, 'edited shells: balance set to 3000', 'a warned account receives the text with its wallet');
+ok(await denied(`update public.profiles set warning = null`), 'and cannot erase it');
+ok(await denied(`update public.profiles set warning_seen_at = now()`), 'nor mark it read by hand');
+await as('authenticated', U.odd);
+eq((await rpc('fo_wallet', null)).wallet.warning, null, 'another account sees no warning');
+eq((await rpc('fo_ack_warning')).ok, true, 'acknowledging without a warning does nothing');
+await as('authenticated', U.old);
+eq((await rpc('fo_ack_warning')).ok, true, 'the player acknowledges it');
+eq((await rpc('fo_wallet', null)).wallet.warning, null, 'after that it is not sent again');
+await as('anon');
+ok(await denied(`select public.fo_ack_warning()`), 'a visitor cannot call fo_ack_warning');
+await admin();
+r = await one(`select warning, warning_seen_at is not null as seen from public.profiles where id = $1`, [U.old]);
+eq([r.warning, r.seen], ['edited shells: balance set to 3000', true], 'the text stays on record, marked as read');
+await db.exec(sql);
+r = await one(`select warning, warning_seen_at is not null as seen from public.profiles where id = $1`, [U.old]);
+eq([r.warning, r.seen], ['edited shells: balance set to 3000', true], 'running the script again keeps it');
+
 console.log('wallet sql: ' + passes + ' passed, ' + fails + ' failed');
 process.exit(fails ? 1 : 0);

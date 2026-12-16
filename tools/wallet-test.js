@@ -25,7 +25,7 @@ function grant(u) { const a = 'acc' + (++srv.n); srv.tokens[a] = u.id; srv.token
 function state(uid) {
   const w = srv.wallets[uid], row = srv.rows[uid];
   return { shells: w.shells, earned: w.earned, paints: w.paints.slice(), knives: w.knives.slice(), sign: { last: w.sign_last, streak: w.sign_streak, total: w.sign_total }, today: srv.day,
-    day_left: 3000 - w.day_earned, once: w.once.slice(), banned: false,
+    day_left: 3000 - w.day_earned, once: w.once.slice(), banned: false, warning: row.warning && !row.warningSeen ? row.warning : null,
     gifts: srv.gifts.map((g) => ({ id: g.id, amount: g.amount, ends_at: g.ends_at, zh: g.zh, en: g.en, eligible: row.created < g.before, claimed: !!srv.claims[g.id + uid] })) };
 }
 const RPC = {
@@ -70,6 +70,7 @@ const RPC = {
     srv.claims[g.id + uid] = 1; w.shells += g.amount; w.earned += g.amount;
     return { ok: true, awarded: g.amount, wallet: state(uid) };
   },
+  fo_ack_warning(uid) { if (srv.rows[uid].warning) srv.rows[uid].warningSeen = true; return { ok: true }; },
   fo_gifts() { return srv.gifts.map((g) => ({ id: g.id, amount: g.amount, ends_at: g.ends_at, zh: g.zh, en: g.en })); }
 };
 function fakeFetch(url, opt) {
@@ -107,10 +108,10 @@ function fakeFetch(url, opt) {
 
 // ---- fake browser -------------------------------------------------------------------------------
 function boot(storage) {
-  const mem = storage || {}, reg = [], toasts = [];
+  const mem = storage || {}, reg = [], toasts = [], modals = [];
   const M = {
     T: (zh) => zh, fmt: (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => (o && o[k] != null ? o[k] : '')), esc: (s) => s, register: (m) => reg.push(m), sfx() {}, toast: (t) => toasts.push(t),
-    today: () => '2026-12-16', css() {}, modal: () => ({ box: { innerHTML: '', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] }, close() {} }),
+    today: () => '2026-12-16', css() {}, modal: (html, onClose) => { const m = { html, onClose, box: { innerHTML: '', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] }, close() { if (onClose) onClose(); } }; modals.push(m); return m; },
     data: { shells: 0, earned: 0, sign: { last: '', streak: 0, total: 0 }, paints: ['stock'], equip: {}, tut: {}, knives: [], knife: 'stock', career: { matches: 0 }, gfx: 'real' },
     save() { mem['faceoff.meta.v1'] = JSON.stringify(M.data); }, me: () => ({ team: 0 }), ctx: null
   };
@@ -120,7 +121,7 @@ function boot(storage) {
   globalThis.fetch = fakeFetch;
   globalThis.setInterval = undefined; globalThis.addEventListener = undefined;
   for (const f of ['account', 'wallet', 'skins']) { const p = path.join(root, 'src/meta/' + f + '.js'); delete require.cache[p]; require(p); }
-  return { M, A: M.account, Wl: M.wallet, mem, toasts, install: () => reg.forEach((m) => m.install && m.install()) };
+  return { M, A: M.account, Wl: M.wallet, mem, toasts, modals, install: () => reg.forEach((m) => m.install && m.install()) };
 }
 const tick = (n = 8) => new Promise((r) => setTimeout(r, n));
 
@@ -226,6 +227,23 @@ const tick = (n = 8) => new Promise((r) => setTimeout(r, n));
   Wl.add(40, '对局胜利', 'match'); await tick();
   eq([M.data.shells, Wl.state.queue.length], [before, 1], 'so an offline reward is queued, not invented locally');
   srv.down = false;
+
+  // ---- a warning from the developers: shown once, outside a match, and acknowledged -------------------
+  b = boot(mem); ({ M, A, Wl } = b); b.install(); await tick();
+  const wid = A.uid();
+  srv.rows[wid].warning = '余额已调整为 3000。\n再次作弊会被封禁。';
+  M.ctx = { game: { inMatch: true } };
+  await Wl.sync(); await tick();
+  eq(b.modals.length, 0, 'a warning is not put over a match in progress');
+  M.ctx.game.inMatch = false; Wl.warn();
+  ok(b.modals.length === 1 && /警告/.test(b.modals[0].html) && /余额已调整为 3000。<br>再次作弊会被封禁。/.test(b.modals[0].html), 'it is shown as soon as the match is over');
+  await Wl.sync(); await tick();
+  eq(b.modals.length, 1, 'and only once while it is open');
+  ok(!srv.rows[wid].warningSeen, 'the server is not told before the player has closed it');
+  b.modals[0].close(); await tick();
+  ok(srv.rows[wid].warningSeen === true, 'closing it tells the server');
+  await Wl.sync(); await tick();
+  eq(b.modals.length, 1, 'after that it never comes back');
 
   console.log('wallet: ' + passes + ' passed, ' + fails + ' failed');
   process.exit(fails ? 1 : 0);

@@ -78,11 +78,16 @@ create trigger on_auth_user_created
 --   set one balance       update public.wallets set shells = 0 where user_id = (select id from public.profiles where lower(username) = lower('NAME'));
 --   who was reported      select * from public.cheat_summary limit 50;
 --   ban from verified play update public.profiles set banned = true, ban_reason = 'aimbot' where lower(username) = lower('NAME');
+--   warn a player         update public.profiles set warning = 'TEXT', warned_at = now(), warning_seen_at = null where lower(username) = lower('NAME');
 --   a new gift            insert into public.gifts (id, amount, registered_before, ends_at, zh, en) values ('2027-01-x', 500, now(), now() + interval '7 days', '标题', 'Title');
 -- =====================================================================================
 
 alter table public.profiles add column if not exists banned boolean not null default false;
 alter table public.profiles add column if not exists ban_reason text;
+-- a warning from the developers: shown to the player once, the next time the game loads their wallet
+alter table public.profiles add column if not exists warning text;
+alter table public.profiles add column if not exists warned_at timestamptz;
+alter table public.profiles add column if not exists warning_seen_at timestamptz;
 
 -- prices: must list the same ids and prices as PAINTS (src/meta/skins.js) and KNIVES
 -- (src/meta/knife.js); tools/wallet-test.js checks that they agree.
@@ -252,6 +257,7 @@ language sql stable security definer set search_path = '' as $$
     'day_left', greatest(0, 3000 - case when w.day = public.fo_today() then w.day_earned else 0 end),
     'once', to_jsonb(w.once),
     'banned', p.banned,
+    'warning', case when p.warning is not null and p.warning_seen_at is null then p.warning end,
     'gifts', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', g.id, 'amount', g.amount, 'ends_at', g.ends_at, 'zh', g.zh, 'en', g.en,
@@ -503,12 +509,23 @@ revoke all on function public.fo_today() from public, anon, authenticated;
 revoke all on function public.fo_num(jsonb, integer, integer) from public, anon, authenticated;
 revoke all on function public.fo_items(jsonb, text) from public, anon, authenticated;
 revoke all on function public.fo_date(text) from public, anon, authenticated;
+-- the player has read the warning: it is not shown again (the text stays, for the record)
+create or replace function public.fo_ack_warning() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare uid uuid := auth.uid();
+begin
+  if uid is null then return jsonb_build_object('ok', false, 'error', 'auth'); end if;
+  update public.profiles set warning_seen_at = now() where id = uid and warning is not null and warning_seen_at is null;
+  return jsonb_build_object('ok', true);
+end $$;
+
 revoke all on function public.fo_state(uuid) from public, anon, authenticated;
 revoke all on function public.fo_wallet(jsonb) from public, anon;
 revoke all on function public.fo_sign() from public, anon;
 revoke all on function public.fo_earn(text, integer, text) from public, anon;
 revoke all on function public.fo_buy(text, text) from public, anon;
 revoke all on function public.fo_claim_gift(text) from public, anon;
+revoke all on function public.fo_ack_warning() from public, anon;
 revoke all on function public.fo_ticket(text) from public, anon;
 revoke all on function public.fo_report(uuid, text, text, integer, text, jsonb) from public, anon;
 revoke all on function public.fo_gifts() from public;
@@ -518,6 +535,7 @@ grant execute on function public.fo_sign() to authenticated;
 grant execute on function public.fo_earn(text, integer, text) to authenticated;
 grant execute on function public.fo_buy(text, text) to authenticated;
 grant execute on function public.fo_claim_gift(text) to authenticated;
+grant execute on function public.fo_ack_warning() to authenticated;
 grant execute on function public.fo_ticket(text) to authenticated;
 grant execute on function public.fo_report(uuid, text, text, integer, text, jsonb) to authenticated;
 grant execute on function public.fo_gifts() to anon, authenticated;

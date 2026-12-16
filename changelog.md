@@ -14,6 +14,7 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 - Added verified identity and reports (`tools/accounts.sql` part 2: `fo_ticket`, `fo_ticket_check`, `fo_report`, `cheat_summary`, `profiles.banned`): signed-in players prove their account to each other before a match; a banned account cannot.
 - Added a server-side shell wallet for signed-in accounts (`fo_wallet`, `fo_sign`, `fo_earn`, `fo_buy`; `src/meta/wallet.js`): balance, owned paints and knives and the sign-in streak can no longer be edited in the browser. Guests keep the local wallet (`tools/wallet-test.js` 38 assertions, `tools/wallet-sql-test.mjs` 63).
 - Added gifts (`gifts`, `fo_gifts`, `fo_claim_gift`): 1000 shells for every account registered before 16 December 2026 12:00 (UTC+8), claimable from the player card until the end of 23 December.
+- Added developer warnings (`profiles.warning`, `fo_ack_warning`; `src/meta/wallet.js`): a text set on an account from the dashboard is shown to that player once, outside a match, and marked as read when they close it.
 
 ### Changed
 

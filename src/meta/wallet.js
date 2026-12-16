@@ -42,8 +42,19 @@
     var sg = w.sign || {};
     M.data.sign = { last: sg.last || "", streak: sg.streak | 0, total: sg.total | 0 };
     M.save(); refreshUi();
+    if (w.warning && W.warnShown !== w.warning) { W.warnText = String(w.warning); warn(); }
     var g = gift();
     if (g && g.state === "claim" && !W.told) { W.told = true; M.toast(M.fmt(T("{t}：{n} 弹壳，{d} 天内在主页领取", "{t}: {n} shells, claim it on the home screen within {d} days"), { t: g.title, n: g.amount, d: g.days }), 5000); }
+  }
+  // A warning the developers put on this account (profiles.warning). It is shown once, outside a match;
+  // closing it tells the server it was read.
+  function warn() {
+    var text = W.warnText; if (!text || !M.modal) return;
+    var c = M.ctx; if (c && c.game && c.game.inMatch) return;            // not in the middle of a round: the timer tries again
+    W.warnText = null; W.warnShown = text;
+    var dlg = M.modal("<h3>" + T("来自开发组的警告", "A warning from the developers") + "</h3><p style='line-height:1.75;margin:10px 0 0'>" + M.esc(text).replace(/\n/g, "<br>") + "</p><div style='text-align:right;margin-top:16px'><button class='fm-btn pri' data-a='ok' style='display:inline-block;width:auto;min-width:120px;flex:none'>" + T("知道了", "I understand") + "</button></div>",
+      function () { acct().rpc("fo_ack_warning", {}).then(function (r) { if (!r || !r.ok || !r.body || !r.body.ok) W.warnShown = null; }); });
+    var ok = dlg.box.querySelector("[data-a='ok']"); if (ok) ok.addEventListener("click", function () { dlg.close(); });
   }
   function setOn(v) {
     W.on = !!v;
@@ -64,7 +75,7 @@
     }, function () { W.syncing = null; return W.on; });
     return W.syncing;
   }
-  function left() { W.on = false; W.w = null; W.gifts = []; W.queue = []; setOn(false); peek(); }
+  function left() { W.on = false; W.w = null; W.gifts = []; W.queue = []; W.warnText = null; W.warnShown = null; setOn(false); peek(); }
   // signed out: which gifts run, so the menu can say "sign in to take it"
   function peek() {
     if (!acct() || !acct().rpc || signedIn()) return Promise.resolve();
@@ -307,11 +318,12 @@
   // a returning player whose wallet was on the server last time: stay in server mode until told otherwise
   (function () { var st = store(); try { if (st && signedIn() && st.getItem(FLAG) === acct().uid()) W.on = true; } catch (e) {} })();
   M.wallet = { add: add, spend: spend, buy: buy, canSign: canSign, nextReward: nextReward, signIn: signIn, exportCode: exportCode, importCode: importCode, openSync: openSync,
-    server: server, sync: sync, left: left, peek: peek, gift: gift, claimGift: claimGift, state: W, SIGN: SIGN, MATCH: MATCH };
+    server: server, sync: sync, left: left, peek: peek, warn: warn, gift: gift, claimGift: claimGift, state: W, SIGN: SIGN, MATCH: MATCH };
   M.register({
     onMatchStart: bind,
     install: function () {
       if (!W.timer && root.setInterval) W.timer = root.setInterval(function () {
+        if (W.warnText) warn();
         if (W.queue.length) flush();
         else if (server() && Date.now() - (W.lastSync || 0) > 10 * 60000) { W.lastSync = Date.now(); sync(); }
       }, 15000);
