@@ -42,7 +42,7 @@
   var SESSION = "faceoff.auth.v1", GUEST = "faceoff.meta.guest";
   var SYNC = ["shells", "earned", "sign", "paints", "equip", "tut", "knives", "knife", "career", "contracts", "telemetry", "loadouts", "profiles", "aimview", "perf", "combatux"];
   var WALLET_KEYS = { shells: 1, earned: 1, sign: 1, paints: 1, knives: 1 }; // the server's once the wallet is on
-  var S = { session: null, profile: null, dirty: false, pushing: false, lastPush: 0, status: "", timer: null };
+  var S = { session: null, profile: null, dirty: false, pushing: false, entering: false, lastPush: 0, status: "", timer: null };
   var store = root.localStorage;
 
   // ---- user names -----------------------------------------------------------------
@@ -114,7 +114,7 @@
   function loadSession() { try { S.session = JSON.parse(store.getItem(SESSION) || "null"); } catch (e) { S.session = null; } if (S.session && !S.session.refresh) S.session = null; }
   function saveSession() { try { if (S.session) store.setItem(SESSION, JSON.stringify(S.session)); else store.removeItem(SESSION); } catch (e) {} }
   function takeTokens(b, name, k) {
-    S.session = { access: b.access_token, refresh: b.refresh_token, exp: Date.now() + (b.expires_in || 3600) * 1000, uid: b.user && b.user.id, name: name || (S.session && S.session.name), dom: k != null ? k : (S.session && S.session.dom) || 0 };
+    S.session = { access: b.access_token, refresh: b.refresh_token, exp: Date.now() + (b.expires_in || 3600) * 1000, uid: b.user && b.user.id, name: name || (S.session && S.session.name), dom: k != null ? k : (S.session && S.session.dom) || 0, owed: (k == null && S.session && S.session.owed) || undefined };
     saveSession();
   }
   // a valid access token, refreshed when it is about to run out; null when signed out
@@ -127,7 +127,7 @@
       return null;
     });
   }
-  function dropSession() { S.session = null; S.profile = null; saveSession(); if (M.wallet && M.wallet.left) M.wallet.left(); restoreGuest(); }
+  function dropSession() { var uid = S.session && S.session.uid; S.session = null; S.profile = null; saveSession(); if (M.wallet && M.wallet.left) M.wallet.left(); if (M.cloudsave) M.cloudsave.left(uid); restoreGuest(); }
   function walletOn() { return !!(M.wallet && M.wallet.server && M.wallet.server()); }
 
   // ---- progress -------------------------------------------------------------------------
@@ -160,38 +160,101 @@
       });
     });
   }
+  // one or more columns of the signed-in player's own profile row, e.g. read("data"); null = no answer
+  function read(select) {
+    return token().then(function (tk) {
+      if (!tk) return null;
+      return req("GET", "/rest/v1/profiles?select=" + select + "&id=eq." + encodeURIComponent(S.session.uid), null, tk).then(function (r) { return (r.ok && r.body && r.body[0]) || null; });
+    });
+  }
+  // The write replaces the whole data column, so it carries the rank and the zombie records
+  // (cloudsave.js) with it. Two things follow from that:
+  //   - They can only be carried once the row was read in this visit. When that read failed
+  //     (no connection at start), it is done again before anything is written.
+  //   - A page that was left open must not put its old copy back over what another device
+  //     wrote since. So the write is conditional: cloudsave.pack() returns a filter on the
+  //     marks this page last saw, and when no row matches, nothing was written and
+  //     cloudsave.js reads again (missed()).
+  function body() { var o = snapshot(), c = M.cloudsave ? M.cloudsave.pack(o) : ""; return c === false ? null : { data: o, cond: c }; }
   function push(keepalive) {
     if (!S.session || S.pushing) return Promise.resolve(false);
     S.pushing = true; S.dirty = false;
+    var uid = S.session.uid, cs = M.cloudsave;
+    function mine() { return !!S.session && S.session.uid === uid; }
+    function fail(msg) { S.pushing = false; S.lastPush = Date.now(); if (mine()) S.dirty = true; if (msg) S.status = msg; return false; }
     return token().then(function (tk) {
-      if (!tk) { S.pushing = false; return false; }
-      return req("PATCH", "/rest/v1/profiles?id=eq." + encodeURIComponent(S.session.uid), { data: snapshot(), updated_at: new Date().toISOString() }, tk, keepalive ? { Prefer: "return=minimal", _keepalive: true } : { Prefer: "return=minimal" }).then(function (r) {
+      if (!tk) { fail(""); return false; } // no connection, or the session has just ended
+      if (!cs) return body();
+      if (cs.seen()) {
+        if (keepalive) { // the page is closing: no time to wait for anything
+          if (cs.state.plain) return null; // no condition and no time to look first: better nothing than an old copy
+          cs.now(); return body();
+        }
+        return cs.sync().then(function () { return mine() ? body() : null; });
+      }
+      if (keepalive) return null;
+      if (S.session.owed) { // the sign-in could not read the row: finish it now, it sends the progress itself
         S.pushing = false; S.lastPush = Date.now();
-        if (!r.ok) { S.dirty = true; S.status = message(r); return false; }
-        S.status = "";
+        enter(S.session.owed.isNew).then(function (ok) { if (!ok && mine()) S.dirty = true; }); // not this time: the timer tries again
+        return false;
+      }
+      return fetchProfile().then(function (row) {
+        if (!row || !mine()) return null;
+        cs.enter(row.data);
+        return body();
+      });
+    }).then(function (b) {
+      if (b === false) return false;
+      if (!b || !mine()) return fail("");
+      var q = "/rest/v1/profiles?id=eq." + encodeURIComponent(uid), h = { Prefer: "return=minimal" };
+      if (b.cond) { q += b.cond + "&select=id"; h.Prefer = "return=representation"; }
+      if (keepalive) h._keepalive = true;
+      return req("PATCH", q, { data: b.data, updated_at: new Date().toISOString() }, S.session.access, h).then(function (r) {
+        if (!r.ok) {
+          if (b.cond && r.status === 400 && code(r) !== "23514" && cs) cs.plain(); // the server does not take the condition: go without
+          return fail(message(r));
+        }
+        if (b.cond && !(Array.isArray(r.body) && r.body.length)) { // another device wrote in between: nothing was changed
+          if (!cs || !mine()) return fail("");
+          return cs.missed().then(function () { return fail(""); }, function () { return fail(""); });
+        }
+        S.pushing = false; S.lastPush = Date.now(); S.status = "";
+        if (cs && mine()) cs.pushed(b.data);
         return true;
       });
-    });
+    }).catch(function () { return fail(""); });
   }
   // every M.save() marks the progress as changed; it is sent a few seconds later
   var rawSave = M.save;
   M.save = function () { rawSave(); if (S.session) S.dirty = true; };
 
-  // after signing in or registering: take the account's progress, or give a new account the guest's
+  // After signing in or registering: take the account's progress, or give a new account the guest's.
+  // Until that is done the session says so (owed), and it is done again at the next write or the next
+  // visit: otherwise a sign-in whose first read failed would later write the guest's progress over the account's.
   function enter(isNew) {
+    if (!S.session || S.entering) return Promise.resolve(false);
+    var uid = S.session.uid;
+    function mine() { return !!S.session && S.session.uid === uid; }
+    S.entering = true;
     keepGuest();
+    S.session.owed = { isNew: !!isNew }; saveSession();
+    if (M.cloudsave) M.cloudsave.signing(isNew);
     return fetchProfile().then(function (row) {
-      if (!row) return false;
+      if (!row || !mine()) return false;
       var has = row.data && typeof row.data === "object" && Object.keys(row.data).length > 0;
       // what the player had before signing in: a brand-new account may carry part of it over
       var carry = { shells: M.data.shells, paints: (M.data.paints || []).slice(), knives: (M.data.knives || []).slice() };
       return (M.wallet && M.wallet.sync ? M.wallet.sync(carry, true) : Promise.resolve()).then(function () {
+        if (!mine()) return false;
         if (has && !isNew) applyData(row.data); else S.dirty = true;
+        delete S.session.owed; saveSession();
+        if (M.cloudsave) M.cloudsave.enter(row.data); // the rank and the zombie records
         changed();
+        S.entering = false;
         if (S.dirty) push();
         return true;
       });
-    });
+    }).then(function (ok) { S.entering = false; return ok; }, function () { S.entering = false; return false; });
   }
 
   // ---- register / sign in / sign out ------------------------------------------------------
@@ -223,6 +286,8 @@
   function signOut() {
     if (!S.session) return Promise.resolve();
     var tk = S.session.access;
+    // a rank change of the last seconds goes to the account before the session ends
+    if (M.cloudsave && M.cloudsave.seen()) M.cloudsave.now();
     return (S.dirty ? push() : Promise.resolve()).then(function () {
       req("POST", "/auth/v1/logout?scope=local", null, tk); // best effort
       dropSession(); changed();
@@ -231,6 +296,12 @@
 
   // ---- UI -------------------------------------------------------------------------------------
   var INPUT = "padding:10px 12px;background:#101a2a;border:2px solid #000;color:#F2EBDC;font:600 15px/1 inherit;user-select:text";
+  // the rank's own line: cloudsave.js says where it stands, and offers a button when the player has to decide
+  function rankLine() {
+    var c = M.cloudsave && M.cloudsave.status(); if (!c) return "";
+    return "<p style='" + (c.level === "ask" ? "color:#FFD166" : c.level === "ok" ? "" : "opacity:.8") + "'>" + M.esc(c.text) + "</p>" +
+      (c.action ? "<div class='fm-row' style='margin-top:-6px'><button class='fm-btn pri' data-a='rank' data-c='" + c.action + "'>" + M.esc(c.label) + "</button></div>" : "");
+  }
   function open() {
     var dlg = M.modal(""), mode = "in", busy = false;
     function draw(msg, okMsg) {
@@ -239,6 +310,7 @@
         html += "<p>" + T("已登录：", "Signed in as ") + "<b style='color:#2FE0CF'>" + M.esc((p && p.username) || S.session.name || "") + "</b>" +
           (p && p.is_dev ? " <b style='color:#FFD166'>DEV</b> · " + T("所有涂装和刀都可以直接使用", "every paint and knife can be used") : "") + "</p>" +
           "<p>" + T("弹壳、涂装、刀、教程进度和生涯战绩会自动保存到这个账号，换设备登录就能接着用。", "Shells, paints, knives, tutorial progress and career numbers are saved to this account automatically and follow you to other devices.") + "</p>" +
+          rankLine() +
           (walletOn() ? "<p style='opacity:.8'>" + T("弹壳和已拥有的涂装、刀由服务器记账，改本地存档不会生效。", "Shells and owned paints and knives are kept by the server; editing the local save changes nothing.") + "</p>" : "") +
           (S.status ? "<p style='color:#ff7a6b'>" + M.esc(S.status) + "</p>" : "") + (okMsg ? "<p style='color:#2FE0CF'>" + M.esc(okMsg) + "</p>" : "") +
           "<div class='fm-row'><button class='fm-btn' data-a='sync'>" + T("立即同步", "Sync now") + "</button><button class='fm-btn' data-a='wardrobe'>" + T("打开衣柜", "Open the wardrobe") + "</button>" +
@@ -246,7 +318,7 @@
       } else {
         var reg = mode === "reg";
         html += "<div class='fm-row' style='margin-top:6px'><button class='fm-btn" + (reg ? "" : " pri") + "' data-a='tab-in'>" + T("登录", "Sign in") + "</button><button class='fm-btn" + (reg ? " pri" : "") + "' data-a='tab-reg'>" + T("注册新账号", "Register") + "</button></div>" +
-          "<p>" + (reg ? T("用户名 2 到 16 个字符（字母、数字、下划线、汉字），密码至少 6 位。没有找回密码的功能，请记好。现在的弹壳和涂装会带进新账号。", "User name: 2 to 16 characters (letters, digits, underscore, Chinese). Password: at least 6 characters. There is no password recovery, so keep it safe. Your current shells and paints go into the new account.")
+          "<p>" + (reg ? T("用户名 2 到 16 个字符（字母、数字、下划线、汉字），密码至少 6 位。没有找回密码的功能，请记好。现在的弹壳、涂装、段位和战绩会带进新账号。", "User name: 2 to 16 characters (letters, digits, underscore, Chinese). Password: at least 6 characters. There is no password recovery, so keep it safe. Your current shells, paints, rank and stats go into the new account.")
             : T("不登录也能玩，进度只存在这个浏览器里。登录后进度跟着账号走。", "You can play without signing in; progress then stays in this browser. Signed in, it follows the account.")) + "</p>" +
           "<div class='fm-row' style='flex-direction:column;align-items:stretch;gap:10px;max-width:320px'>" +
           "<input data-f='name' maxlength='16' placeholder='" + T("用户名", "User name") + "' autocomplete='username' spellcheck='false' style='" + INPUT + "'>" +
@@ -280,6 +352,7 @@
       if (a === "tab-reg") { mode = "reg"; return draw(); }
       if (a === "go") return go();
       if (a === "wardrobe") { dlg.close(); if (M.skins) M.skins.open(); return; }
+      if (a === "rank") { if (b.dataset.c === "choose") dlg.close(); if (M.cloudsave) M.cloudsave.act(b.dataset.c); if (b.dataset.c !== "choose") draw(); return; }
       if (a === "sync") return push().then(function (ok) { return (M.wallet && M.wallet.sync ? M.wallet.sync() : Promise.resolve()).then(function () { draw("", ok ? T("已同步", "Synced") : ""); }); });
       if (a === "out") return signOut().then(function () { draw(); });
     });
@@ -290,14 +363,18 @@
   // ---- wiring -------------------------------------------------------------------------------
   loadSession();
   M.account = { open: open, register: register, signIn: signIn, signOut: signOut, push: push, name: function () { return S.session ? ((S.profile && S.profile.username) || S.session.name) : ""; },
-    signedIn: function () { return !!S.session; }, uid: function () { return S.session ? S.session.uid : ""; }, rpc: rpc, emailFor: emailFor, nameError: nameError, state: S, config: CFG };
+    signedIn: function () { return !!S.session; }, uid: function () { return S.session ? S.session.uid : ""; }, rpc: rpc, read: read, touch: function () { if (S.session) S.dirty = true; }, emailFor: emailFor, nameError: nameError, state: S, config: CFG };
   // skins.js and knife.js ask this: the developer account owns every paint and knife
   M.dev = { on: function () { return !!(S.session && S.profile && S.profile.is_dev); }, open: open };
   M.register({
     install: function () {
-      if (S.session) fetchProfile().then(function (row) { // a returning player: take what the account has
+      var uid = S.session && S.session.uid;
+      if (S.session && S.session.owed) enter(S.session.owed.isNew); // the last sign-in never got to read the row
+      else if (S.session) fetchProfile().then(function (row) { // a returning player: take what the account has
         return (M.wallet && M.wallet.sync ? M.wallet.sync() : Promise.resolve()).then(function () {
+          if (!S.session || S.session.uid !== uid) return;
           if (row && row.data && Object.keys(row.data).length) applyData(row.data);
+          if (row && M.cloudsave) M.cloudsave.enter(row.data);
           changed();
         });
       });
