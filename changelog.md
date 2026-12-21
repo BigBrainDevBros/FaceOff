@@ -22,6 +22,7 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 
 ### Fixed
 
+- A match in which the anti-cheat found edits on the player's own client no longer adds rank points: a tainted win or draw is entered as unscored (`src/meta/anticheat.js`, bundle patch P42). It already paid no shells. A tainted loss still counts.
 - `tools/apply-patches.js` no longer applies P35 a second time when run on an already patched bundle (new `marker` field).
 
 ## [10.2.0] - 2026-12-15

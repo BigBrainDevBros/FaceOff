@@ -214,7 +214,7 @@
     function once(fn) { return function (e) { if (paid !== token || token.done) return; if (ctx.spectate || ctx.params.has("auto")) return; token.done = true; fn(e || {}); }; }
     ev.on("match:end", once(function (e) {
       if (ctx.gameMode === "zombie") return; // zombie runs pay on zombie:end
-      if (M.anticheat && M.anticheat.tainted && M.anticheat.tainted()) { M.toast(T("这局检测到数据被修改，不发弹壳", "Modified game data was detected: no shells for this match")); return; }
+      if (M.anticheat && M.anticheat.tainted && M.anticheat.tainted()) { M.toast(T("这局检测到数据被修改：不发弹壳，赢了也不加段位分", "Modified game data was detected: no shells, and a win adds no rank points")); return; }
       var me = M.me(), team = me ? me.team : 0;
       var won = e.winnerTeam === team, draw = e.winnerTeam === null || e.winnerTeam === undefined;
       add(draw ? MATCH.draw : won ? MATCH.win : MATCH.loss, draw ? T("平局", "draw") : won ? T("对局胜利", "match won") : T("打完一局", "match played"), "match");

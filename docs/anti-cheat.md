@@ -134,7 +134,9 @@ player** when it sees one:
 - the weapon table is hashed at match start and compared every 2 s (`self_data`:
   no-recoil, damage or fire-rate edits).
 
-A tainted match earns no shells. Of course a determined cheater can remove these checks
+A tainted match earns no shells and cannot raise the rank: a win, a draw, or a win handed over by the
+other side leaving is entered in the rank history as unscored (reason `cheat`, bundle patch P42 for the
+text on the result card). A loss still counts, so getting caught on purpose is not a way out of a lost match. Of course a determined cheater can remove these checks
 from their own copy; the first two layers do not depend on them.
 
 ### 4. Accounts: who was it, and shells that cannot be edited

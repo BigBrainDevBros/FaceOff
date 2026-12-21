@@ -12,6 +12,7 @@ const args = process.argv.slice(2), gi = args.indexOf('--game');
 const game = path.resolve(gi >= 0 ? args[gi + 1] : 'build/unpacked/assets/game.js');
 let passes = 0, fails = 0;
 const ok = (c, m) => { if (c) passes++; else { fails++; console.error('FAIL ' + m); } };
+const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' (got ' + JSON.stringify(a) + ')');
 
 const src = fs.readFileSync(game, 'utf8');
 const i0 = src.indexOf('var Nr={'), i1 = src.indexOf('var av={'), a = src.indexOf('var mU=new Set('), d = src.indexOf('var mu=Math.PI/180,Na=');
@@ -69,7 +70,10 @@ function match(opts) {
   links.guest.onMessage((ch, m) => { if (m.t === 's' || m.t === 'e') cliEng.onMessage(ch, m); });
   const H = side('host', clock), G = side('guest', clock);
   if (opts.accounts) { H.M.account = opts.accounts.host; G.M.account = opts.accounts.guest; }
-  const mkCtx = (sim, net, me, link, peer) => ({ sim, net, localId: me, gameMode: 'classic', DATA: S.Bi, game: { inMatch: true }, hud: {}, spectate: false,
+  // a stand-in for the base game's rank account: the match in progress and what was entered for it
+  const mkAcc = () => { const a = { pending: { unscored: '', score: [0, 0] }, entered: [], save() { return a; },
+    finishMatch(o) { a.entered.push(['finish', o.res, a.pending.unscored]); }, abandon(why) { a.entered.push(['abandon', why, a.pending.unscored]); } }; return a; };
+  const mkCtx = (sim, net, me, link, peer) => ({ sim, net, localId: me, gameMode: 'classic', DATA: S.Bi, game: { inMatch: true }, hud: {}, spectate: false, account: mkAcc(),
     modules: { net: { sess: { link, peer: { name: peer }, match: { key: 'test-room' } } } }, input: { state: { locked: false, yaw: 0, pitch: 0 }, keys: new Set(), bindings: () => ({ fire: 'Mouse0' }) },
     settings: { get: () => 1 }, local() { return sim.state.players[me]; } });
   const hc = mkCtx(hs, hostEng, 0, links.host, 'Guest'), gc = mkCtx(gs, cliEng, 1, links.guest, 'Host');
@@ -245,6 +249,23 @@ for (const [seed, skill, delay] of [[1, 1.2, 2], [2, 2.0, 2], [3, 2.6, 4], [4, 1
   ok(!taintOf(e.H).length, '(the edits were made inside the step, where the host\'s self check cannot see them: this is the modified-client case)');
 }
 
+// ---- 5b. a tainted match cannot raise the rank -------------------------------------------------------
+{
+  const e = match({ ticks: 300, script: stage(OPEN), afterHost: (t, e) => { if (t === 200) e.host.money = 16000; } });
+  const ha = e.H.M.ctx.account, ga = e.G.M.ctx.account;
+  const enter = (acc, fn, arg, score) => { acc.pending = { unscored: '', score: score || [0, 0] }; acc[fn](arg); return acc.entered[acc.entered.length - 1][2]; };
+  ok(e.H.M.anticheat.tainted() && !e.G.M.anticheat.tainted(), 'the host edited its money: its match is tainted, the guest\'s is not');
+  eq(enter(ha, 'finishMatch', { res: 'win' }), 'cheat', 'a tainted win is entered as unscored (reason "cheat"): no rank points');
+  eq(enter(ha, 'finishMatch', { res: 'draw' }), 'cheat', 'so is a tainted draw');
+  eq(enter(ha, 'finishMatch', { res: 'loss' }), '', 'a tainted loss still counts: being caught is not a way out of a lost match');
+  eq(enter(ha, 'abandon', 'peer-left'), 'cheat', 'the other player leaving does not hand the cheat a scored win');
+  eq(enter(ha, 'abandon', 'drop', [5, 2]), 'cheat', 'nor does a dropped connection while ahead');
+  eq(enter(ha, 'abandon', 'drop', [2, 5]), '', 'a dropped connection while behind is the loss it would have been');
+  eq(enter(ha, 'abandon', 'forfeit'), '', 'walking out is still a loss');
+  ha.pending = { unscored: 'room', score: [0, 0] }; ha.finishMatch({ res: 'win' });
+  eq(ha.entered[ha.entered.length - 1][2], 'room', 'a match that was unscored anyway keeps its own reason');
+  eq([enter(ga, 'finishMatch', { res: 'win' }), enter(ga, 'finishMatch', { res: 'loss' }), enter(ga, 'abandon', 'peer-left')], ['', '', ''], 'the honest side is scored as usual');
+}
 // ---- 6. accounts: who is it, and reports ---------------------------------------------------------------
 {
   // a stand-in for the server functions fo_ticket / fo_ticket_check / fo_report

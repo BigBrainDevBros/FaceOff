@@ -722,3 +722,19 @@ if(this._foKn){let _o=this._foKn(e);_o&&(N+=_o[0],H+=_o[1],j+=_o[2],W+=_o[3],ee+
 ```
 
 Why: The first-person rig adds up its pose offsets (fist x / y / z, pitch, yaw, roll) inside one function, so nothing outside could move the arm. If the rig carries a `_foKn` function it is now called once a frame with the frame time and its six numbers are added to the pose, just before the old slash code. src/meta/knife.js sets it and plays the knife draw, slashes, stab, hit reactions and inspect through it (and keeps slashT at -1, so the old slash motion never runs for the knife). Without the hook the rig behaves exactly as before. View only: the sim is not touched.
+
+### P42. Result card text for a match voided by the anti-cheat
+
+Before:
+
+```js
+same:()=>"
+```
+
+After:
+
+```js
+cheat:()=>"\u68C0\u6D4B\u5230\u4F5C\u5F0A \xB7 \u8FD9\u5C40\u80DC\u5229\u4E0D\u8BA1\u6BB5\u4F4D\u5206",same:()=>"
+```
+
+Why: The account keeps an "unscored" reason on a match and the result card looks the reason up in a table of texts; an unknown reason only says "this match is not scored". src/meta/anticheat.js enters a tainted win with the reason "cheat" (no rank points), and this adds its text: cheating was detected, a win in this match gives no rank points. View only.

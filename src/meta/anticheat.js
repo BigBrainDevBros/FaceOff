@@ -98,7 +98,7 @@
     if (n > 1) return;
     var f = { who: "self", kind: kind, score: 90, why: why || "", at: Date.now(), name: "" };
     LOG.push(f); if (LOG.length > 40) LOG.shift();
-    banner(T("反作弊：检测到", "Anti-cheat: ") + nameOf(kind) + T("。这局不发弹壳，并已告知对方。", ". This match pays no shells and the other player was told."), 12000);
+    banner(T("反作弊：检测到", "Anti-cheat: ") + nameOf(kind) + T("。这局不发弹壳，赢了也不加段位分，并已告知对方。", ". This match pays no shells, a win adds no rank points, and the other player was told."), 12000);
     send({ k: "taint", kind: kind, why: String(why || "").slice(0, 120) });
     report(kind, 90, Object.assign({ why: why }, detail || {}), true);
   }
@@ -354,8 +354,29 @@
   }
 
   // ---- match life cycle ------------------------------------------------------------------------
+  // A tainted match cannot raise the rank. The base game's account keeps an "unscored" reason on
+  // the match in progress; a win (or a draw, or a win by the other side leaving) of a tainted match
+  // is entered with the reason "cheat": it goes into the history with no points. A loss still
+  // counts, so getting caught on purpose is not a way out of a lost match.
+  function guardRank(ctx) {
+    var acc = ctx && ctx.account;
+    if (!acc || acc._foAcGuard || typeof acc.finishMatch !== "function") return;
+    acc._foAcGuard = true;
+    function mark(res) {
+      try { var p = acc.save && acc.save().pending; if (p && !p.unscored && res !== "loss" && M.anticheat.tainted()) p.unscored = "cheat"; } catch (e) {}
+    }
+    var fin = acc.finishMatch, ab = acc.abandon;
+    acc.finishMatch = function (o) { mark(o && o.res); return fin.apply(this, arguments); };
+    if (typeof ab === "function") acc.abandon = function (why) {
+      var res = "loss";
+      try { var p = acc.save().pending, sc = p && p.score || [0, 0]; res = why === "forfeit" ? "loss" : why === "peer-left" ? "win" : sc[0] > sc[1] ? "win" : "loss"; } catch (e) {}
+      mark(res);
+      return ab.apply(this, arguments);
+    };
+  }
   function start(ctx) {
     X = null;
+    try { guardRank(ctx); } catch (e) {}
     if (!ctx || !ctx.sim || ctx.gameMode === "zombie") return;
     var net = ctx.net && (ctx.net.role === "host" || ctx.net.role === "client") ? ctx.net : null;
     X = { sim: ctx.sim, net: net, role: net ? net.role : "solo", me: ctx.localId, suspect: net ? (net.role === "host" ? net.remoteId : 0) : -1,
