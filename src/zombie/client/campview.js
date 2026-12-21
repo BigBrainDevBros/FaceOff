@@ -1,22 +1,12 @@
-/*
- * src/zombie/client/campview.js - browser side of the training camp and of the two
- * tutorial courses (sim side: src/zombie/campmap.js, src/zombie/course.js).
- *
- *  - Z.campMap.register(ctx): the generated map goes into the asset memory (Z.mapGen).
- *  - Z.campView: the roller doors (they roll up when the course opens them, with a
- *    lamp that turns from red to green), a sign over every doorway and the pulsing
- *    pad of the first room.
- *  - Z.courseView.start(kind): starts a course ("basic" or "zombie") and shows its
- *    stages in the tutorial box of src/meta/tutorial.js. When the course is over
- *    the player goes back to the menu (the zombie course: to the zombie lobby).
- */
+/** @module src/zombie/client/campview.js — Campview module. */
+
+// --- Module Execution ---
 (function (Z) {
   "use strict";
   var L = Z.lib.L;
   var V = { g: null, doors: [], pad: null, active: false, t: 0 };
   function M() { return globalThis._foM; }
 
-  // texture class of the camp materials (painted lines, pads, lamps and targets stay plain)
   var CAMP_TEX = { fa: "concrete", fb: "concrete", fs: "concrete", wall: "plaster", wall2: "concrete", trim: "metal", frame: "metal", block: "concrete", beam: "metal",
     crate: "planks", crate2: "planks", counter: "planks" };
   Z.campMap.register = async function (ctx) { if (!Z.mapGen) return; var b = Z.campMap.build(); b.tex = CAMP_TEX; await Z.mapGen.register(ctx, b); };
@@ -37,7 +27,7 @@
     var THREE = ctx.THREE, g = new THREE.Group(); g.name = "zombie.campview";
     var b = Z.campMap.build(), lay = b.json.zombie, D = Z.campMap.dims;
     V.doors = lay.gates.map(function (gt, k) {
-      var grp = new THREE.Group(); grp.position.set(0, D.DOORH, gt.z); g.add(grp); // anchored at the top: it rolls up
+      var grp = new THREE.Group(); grp.position.set(0, D.DOORH, gt.z); g.add(grp);
       var slab = new THREE.Mesh(new THREE.BoxGeometry(D.DOOR * 2, D.DOORH, 0.14), new THREE.MeshLambertMaterial({ color: 0x4a5566 }));
       slab.position.y = -D.DOORH / 2; grp.add(slab);
       for (var i = 0; i < 6; i++) { // slats
@@ -52,7 +42,7 @@
       sg.position.set(0, D.DOORH + 0.85, gt.z + D.T + 0.02); g.add(sg);
       return { grp: grp, lamp: lamp, open: 0 };
     });
-    var first = sign(THREE, lay.rooms[0].name.zh, lay.rooms[0].name.en, 1); // behind the start, for whoever turns round
+    var first = sign(THREE, lay.rooms[0].name.zh, lay.rooms[0].name.en, 1);
     first.position.set(0, D.DOORH + 0.85, -0.02); first.rotation.y = Math.PI; g.add(first);
     V.pad = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.0), new THREE.MeshBasicMaterial({ color: 0x2fe0cf, transparent: true, opacity: 0.5, depthWrite: false }));
     V.pad.rotation.x = -Math.PI / 2; V.pad.position.set(lay.pad[0], 0.03, lay.pad[1]); g.add(V.pad);
@@ -78,7 +68,6 @@
       d.grp.scale.y = Math.max(0.02, 1 - d.open); d.grp.visible = d.open < 0.99;
       d.lamp.material.color.setHex(want ? 0x4be06a : 0xe04a3a);
     });
-    // the "shop is at ..." hint line only while the stage is about buying
     var sg = Z.course.KINDS[cs.kind][cs.stage], shopping = !!sg && /^(buy|ammo|gun|mag)$/.test(sg.id);
     if (V.shopping !== shopping) { V.shopping = shopping; document.body.classList.toggle("zb-nohint", !shopping); }
     V.pad.visible = cs.kind === "basic" && cs.stage === 0;
@@ -86,7 +75,6 @@
   }
   Z.campView = { start: start, stop: stop, update: update, state: V };
 
-  // ---- the course as a tutorial ----------------------------------------------------
   var CV = { kind: null, bound: null };
   function def(kind) {
     var list = Z.course.KINDS[kind];
@@ -94,7 +82,6 @@
       id: kind, reward: 150, course: true,
       mode: function (ctx) { return ctx.gameMode === "zombie" && Z.course.active(ctx.sim); },
       steps: list.map(function (s) { return { t: s.t, d: s.d }; }),
-      // progress of step i, 1 = done (the sim is the judge; this only shows it)
       sync: function (ctx, i) {
         var cs = ctx.sim.state.zm && ctx.sim.state.zm.course; if (!cs) return 0;
         if (cs.done || cs.stage > i) return 1;
@@ -108,14 +95,12 @@
   function leave(kind, finished) {
     var c = Z.ctx;
     try { if (c.game.inMatch) c.game.quitMatch(); } catch (e) { console.error("[course] quit", e); }
-    // after the zombie course the player wanted zombie mode: open its lobby
     if (kind === "zombie" && finished) setTimeout(function () { try { Z.ui.openLobby(); } catch (e) {} }, 400);
   }
   async function startCourse(kind) {
     var c = Z.ctx; CV.kind = Z.course.KINDS[kind] ? kind : "basic";
     await Z.client.start({ mapId: "camp", course: CV.kind, seed: 1, bot: false });
   }
-  // called by client/main.js when a match on the camp has started
   function onMatchStart(ctx) {
     var cs = ctx.sim.state.zm && ctx.sim.state.zm.course, m = M();
     document.body.classList.toggle("zb-course", !!cs);
@@ -128,7 +113,6 @@
   function onMatchEnd() { document.body.classList.remove("zb-course"); document.body.classList.remove("zb-nohint"); V.shopping = null; }
   function T(v) { return typeof v === "string" ? v : (Z.lang === "en" ? v.en : v.zh); }
 
-  // first time into zombie mode: offer the course before the lobby
   function offer(next) {
     var m = M();
     if (!m || !m.modal || !m.data || m.data.tut.zombie) return next();

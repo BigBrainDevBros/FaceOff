@@ -1,20 +1,6 @@
-/*
- * src/meta/stairs.js - feet stay on top of drawn steps.
- *
- * The 1v1 maps walk stairs on a smooth collision ramp (the sim), while the model draws
- * real steps. Between two step edges the drawn step is up to ~0.18 m above the ramp, so
- * a player standing there sank into the step: legs gone below the knee, the held gun
- * dipping into the stone. This module lifts the drawn body (only the picture) to the top
- * of the step under its feet:
- *   - each frame, before the character models are posed, every alive player's render
- *     position is checked; only where the collision ground under the feet slopes
- *     (a ramp) is the drawn map asked how high it really is;
- *   - the answer is cached per 10 cm cell, so a stair costs a few hundred raycasts once;
- *   - the lift is the highest of five foot points (centre and +-15 cm) and is eased in
- *     and out so walking up does not jitter.
- * The sim, hitboxes, bots and network are untouched; renderPos is rebuilt from the sim
- * every frame, so nothing accumulates.
- */
+/** @module src/meta/stairs.js — Stairs module. */
+
+// --- Module Execution ---
 (function (root) {
   "use strict";
   var M = root._foM;
@@ -24,7 +10,6 @@
 
   function world(ctx) { return ctx && ctx.sim && ctx.sim.world; }
 
-  // collision ground height under (x, z), searching down from y + 0.6; null if none near
   function ground(w, x, y, z) {
     var h = w.raycast([x, y + 0.6, z], [0, -1, 0], 1.6);
     if (!h) return null;
@@ -35,18 +20,16 @@
     if (vis) return vis;
     vis = [];
     var map = ctx.scene && ctx.scene.getObjectByName("map");
-    if (map) map.traverse(function (m) { if (m.isMesh && /^VIS_/.test(m.name)) vis.push(m); }); // the drawn map, not its ink outlines
+    if (map) map.traverse(function (m) { if (m.isMesh && /^VIS_/.test(m.name)) vis.push(m); });
     return vis;
   }
 
-  // how far the drawn surface is above the collision ground at cell (i, k); cached
   function cellLift(ctx, w, i, k, y) {
     var key = i + "," + k, got = memo.get(key);
     if (got !== undefined) return got;
     var x = (i + 0.5) * CELL, z = (k + 0.5) * CELL, lift = 0;
     var c = ground(w, x, y, z);
     if (c != null) {
-      // only ramps can hide steps: flat ground (same height a cell away both ways) is skipped
       var ax = ground(w, x + CELL, c, z), bx = ground(w, x - CELL, c, z), az = ground(w, x, c, z + CELL), bz = ground(w, x, c, z - CELL);
       var slope = [ax, bx, az, bz].some(function (g) { return g != null && Math.abs(g - c) > 0.005 && Math.abs(g - c) < 0.2; });
       if (slope) {
@@ -63,7 +46,7 @@
 
   function adjust(dt, ctx) {
     var sim = ctx && ctx.sim, w = world(ctx), rp = ctx && ctx.renderPos;
-    if (M.stairs.off) return; // debug switch: compare with and without
+    if (M.stairs.off) return;
     if (!sim || !w || !w.raycast || !rp || !ctx.scene || !ctx.THREE) return;
     var key = (sim.map && sim.map.id) || "?";
     if (key !== mapKey) { mapKey = key; memo = new Map(); vis = null; lifts = []; }

@@ -1,15 +1,18 @@
 #!/usr/bin/env node
-// Checks the fixed zombie-mode rules from the task document against the real sim:
-// guns without ammo, ammo only between waves, Negev reserve = 1 box and unlimited Negev
-// purchases (extra guns go to the ground, global cap 50), ground guns keep their ammo,
-// per-gun headshot multipliers, the AWP penetration table (armoured = 2 targets, boss
-// blocks), the clear-bonus floor and the free USP magazine per wave.
-// usage: node tools/zombie-rules-test.js [--game build/unpacked/assets/game.js]
+/** @module tools/zombie-rules-test.js — Zombie Rules Test module. */
+
+// --- Constants & State ---
 const H = require('./zsim.js');
+
+// --- Internal Helpers ---
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+
+// --- Constants & State ---
 const env = H.load({ game: opt('--game') });
 const { Z } = env, C = Z.cfg;
 let fails = 0, passes = 0;
+
+// --- Internal Helpers ---
 function ok(cond, msg) { if (cond) passes++; else { fails++; console.error('FAIL ' + msg); } }
 function eq(a, b, msg) { ok(a === b, msg + ' (got ' + JSON.stringify(a) + ', want ' + JSON.stringify(b) + ')'); }
 const idle = (p) => H.cmd({ yaw: p.yaw, pitch: p.pitch });
@@ -25,7 +28,7 @@ function newRun(seed = 1) {
   return { sim, p, step, buy, into };
 }
 
-// ---- economy / shop --------------------------------------------------------------
+// --- Module Execution ---
 {
   const { sim, p, step, buy } = newRun(1);
   eq(sim.state.match.phase, 'intermission', 'run starts in a break');
@@ -39,12 +42,10 @@ function newRun(seed = 1) {
   buy('am_ak47');
   eq(p.ammo.ak47.reserve, C.weapons.ak47.magazineRounds, 'one AK magazine');
   eq(p.money, 20000 - C.weapons.ak47.price - C.weapons.ak47.magazinePrice, 'AK magazine price');
-  // Negev: unlimited purchases, the extra ones go to the ground
   const drops0 = sim.state.drops.length;
   for (let i = 0; i < 3; i++) buy('negev');
   eq(sim.state.drops.length - drops0, 3, 'three Negevs placed on the ground (slot full)');
   ok(sim.state.drops.slice(-3).every((d) => d.weapon === 'negev' && d.mag === 0 && d.reserve === 0), 'ground Negevs come without ammo');
-  // Negev: 180-round box, four boxes of reserve
   const neg = Z.cfg.weapons.negev;
   eq(neg.magazineRounds, 180, 'Negev box = 180');
   eq(sim.data.weapons.negev.mag, 180, 'Negev magazine in the sim = 180');
@@ -66,7 +67,6 @@ function newRun(seed = 1) {
     ok(m >= 1.2 && m <= 1.5 && m === C.weapons[w].damageMultiplier, w + ' zombie damage multiplier in 1.2-1.5 (' + m + ')');
   }
   ok(!sim.data.weapons.p90.zDamageMul && !sim.data.weapons.awp.zDamageMul, 'P90 / AWP base damage unchanged');
-  // Dual Berettas replace the Desert Eagle in the shop
   const items = sim.data.economy.items.map((it) => it.id);
   ok(items.indexOf('elite') >= 0 && items.indexOf('am_elite') >= 0, 'Dual Berettas and their ammo are sold');
   ok(items.indexOf('deagle') < 0 && items.indexOf('am_deagle') < 0, 'the Desert Eagle is no longer sold');
@@ -81,7 +81,6 @@ function newRun(seed = 1) {
   eq(Z.cfg.weapons.negev && sim.data.weapons.negev.reloadTime, 5.7, 'Negev reload 5.7 s');
   ok(sim.data.weapons.negev.zDamageMul === 0.65, 'Negev damage x0.65 (180-round box since 2026-11-30)');
   ok(sim.data.weapons.negev.maxSpeedU <= Math.min(...Object.values(sim.data.weapons).filter((w) => w.maxSpeedU).map((w) => w.maxSpeedU)), 'Negev is the slowest gun');
-  // buying ammo is refused during combat
   while (sim.state.match.phase !== 'combat') step(1);
   const r0 = p.ammo.ak47.reserve, m0 = p.money;
   let failed = null; sim.events.on('eco:buyFailed', (e) => { failed = e.reason; });
@@ -89,13 +88,11 @@ function newRun(seed = 1) {
   eq(p.ammo.ak47.reserve, r0, 'no ammo bought during a wave');
   eq(p.money, m0, 'no money spent during a wave');
   eq(failed, 'phase', 'refusal reason = phase');
-  // global ground-gun cap
   const st = sim.state;
   for (let i = st.drops.length; i < C.groundGuns.globalCap; i++) sim._fo.drop({ weapon: 'p90', slot: 'primary', mag: 0, reserve: 0, attach: null }, p.pos, true);
   eq(st.drops.length, C.groundGuns.globalCap, 'filled the ground to the cap');
 }
 {
-  // ground cap refusal + ammo travels with the gun + free USP magazine each break
   const { sim, p, step, buy } = newRun(2);
   p.money = 99999;
   buy('ak47', 'am_ak47', 'am_ak47');
@@ -104,14 +101,12 @@ function newRun(seed = 1) {
   let failed = null; sim.events.on('eco:buyFailed', (e) => { failed = e.reason; });
   buy('negev');
   eq(failed, 'groundCap', 'a 51st ground gun is refused');
-  // drop the AK and pick it up again: ammo stays with the gun
   sim._fo.take(p, 'primary');
   const d = sim._fo.drop({ weapon: 'ak47', slot: 'primary', mag: p.ammo.ak47 ? p.ammo.ak47.mag : 30, reserve: res, attach: null }, p.pos, true);
   eq(d.reserve, res, 'dropped AK keeps its reserve');
   const uspBefore = p.ammo.usp.reserve;
   while (sim.state.match.phase === 'intermission') step(1);
   sim.state.enemies.forEach((z) => { z.hp = 0; });
-  // finish the wave quickly: kill everything as it spawns
   for (let i = 0; i < 4000 && sim.state.match.phase === 'combat'; i++) {
     for (const z of sim.state.enemies) if (z.st !== 'dead') Z.combat.kill(sim, z, p, 'ak47', 'body');
     sim.state.zm.queue.length && (sim.state.zm.spawnAcc = 99);
@@ -121,7 +116,6 @@ function newRun(seed = 1) {
   eq(p.ammo.usp.reserve, Math.min(C.weapons.usp.reserveMax, uspBefore + C.weapons.usp.magazineRounds), 'free USP magazine at the break');
 }
 {
-  // money floor after a clear
   const { sim, p, step } = newRun(3);
   while (sim.state.match.phase === 'intermission') step(1);
   p.money = 0;
@@ -134,7 +128,7 @@ function newRun(seed = 1) {
   ok(C.rewards.minMoneyAfterClear >= 2 * C.weapons.usp.magazinePrice && C.rewards.minMoneyAfterClear <= 3 * C.weapons.usp.magazinePrice + 10, 'floor buys 2-3 pistol magazines');
 }
 
-// ---- AWP penetration ---------------------------------------------------------------
+// --- Internal Helpers ---
 function awpLine(types, part, perk, opt) {
   opt = opt || {};
   const { sim, p, step, buy } = newRun(7);
@@ -142,10 +136,8 @@ function awpLine(types, part, perk, opt) {
   buy('awp', 'am_awp');
   if (perk) sim.state.zm.pl[0].perks.push('awp');
   while (sim.state.match.phase !== 'combat') step(1);
-  // freeze spawning and clear the board
   sim.state.zm.queue.length = 0;
   sim.state.enemies.length = 0; sim.state.zm.alive = 0;
-  // find an open line of 10 m from the shop (direction yaw), then put a row of stunned zombies on it
   const base = [p.pos[0], p.pos[1], p.pos[2]];
   let yaw = 0;
   for (let k = 0; k < 16; k++) {
@@ -165,9 +157,8 @@ function awpLine(types, part, perk, opt) {
   const eyeY = base[1] + (p.crouch ? 1.2 : 1.64);
   const v = Z.zombies.volumes(zs[0]);
   const aimY = part === 'head' ? v.hy : (v.y0 + v.y1) / 2;
-  const mid = 3 + (types.length - 1) * 0.45; // aim so the ray crosses the row at the aimed height in the middle
-  const pitch = Math.atan2(aimY - eyeY, mid); // a long row needs the flattest line through every head
-  // equip the AWP with a full mag, wait for the draw
+  const mid = 3 + (types.length - 1) * 0.45;
+  const pitch = Math.atan2(aimY - eyeY, mid);
   p.ammo.awp.mag = 5;
   for (let i = 0; i < 80; i++) { p.pos = base.slice(); sim.step({ 0: H.cmd({ yaw, pitch, select: 'primary' }) }); }
   zs.forEach((z, i) => { z.pos = at(i); z.st = 'stun'; z.su = 1e9; });
@@ -178,8 +169,6 @@ function awpLine(types, part, perk, opt) {
   sim.events.on('zombie:damage', (e) => dmg.push(e));
   const traces = [];
   if (opt.exact) {
-    // zombies face along the row so every head sits on one line; from `raiseFrom` on they
-    // stand 0.4 m higher, which puts their bodies on that line instead
     zs.forEach((z, i) => { z.yaw = yaw; if (opt.raiseFrom != null && i >= opt.raiseFrom) z.pos[1] += 0.4; });
     const hv = Z.zombies.volumes(zs[0]), hx = hv.hx, hy = hv.hy, hz = hv.hz;
     Z.combat.trace(sim, p, sim.data.weapons.awp, 'awp', [hx - fx * 2.5, hy, hz - fz * 2.5], [fx, 0, fz], 40, 0, 1, traces, 0);
@@ -190,8 +179,9 @@ function awpLine(types, part, perk, opt) {
   out.mk = mk; out.deaths = deaths; out.dmg = dmg; out.traces = traces;
   return out;
 }
+
+// --- Module Execution ---
 {
-  // head-level / body-level lines of normal zombies
   const P = C.awpPenetration;
   eq(P.bodyTargets, 4, 'AWP: four bodies per bullet'); eq(P.maxTargets, 7, 'AWP: seven zombies at most');
   ok(P.bossMul >= 3 && P.armoredMul >= 3, 'AWP: several times the damage on bosses and armoured zombies');
@@ -204,8 +194,6 @@ function awpLine(types, part, perk, opt) {
   const d0 = body.deaths[0] || {};
   ok(d0.force >= C.hitReact.awpDeathForceMin && d0.part === 'body' && typeof d0.yaw === 'number' && d0.overkill >= 0 && d0.dir.length === 3 && d0.hitPos.length === 3, 'AWP death payload ' + JSON.stringify(d0));
   ok(body.dmg.filter((e) => e.killed).length === 4 && body.dmg.filter((e) => e.killed).every((e) => e.force === 0), 'killing hits report killed=true, force 0');
-  // head line: an exact horizontal ray through the heads (an unscoped AWP shot drifts too much
-  // to thread seven of them), fired straight through the sim's own trace hook
   const head = awpLine(N(9), 'head', false, { exact: true });
   ok(head.traces.length === 7 && head.traces.every((t) => t.part === 'head'), 'AWP head line: seven head hits ' + JSON.stringify(head.traces.map((t) => t.part)));
   ok(head.slice(0, 7).every((z) => z.dead), 'AWP head: heads do not use up the body count, targets 1-7 die ' + JSON.stringify(head));
@@ -228,7 +216,6 @@ function awpLine(types, part, perk, opt) {
   ok(perk.slice(0, 5).every((z) => z.dead) && perk[5].frac === 0, 'AWP mod pierces one more body ' + JSON.stringify(perk));
 }
 
-// ---- refund: undo the last gun bought this break -------------------------------------
 {
   const { sim, p, step, buy } = newRun(3);
   const ev = []; sim.events.on('eco:refund', (e) => ev.push(e));
@@ -246,20 +233,17 @@ function awpLine(types, part, perk, opt) {
   ok(ev.length === 1 && ev[0].item === 'ak47' && ev[0].refund === spent, 'eco:refund event');
   buy('!refund');
   eq(p.money, 10000, 'a second refund has nothing left to undo');
-  // a gun that went to the ground (slot full) is refunded while it is still lying there
   buy('elite');
   ok(sim.state.drops.some((d) => d.weapon === 'elite'), 'Dual Berettas on the ground (USP in hand)');
   const d0 = sim.state.drops.length;
   buy('!refund');
   eq(sim.state.drops.length, d0 - 1, 'refunded ground gun removed');
   eq(p.money, 10000, 'ground gun refunded at full price');
-  // stash purchase
   buy('!stash_buy_p90');
   eq(p.money, 10000 - C.weapons.p90.price, 'P90 bought into the stash');
   buy('!refund');
   eq(p.money, 10000, 'stash gun refunded');
   eq(Z.shop.ensureStash(sim.state, p).weapons.length, 0, 'stash is empty again');
-  // a refund only covers magazines that are still unfired, and only during the break
   buy('ak47'); buy('am_ak47');
   p.ammo.ak47.reserve = 5; p.ammo.ak47.mag = 0;
   eq(Z.shop.refundable(sim, p).amount, C.weapons.ak47.price, 'fired magazine is not refunded');

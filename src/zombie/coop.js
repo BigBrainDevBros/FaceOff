@@ -1,19 +1,6 @@
-/*
- * src/zombie/coop.js - player damage, downed state, revives, self-revive.
- *
- * A player who would die is "downed" instead: alive=false (the sim stops
- * driving them, zombies ignore them), zm.pl[id].down holds the timer. A living
- * teammate within revive.radius holding USE for revive.time brings them back.
- * Solo players with a self-revive charge get up automatically after a delay.
- * Nobody loses money for going down.
- *
- * Body armour (config armor): tier in zm.pl[id].armorTier (0 none, 1-3), durability in
- * the base field p.armor (0-100; p.armorType "light" while worn so the base HUD shows it).
- * Zombie damage (config armor.protects) is reduced by the tier share and wears the armour
- * by the absorbed amount; at 0 it breaks. Every zombie hit also kicks the aim up
- * (p.punchP, degrees, + = up; the base sim adds it to the shot direction and decays it),
- * less with better armour. The yaw part comes from the zombie RNG.
- */
+/** @module src/zombie/coop.js — Coop module. */
+
+// --- Module Execution ---
 (function (Z) {
   "use strict";
   var USE = 32;
@@ -23,7 +10,7 @@
     var ps = sim.state.zm.pl[p.id], prev = ps ? ps.armorTier || 0 : 0;
     if (ps) ps.armorTier = tier;
     p.armor = tier > 0 ? hp : 0;
-    p.armorType = tier > 0 ? "light" : null; // one body piece, never a helmet
+    p.armorType = tier > 0 ? "light" : null;
     sim._fo.emit("zombie:armor", { playerId: p.id, tier: tier, hp: p.armor, change: change, prev: prev });
   }
 
@@ -51,7 +38,6 @@
       down(sim, p, weapon);
     } else sim._fo.dmg(p, null, info, weapon, "body", from, {});
     if (!zhit) return;
-    // aim punch: mostly up, a little sideways
     var pc = ac.punch, deg = 0, yaw = 0;
     if (p.alive && p.hp > 0) {
       var scale = Math.min(pc.maxScale, pc.baseScale + pc.perRef * raw / pc.refDamage);
@@ -85,7 +71,6 @@
 
   function update(sim, cmds) {
     var st = sim.state, zm = st.zm, dt = sim.dt, rc = Z.cfg.revive;
-    // AI teammate: ammo is free (reserve kept full for the guns it carries)
     if (Z.cfg.players.botFreeAmmo) for (var b = 0; b < st.players.length; b++) {
       var bp = st.players[b];
       if (!bp.isBot || !bp.alive) continue;
@@ -94,11 +79,9 @@
     for (var i = 0; i < st.players.length; i++) {
       var p = st.players[i], ps = zm.pl[p.id];
       if (!ps || !ps.down) continue;
-      // self-revive
       if (ps.charges > 0 && st.time - ps.down.at >= Z.cfg.selfRevive.delay) {
         ps.charges--;
         revive(sim, p, Z.cfg.selfRevive.reviveHp, "self");
-        // knock back / stun nearby zombies
         for (var k = 0; k < st.enemies.length; k++) {
           var z = st.enemies[k];
           if (z.st === "dead" || z.type === "boss") continue;
@@ -106,7 +89,6 @@
         }
         continue;
       }
-      // teammate revive
       var helper = null;
       for (var j = 0; j < st.players.length; j++) {
         var q = st.players[j];
@@ -124,7 +106,6 @@
     }
   }
 
-  // everybody down with no self-revive coming -> run over
   function allDown(st) {
     for (var i = 0; i < st.players.length; i++) {
       var p = st.players[i], ps = st.zm.pl[p.id];
@@ -134,7 +115,6 @@
     return true;
   }
 
-  // between waves: everybody downed gets up
   function reviveAll(sim) {
     var st = sim.state;
     for (var i = 0; i < st.players.length; i++) {

@@ -1,12 +1,6 @@
-/*
- * src/zombie/perks.js - big-station mods ("三选一").
- *
- * Before waves 5, 10 and 15 every player picks one of three mods; they last the
- * whole run. The three options come only from (run seed, station index) and the
- * mods already taken in this run (by anyone), so co-op partners see the same
- * three and the same seed always offers the same mods for the same picks.
- * Each mod favours one way of playing rather than adding flat stats.
- */
+/** @module src/zombie/perks.js — Perks module. */
+
+// --- Module Execution ---
 (function (Z) {
   "use strict";
   var L = Z.lib.L;
@@ -75,7 +69,6 @@
     sim._fo.emit("zombie:perk", { playerId: p.id, perk: id, station: s.idx });
   }
 
-  // close the station: players who did not choose get the first option
   function closeStation(sim) {
     var st = sim.state, zm = st.zm, s = zm.station;
     if (!s) return;

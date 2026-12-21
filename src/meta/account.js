@@ -1,38 +1,12 @@
-/*
- * src/meta/account.js - online accounts: register and sign in with a user name
- * and a password, and keep the player's progress with the account.
- *
- * Backend: a Supabase project (auth + one table), talked to with plain fetch.
- *   - Passwords are handled by Supabase Auth only. They are sent over HTTPS to the
- *     auth endpoint and are never stored by this code, in the browser or in our table.
- *   - Supabase Auth identifies users by e-mail. Players only ever see a user name:
- *     it is turned into a made-up address (see emailFor) and e-mail confirmation is
- *     off in the project. No mail is ever sent.
- *   - Table public.profiles (tools/accounts.sql): one row per user with the user name,
- *     an is_dev flag and a JSON copy of the progress. Row level security lets a user
- *     read and write only their own row, and only the progress column.
- *   - The key below is the project's publishable key. It is meant to be public; the
- *     secret / service_role key must never be put in this repository.
- *
- * What is kept with the account: shells, sign-in streak, paints, knives, tutorials
- * and career numbers (SYNC). Device settings (look, outlines, touch) stay local.
- * Signing in to an account that already has progress replaces the local progress;
- * the guest progress is put aside and comes back on signing out. A new account
- * starts with whatever the guest had. The progress is still written by the client,
- * so it can be edited by a determined player: fine for looks, not for rankings.
- *
- * The developer account is an ordinary account whose row has is_dev = true; it owns
- * every paint and knife (_foM.dev.on()). No password is in this source any more.
- *
- * If the server cannot be reached the game goes on as before, as a guest.
- */
+/** @module src/meta/account.js — Account module. */
+
+// --- Module Execution ---
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;
   var CFG = {
     url: "https://mvbqerbtkkzmgbphkpam.supabase.co",
     key: "sb_publishable_O9-FIgNNx_o6_B1lycH3hA_S7sOig8I",
-    // domains tried for the made-up address, in order (the auth server rejects some domains)
     domains: ["bigbraindevbros.github.io", "users.noreply.github.com"],
     timeout: 12000
   };
@@ -41,8 +15,6 @@
   var S = { session: null, profile: null, dirty: false, pushing: false, lastPush: 0, status: "", timer: null };
   var store = root.localStorage;
 
-  // ---- user names -----------------------------------------------------------------
-  // 2 to 16 characters: letters, digits, underscore, Chinese. Compared without case.
   function cleanName(n) { return String(n == null ? "" : n).trim(); }
   function nameError(n) {
     n = cleanName(n);
@@ -52,7 +24,6 @@
     if (local(n).length > 62) return T("用户名太长（汉字最多 12 个）", "The user name is too long");
     return "";
   }
-  // the part before the @: lower-case ASCII as it is, anything else as _ + 4 hex digits, so two names never collide
   function local(n) {
     var s = cleanName(n).toLowerCase(), out = "p-";
     for (var i = 0; i < s.length; i++) {
@@ -63,7 +34,6 @@
   }
   function emailFor(n, k) { return local(n) + "@" + CFG.domains[k || 0]; }
 
-  // ---- HTTP -------------------------------------------------------------------------
   function req(method, path, body, token, extra) {
     var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
     var t = ctl ? setTimeout(function () { ctl.abort(); }, CFG.timeout) : null;
@@ -93,26 +63,23 @@
     return T("服务器返回了错误：", "The server answered with an error: ") + (raw || c || r.status);
   }
 
-  // ---- session ------------------------------------------------------------------------
   function loadSession() { try { S.session = JSON.parse(store.getItem(SESSION) || "null"); } catch (e) { S.session = null; } if (S.session && !S.session.refresh) S.session = null; }
   function saveSession() { try { if (S.session) store.setItem(SESSION, JSON.stringify(S.session)); else store.removeItem(SESSION); } catch (e) {} }
   function takeTokens(b, name, k) {
     S.session = { access: b.access_token, refresh: b.refresh_token, exp: Date.now() + (b.expires_in || 3600) * 1000, uid: b.user && b.user.id, name: name || (S.session && S.session.name), dom: k != null ? k : (S.session && S.session.dom) || 0 };
     saveSession();
   }
-  // a valid access token, refreshed when it is about to run out; null when signed out
   function token() {
     if (!S.session) return Promise.resolve(null);
     if (S.session.exp - Date.now() > 60000) return Promise.resolve(S.session.access);
     return req("POST", "/auth/v1/token?grant_type=refresh_token", { refresh_token: S.session.refresh }).then(function (r) {
       if (r.ok && r.body && r.body.access_token) { takeTokens(r.body); return S.session.access; }
-      if (!r.net && (r.status === 400 || r.status === 401 || r.status === 403)) { dropSession(); changed(); } // the session was revoked or has run out
+      if (!r.net && (r.status === 400 || r.status === 401 || r.status === 403)) { dropSession(); changed(); }
       return null;
     });
   }
   function dropSession() { S.session = null; S.profile = null; saveSession(); restoreGuest(); }
 
-  // ---- progress -------------------------------------------------------------------------
   function snapshot() { var o = {}; SYNC.forEach(function (k) { if (M.data[k] !== undefined) o[k] = JSON.parse(JSON.stringify(M.data[k])); }); return o; }
   function applyData(d) {
     SYNC.forEach(function (k) { if (d && d[k] != null && (M.data[k] == null || (typeof d[k] === typeof M.data[k] && Array.isArray(d[k]) === Array.isArray(M.data[k])))) M.data[k] = JSON.parse(JSON.stringify(d[k])); });
@@ -154,11 +121,9 @@
       });
     });
   }
-  // every M.save() marks the progress as changed; it is sent a few seconds later
   var rawSave = M.save;
   M.save = function () { rawSave(); if (S.session) S.dirty = true; };
 
-  // after signing in or registering: take the account's progress, or give a new account the guest's
   function enter(isNew) {
     keepGuest();
     return fetchProfile().then(function (row) {
@@ -171,7 +136,6 @@
     });
   }
 
-  // ---- register / sign in / sign out ------------------------------------------------------
   function passError(p) { return String(p || "").length < 6 ? T("密码至少 6 位", "The password needs at least 6 characters") : ""; }
   function register(name, pass, k) {
     k = k || 0;
@@ -190,7 +154,6 @@
     var e = nameError(name) || (pass ? "" : T("请输入密码", "Enter the password")); if (e) return Promise.resolve({ ok: false, msg: e });
     name = cleanName(name);
     return req("POST", "/auth/v1/token?grant_type=password", { email: emailFor(name, k), password: String(pass) }).then(function (r) {
-      // the account may have been created under the next domain of the list
       if (!r.ok && !r.net && code(r) === "invalid_credentials" && k + 1 < CFG.domains.length) return signIn(name, pass, k + 1).then(function (x) { return x.ok ? x : { ok: false, msg: message(r) }; });
       if (!r.ok || !r.body || !r.body.access_token) return { ok: false, msg: message(r) };
       takeTokens(r.body, name, k);
@@ -201,12 +164,11 @@
     if (!S.session) return Promise.resolve();
     var tk = S.session.access;
     return (S.dirty ? push() : Promise.resolve()).then(function () {
-      req("POST", "/auth/v1/logout?scope=local", null, tk); // best effort
+      req("POST", "/auth/v1/logout?scope=local", null, tk);
       dropSession(); changed();
     });
   }
 
-  // ---- UI -------------------------------------------------------------------------------------
   var INPUT = "padding:10px 12px;background:#101a2a;border:2px solid #000;color:#F2EBDC;font:600 15px/1 inherit;user-select:text";
   function open() {
     var dlg = M.modal(""), mode = "in", busy = false;
@@ -263,11 +225,9 @@
     draw();
   }
 
-  // ---- wiring -------------------------------------------------------------------------------
   loadSession();
   M.account = { open: open, register: register, signIn: signIn, signOut: signOut, push: push, name: function () { return S.session ? ((S.profile && S.profile.username) || S.session.name) : ""; },
     signedIn: function () { return !!S.session; }, emailFor: emailFor, nameError: nameError, state: S, config: CFG };
-  // skins.js and knife.js ask this: the developer account owns every paint and knife
   M.dev = { on: function () { return !!(S.session && S.profile && S.profile.is_dev); }, open: open };
   M.register({
     install: function () {

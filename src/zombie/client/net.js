@@ -1,7 +1,6 @@
-/*
- * src/zombie/client/net.js - online duo co-op support with Train/Lift map
- * registration and wave-start state-hash desync detection.
- */
+/** @module src/zombie/client/net.js — Net module. */
+
+// --- Module Execution ---
 (function (Z) {
   "use strict";
   var L = Z.lib.L, T = Z.lib.T;

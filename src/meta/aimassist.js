@@ -1,10 +1,6 @@
-/*
- * src/meta/aimassist.js - Configurable Aim Assistance (target magnetism,
- * quadratic angular/distance falloff, exponential smoothing, ADS boost)
- * and Camera / View Readability controls (FOV, Compact Viewmodel, Exposure).
- * Runs purely client-side for the local human player via ctx.input.setView()
- * and strictly requires sim.canSee() (never tracks through walls or smoke).
- */
+/** @module src/meta/aimassist.js — Aimassist module. */
+
+// --- Module Execution ---
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;
@@ -66,9 +62,6 @@
     return a - Math.PI;
   }
 
-  // Compute gentle angular delta (yaw, pitch) toward the best visible enemy in cone.
-  // Never locks onto heads (targets upper torso), respects sim.canSee, and applies
-  // quadratic angular falloff + smooth range falloff + per-frame max step cap.
   function computeDelta(me, sim, yaw, pitch, dt, cfg, isAds) {
     if (!cfg || !cfg.enabled || cfg.strength <= 0 || !me || !me.alive || !sim || !sim.state) return null;
     var players = sim.state.players || [];
@@ -99,10 +92,8 @@
     }
     if (!best) return null;
 
-    // Quadratic cone falloff (strongest near center, zero at cone edge)
     var coneFactor = 1 - best.ang / coneRad;
     coneFactor = coneFactor * coneFactor;
-    // Distance falloff (ramp in 1.5..4.5m, taper off 75%..100% of maxRange)
     var nearMul = Math.min(1, (best.dist - 1.5) / 3.0);
     var farStart = cfg.maxRange * 0.72;
     var farMul = best.dist <= farStart ? 1 : Math.max(0, 1 - (best.dist - farStart) / Math.max(1, cfg.maxRange - farStart));
@@ -121,19 +112,16 @@
   function applyView(ctx) {
     if (!ctx) return;
     var cfg = ensure();
-    // Apply compact viewmodel offset for improved lower-right visibility
     try {
       var vm = ctx.modules && ctx.modules.viewmodel;
       if (vm && vm.root) {
         vm.root.position.set(cfg.vmCompact ? 0.014 : 0, cfg.vmCompact ? -0.024 : 0, cfg.vmCompact ? -0.038 : 0);
       }
     } catch (e) {}
-    // Apply exposure/contrast tuning
     try {
       var lk = ctx.modules && ctx.modules.look;
       if (lk && lk.pipe) lk.pipe.exposure = cfg.exposure;
     } catch (e) {}
-    // Apply base horizontal FOV -> vertical FOV when not scoped/ADS
     try {
       var cam = ctx.camera, sim = ctx.sim;
       var me = sim && sim.state && sim.state.players[ctx.localId >= 0 ? ctx.localId : 0];
@@ -159,7 +147,6 @@
     if (ctx.sim.state.match && ctx.sim.state.match.phase !== "combat") return;
     var me = ctx.sim.state.players[ctx.localId >= 0 ? ctx.localId : 0];
     if (!me || !me.alive) return;
-    // Only assist while player is actively moving, aiming down sights, or firing
     var active = (me.speed || 0) > 0.15 || (inp.actionDown && (inp.actionDown("fire") || inp.actionDown("ads")));
     if (!active) return;
     var isAds = !!(me.fs && (me.fs.zoom > 0 || (me.fs.ads || 0) > 0.25));

@@ -1,10 +1,6 @@
-/*
- * src/meta/combatux.js - In-match Tactical Kill-Feed (top-right, team-colored
- * with [HS]/[WB]/[NS]/[NEMESIS]/[REVENGE] badges), responsive SVG Hitmarker /
- * Kill-Confirm crosshair feedback, Post-Round Tactical Recap with Expose-Flip
- * and Hot-Streak momentum indicators, and optional procedural Web Audio cues.
- * Purely read-only sim.events listener.
- */
+/** @module src/meta/combatux.js — Combatux module. */
+
+// --- Module Execution ---
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;

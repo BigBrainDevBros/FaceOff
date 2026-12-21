@@ -1,18 +1,23 @@
 #!/usr/bin/env node
+/** @module tools/smoke-test.mjs — Smoke Test module. */
+
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
+// --- Constants & State ---
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let passed = 0;
 
+// --- Internal Helpers ---
 function check(name, fn) {
   fn();
   passed += 1;
 }
 
+// --- Module Execution ---
 check('index.html entrypoint and deferred pack loader', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert.ok(html.includes('viewport-fit=cover'), 'Missing viewport-fit=cover in index.html');

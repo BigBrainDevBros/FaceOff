@@ -1,36 +1,14 @@
-/*
- * src/meta/knife.js - knife grip and knife models.
- *
- * Grip. The base game put the knife into the hand with a pose of its own, and the
- * hand ended up lying flat across the handle. The hand of this rig is one rigid
- * shape made to close around a pistol grip, so the knife now sits exactly where a
- * pistol grip sits: its handle takes the place of the grip and the blade leaves the
- * fist at the top (a hammer grip). The first-person pose (where the fist is and how
- * the blade leans) is recomputed with the same maths the base game uses.
- *
- * Models. Besides the stock knife there are two code-built ones, bought with shells
- * in the wardrobe: a butterfly knife whose blade and second handle really swing
- * (it flicks open when drawn and fans when inspected with F), and a karambit that
- * spins on its finger ring. The stock knife is tossed once when inspected. This file
- * also takes the F key itself, because the base game's inspect stops working after
- * the first weapon switch (see update). They are looks only: damage, range and speed are the
- * sim's and are not touched. Like the gun paints they are local to this browser.
- *
- * Geometry attributes follow the base game: position / normal / color (linear) /
- * pbr (roughness, metal or 2 = paint area or 3 = fixed colour, 1 = accent strip) / emis.
- * Frame: +z towards the tip, +y the spine, x the thickness; the handle is around
- * the origin like the stock knife.
- */
+/** @module src/meta/knife.js — Knife module. */
+
+// --- Module Execution ---
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;
 
-  // ---- mesh builder ----------------------------------------------------------------
   function lin(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
   function hex(h) { return [lin(((h >> 16) & 255) / 255), lin(((h >> 8) & 255) / 255), lin((h & 255) / 255)]; }
   function mat(h, rough, metal, strip) { return { c: hex(h), p: [rough, metal, strip || 0] }; }
   function Mesh() { this.P = []; this.N = []; this.C = []; this.B = []; this.E = []; }
-  // triangle with a flat normal, flipped if it does not face `want`
   Mesh.prototype.tri = function (a, b, c, m, want) {
     var ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.sqrt(nx * nx + ny * ny + nz * nz);
@@ -44,7 +22,6 @@
     }
   };
   Mesh.prototype.quad = function (a, b, c, d, m, want) { this.tri(a, b, c, m, want); this.tri(a, c, d, m, want); };
-  // a polygon given as [z, y] points, extruded from x0 to x1 (caps fanned from the centroid)
   Mesh.prototype.prism = function (poly, x0, x1, m, capM) {
     var n = poly.length, cz = 0, cy = 0, i;
     for (i = 0; i < n; i++) { cz += poly[i][0]; cy += poly[i][1]; }
@@ -57,8 +34,6 @@
       this.quad([x0, a[1], a[0]], [x1, a[1], a[0]], [x1, b[1], b[0]], [x0, b[1], b[0]], m, [0, my, mz]);
     }
   };
-  // a blade along matching point lists (spine on top, sharp edge below): a flat slab of
-  // half thickness t down to the bevel line, then two bevel faces meeting at the edge
   Mesh.prototype.blade = function (spine, edge, bevel, t, flat, steel) {
     var n = spine.length, i, bv = [];
     for (i = 0; i < n; i++) bv.push([edge[i][0] + (spine[i][0] - edge[i][0]) * bevel, edge[i][1] + (spine[i][1] - edge[i][1]) * bevel]);
@@ -71,7 +46,6 @@
       this.quad(P(t, b0), P(t, b1), P(0, e1), P(0, e0), steel, [1, -0.6, 0]);
       this.quad(P(-t, b0), P(-t, b1), P(0, e1), P(0, e0), steel, [-1, -0.6, 0]);
     }
-    // butt end
     this.quad(P(-t, spine[0]), P(t, spine[0]), P(t, bv[0]), P(-t, bv[0]), steel, [0, 0, -1]);
     this.tri(P(-t, bv[0]), P(t, bv[0]), P(0, edge[0]), steel, [0, 0, -1]);
   };
@@ -88,20 +62,13 @@
   };
   Mesh.prototype.add = function (o) { for (var k in { P: 1, N: 1, C: 1, B: 1, E: 1 }) Array.prototype.push.apply(this[k], o[k]); return this; };
 
-  // The rig's toon shader draws a gun in two fixed greys and takes the vertex colour only
-  // where pbr.y >= 1.5. 2 is the paint area (recoloured by gun paints); 3 is used here for
-  // parts that keep their own colour whatever the paint (steel, pins).
   var STEEL = mat(0xcfd3da, 0.4, 3), EDGE = mat(0xf4f6f8, 0.3, 3), DARK = mat(0x23262d, 0.5, 3), PIN = mat(0x9aa0ab, 0.4, 3), GLOW = { c: [0.016, 0.791, 1.0], p: [0.3, 0, 1] };
   function paint(h, rough) { return { c: hex(h), p: [rough == null ? 0.6 : rough, 2, 0] }; }
 
-  // ---- butterfly knife ---------------------------------------------------------------
-  // open: blade towards +z, both handles towards -z, one above the other. The two pivots
-  // sit on the blade's tang. Parts: h1 (the held handle), blade, h2 (the swinging handle).
   var BF = { p1: [0.046, 0.0075], p2: [0.046, -0.0075], len: 0.118 };
   function bfHandle(m, y0, y1, body, sign) {
     var z1 = BF.p1[0] + 0.012, z0 = z1 - BF.len - 0.012, c = 0.003, w = 0.0062;
     m.prism([[z0 + c, y0], [z1 - c, y0], [z1, y0 + c], [z1, y1 - c], [z1 - c, y1], [z0 + c, y1], [z0, y1 - c], [z0, y0 + c]], -w, w, body, body);
-    // channel of the skeleton handle: dark slots along it, a bright liner strip, pins
     for (var i = 0; i < 4; i++) {
       var a = z0 + 0.016 + i * 0.024, ym = (y0 + y1) / 2;
       m.prism([[a, ym - 0.0022], [a + 0.015, ym - 0.0022], [a + 0.017, ym], [a + 0.015, ym + 0.0022], [a, ym + 0.0022], [a - 0.002, ym]], -w - 0.0004, w + 0.0004, DARK);
@@ -112,28 +79,24 @@
   }
   function bfBlade(m) {
     var z0 = BF.p1[0] - 0.012, zt = 0.238;
-    // spear point with a long swedge; the tang carries both pivots and the two kick pins
     var spine = [[z0, 0.013], [0.075, 0.0125], [0.15, 0.011], [0.205, 0.0075], [zt, -0.001]];
     var edge = [[z0, -0.013], [0.075, -0.0125], [0.15, -0.0115], [0.205, -0.0085], [zt, -0.001]];
     m.blade(spine, edge, 0.34, 0.0017, STEEL, EDGE);
-    m.prism([[0.085, 0.0035], [0.165, 0.003], [0.168, 0.0048], [0.085, 0.0058]], -0.0021, 0.0021, DARK); // fuller
+    m.prism([[0.085, 0.0035], [0.165, 0.003], [0.168, 0.0048], [0.085, 0.0058]], -0.0021, 0.0021, DARK);
     m.disc(z0 + 0.004, 0.0105, 0.0022, -0.0052, 0.0052, PIN, 6); m.disc(z0 + 0.004, -0.0105, 0.0022, -0.0052, 0.0052, PIN, 6);
   }
   function butterfly(body) {
     var h1 = new Mesh(), h2 = new Mesh(), bl = new Mesh();
     bfHandle(h1, 0.0015, 0.0135, body, 1);
     bfHandle(h2, -0.0135, -0.0015, body, -1);
-    // latch on the end of the swinging handle
     h2.prism([[BF.p2[0] - BF.len - 0.004, -0.011], [BF.p2[0] - BF.len + 0.004, -0.011], [BF.p2[0] - BF.len + 0.004, -0.004], [BF.p2[0] - BF.len - 0.004, -0.004]], -0.0075, 0.0075, PIN);
     bfBlade(bl);
     return { parts: { h1: h1, blade: bl, h2: h2 }, full: new Mesh().add(h1).add(bl).add(h2), tip: [0, 0, 0.238] };
   }
 
-  // ---- karambit ----------------------------------------------------------------------
   var KR = { ring: [-0.088, -0.004], r: 0.0135 };
   function karambit(body) {
     var m = new Mesh(), i, n = 9, spine = [], edge = [];
-    // the claw: an arc curving down and forward, widest at the base
     for (i = 0; i <= n; i++) {
       var u = i / n, a = -0.15 + u * 1.5, R = 0.105, cz = 0.045, cy = -0.1;
       var w = 0.031 * Math.pow(1 - u, 0.75) + 0.0004;
@@ -141,7 +104,6 @@
       spine.push([z, y]); edge.push([z - Math.sin(a) * w, y - Math.cos(a) * w]);
     }
     m.blade(spine, edge, 0.4, 0.0019, STEEL, EDGE);
-    // curved handle in three scale segments, a guard hump and the finger ring
     var hp = [[0.036, 0.012], [0.0, 0.016], [-0.04, 0.012], [-0.072, 0.004], [-0.074, -0.014], [-0.045, -0.016], [-0.02, -0.011], [0.0, -0.013], [0.022, -0.019], [0.04, -0.02]];
     m.prism(hp, -0.0085, 0.0085, body, body);
     [[0.012, 0.001], [-0.02, 0.0015], [-0.05, -0.003]].forEach(function (q) { m.disc(q[0], q[1], 0.0034, -0.0096, 0.0096, PIN, 8); });
@@ -156,10 +118,6 @@
     return { parts: null, full: m, tip: [0, tip[1], tip[0]] };
   }
 
-  // id, names, price, model builder, grip (how the handle sits in the fist) and view pose
-  //   grip: at = point of the handle (z, y) that goes to the middle of the fist,
-  //         lean = degrees the blade leans forward from the fist axis, in/up = fine offsets (m)
-  //   view: hand = where the fist is in view space, pitch / yaw / roll of the knife (degrees)
   var KNIVES = [
     { id: "stock", zh: "制式刀", en: "Service knife", price: 0, build: null,
       grip: { at: [-0.014, -0.002], lean: 40, up: 0.04, fwd: 0.004, side: -0.012, twist: 35 }, view: { hand: [0.17, -0.13, -0.34], pitch: -40, yaw: 10, roll: 25, converge: 6 } },
@@ -170,7 +128,6 @@
   ];
   var byId = {}; KNIVES.forEach(function (k) { byId[k.id] = k; });
 
-  // ---- installing a knife into the game ----------------------------------------------
   var S = { base: null, cur: null, geo: {}, anim: null, lastKey: null, lastInspect: -1 };
   function assets() { try { return M.ctx.modules.characters.assets.weapons; } catch (e) { return null; } }
   function rig() { try { return M.ctx.modules.viewmodel.rig; } catch (e) { return null; } }
@@ -189,9 +146,8 @@
     return (S.geo[k.id] = out);
   }
   function current() { var k = byId[M.data.knife]; return k && owned(k.id) ? k : byId.stock; }
-  function owned(id) { return id === "stock" || (M.dev && M.dev.on()) || (M.data.knives || []).indexOf(id) >= 0; } // the developer account owns every knife
+  function owned(id) { return id === "stock" || (M.dev && M.dev.on()) || (M.data.knives || []).indexOf(id) >= 0; }
 
-  // the pistol grip of the USP in its own frame: where the middle of the fist is
   function fistCentre(u) {
     if (S.fist) return S.fist;
     var P = u.geometry.attributes.position, lim = u.bbox.min.y + 0.05, n = 0, s = [0, 0, 0];
@@ -206,7 +162,6 @@
       .multiply(new T3.Matrix4().makeTranslation(0, -g.at[1], -g.at[0]));
     return u.socket.clone().multiply(G);
   }
-  // same maths as the base game's view pose: the hand goes to `hand`, the item looks at the converge point
   function viewPose(v, socket, tip) {
     var T3 = M.ctx.THREE, D = Math.PI / 180;
     var o = new T3.Vector3().fromArray(v.hand), a = new T3.Vector3(0, 0, -v.converge), up = new T3.Vector3(0, 1, 0);
@@ -238,7 +193,6 @@
     patchRig(true);
     return true;
   }
-  // the first-person rig caches the knife item and its pose: bring both in line
   function patchRig(force) {
     var r = rig(), k = S.cur; if (!r || !k || !S.sock) return;
     var it = r.items && r.items.knife;
@@ -270,12 +224,9 @@
     }
   }
 
-  // ---- motion ------------------------------------------------------------------------
   function ease(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
   function seg(t, a, b) { return Math.max(0, Math.min(1, (t - a) / (b - a))); }
   var PI = Math.PI;
-  // butterfly: [blade angle against the held handle, free handle angle against the blade];
-  // (PI, PI) is shut with the blade between the handles, (0, 0) is open
   function bfDraw(u) { // flick open: the free handle swings all the way round, the blade follows and snaps in
     var rel = PI * (1 - ease(seg(u, 0.0, 0.5))) - 0.5 * Math.sin(seg(u, 0.5, 1) * PI) * (1 - seg(u, 0.5, 1));
     var b = PI * (1 - ease(seg(u, 0.18, 0.72)));
@@ -290,9 +241,6 @@
   function update(dt) {
     var r = rig(); if (!r || !S.cur) return;
     patchRig(false);
-    // F inspects. The base game's own check compares a time stamp with 0 and so refuses
-    // after the first weapon switch of a match; the request is taken here instead, for
-    // every weapon, once the draw is over.
     if (r.itemKey !== S.heldKey) { S.heldKey = r.itemKey; S.heldT = 0; } else S.heldT = (S.heldT || 0) + dt;
     var hud = M.ctx.hud;
     if (S.want > 0 && hud && (hud.buyOpen || hud.paused)) S.want = 0;
@@ -308,11 +256,11 @@
     S.lastKey = "knife";
     var insp = r.inspectT >= 0;
     if (insp && S.lastInspect < 0 && (!S.anim || S.anim.kind !== "draw")) S.anim = { kind: "inspect", t: 0, dur: 2.1, click: false };
-    if (!insp && S.anim && S.anim.kind === "inspect" && S.anim.t < S.anim.dur * 0.98 && r.slashT >= 0) S.anim = null; // an attack cuts it short
+    if (!insp && S.anim && S.anim.kind === "inspect" && S.anim.t < S.anim.dur * 0.98 && r.slashT >= 0) S.anim = null;
     S.lastInspect = insp ? r.inspectT : -1;
     var A = S.anim, u = 1, kind = "idle";
     if (A) { A.t += dt; u = A.t / A.dur; kind = A.kind; if (u >= 1) { S.anim = null; u = 1; kind = "idle"; } }
-    if (S.pose) { kind = S.pose.kind; u = S.pose.u; A = null; } // fixed pose for previews (tools / screenshots)
+    if (S.pose) { kind = S.pose.kind; u = S.pose.u; A = null; }
     if (S.cur.id === "butterfly" && it._fmParts) {
       var q = kind === "draw" ? bfDraw(u) : kind === "inspect" ? bfInspect(u) : [0, 0];
       it._fmParts.blade.rotation.x = -q[0]; it._fmParts.h2.rotation.x = -q[1];
@@ -329,10 +277,8 @@
       it.mesh.position.set(0, 0, kind === "inspect" ? 0.035 * Math.sin(fl * PI) : 0);
     }
   }
-  // ask for an inspect from outside (the touch pad: tapping the slot that is already out)
   function inspect() { S.want = 1; }
 
-  // ---- shop (shown inside the wardrobe) ------------------------------------------------
   function buy(id) {
     var k = byId[id]; if (!k || owned(id)) return false;
     if (!M.wallet.spend(k.price)) { M.toast(M.fmt(T("弹壳不够，还差 {n}", "Not enough shells, {n} short"), { n: k.price - M.data.shells })); return false; }
@@ -354,7 +300,6 @@
 
   M.knife = { KNIVES: KNIVES, apply: apply, inspect: inspect, equip: equip, buy: buy, owned: owned, current: current, panel: panel, click: click, state: S,
     models: { butterfly: butterfly, karambit: karambit } };
-  // a key event, not a per-frame poll: a quick tap must not be missed on a slow frame
   if (root.document && root.document.addEventListener) root.document.addEventListener("keydown", function (e) {
     if (e.code !== "KeyF" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     var t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;

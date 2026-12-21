@@ -1,14 +1,18 @@
 #!/usr/bin/env node
-// Runs src/meta/account.js against a small in-memory stand-in for the two Supabase
-// endpoints it uses (auth and the profiles table), without a network or a browser.
-// usage: node tools/account-test.js
+/** @module tools/account-test.js — Account Test module. */
+
+// --- Constants & State ---
 const path = require('path');
 let fails = 0, passes = 0;
+
+// --- Internal Helpers ---
 const ok = (c, m) => { if (c) passes++; else { fails++; console.error('FAIL ' + m); } };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' (got ' + JSON.stringify(a) + ', want ' + JSON.stringify(b) + ')');
 
-// ---- fake server -------------------------------------------------------------------
+// --- Constants & State ---
 const srv = { users: {}, rows: {}, tokens: {}, n: 0, down: false, badDomains: [], log: [] };
+
+// --- Internal Helpers ---
 function res(status, body) { return Promise.resolve({ ok: status >= 200 && status < 300, status, text: () => Promise.resolve(body == null ? '' : JSON.stringify(body)) }); }
 function grant(u) { const a = 'acc' + (++srv.n), r = 'ref' + srv.n; srv.tokens[a] = u.id; srv.tokens[r] = u.id; return { access_token: a, refresh_token: r, expires_in: 3600, user: { id: u.id } }; }
 function fakeFetch(url, opt) {
@@ -23,7 +27,7 @@ function fakeFetch(url, opt) {
     if (srv.users[body.email]) return res(422, { error_code: 'user_already_exists', msg: 'User already registered' });
     const user = { id: 'uid' + (++srv.n), email: body.email, password: body.password, meta: body.data };
     srv.users[body.email] = user;
-    srv.rows[user.id] = { id: user.id, username: body.data.username, is_dev: body.data.username.toLowerCase() === 'dev', data: {} }; // the database trigger
+    srv.rows[user.id] = { id: user.id, username: body.data.username, is_dev: body.data.username.toLowerCase() === 'dev', data: {} };
     return res(200, grant(user));
   }
   if (u.pathname === '/auth/v1/token' && u.searchParams.get('grant_type') === 'password') {
@@ -40,7 +44,7 @@ function fakeFetch(url, opt) {
     const uid = srv.tokens[(h.Authorization || '').replace('Bearer ', '')];
     if (!uid) return res(401, { message: 'JWT missing' });
     const want = (u.searchParams.get('id') || '').replace('eq.', '');
-    const row = want === uid ? srv.rows[uid] : null; // row level security: only the own row
+    const row = want === uid ? srv.rows[uid] : null;
     if (opt.method === 'GET') return res(200, row ? [{ username: row.username, is_dev: row.is_dev, data: row.data }] : []);
     if (opt.method === 'PATCH') {
       if (Object.keys(body).some((k) => k !== 'data' && k !== 'updated_at')) return res(403, { message: 'permission denied for column' });
@@ -51,7 +55,6 @@ function fakeFetch(url, opt) {
   return res(404, { message: 'not found' });
 }
 
-// ---- fake browser ------------------------------------------------------------------
 function boot(storage) {
   const mem = storage || {};
   const reg = [];
@@ -71,9 +74,9 @@ function boot(storage) {
 }
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
+// --- Module Execution ---
 (async () => {
   let b = boot(), { M, A } = b;
-  // names
   ok(A.nameError('a') !== '', 'one character is too short');
   ok(A.nameError('has space') !== '', 'spaces are refused');
   ok(A.nameError('a'.repeat(17)) !== '', '17 characters are too long');
@@ -84,7 +87,6 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
   ok(/^[a-z0-9_-]+@[a-z0-9.-]+$/.test(A.emailFor('对枪玩家_01')), 'the made-up address is plain ASCII');
   ok(A.emailFor('汉'.repeat(12)).split('@')[0].length <= 64, 'twelve Chinese characters fit the address');
 
-  // guest progress, then register: the new account starts with it
   M.data.shells = 120; M.data.paints.push('ember'); M.save();
   let r = await A.register('DEV', '12345'); ok(!r.ok, 'a 5-character password is refused before any request');
   eq(srv.log.length, 0, 'nothing was sent for the refused password');
@@ -98,18 +100,15 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
   ok(JSON.stringify(srv.rows).indexOf('sample-pass-1') < 0, 'the password is not in the profiles table');
   r = await A.register('dev', 'another1'); ok(!r.ok && /已经被注册/.test(r.msg), 'the same name in another case is taken');
 
-  // progress follows the account
   M.data.shells = 300; M.data.knives.push('butterfly'); M.save();
   ok(A.state.dirty, 'saving marks the progress as changed');
   await A.push(); eq(srv.rows[uid].data.shells, 300, 'push stores the progress');
   ok(srv.rows[uid].is_dev === true && Object.keys(srv.rows[uid]).sort().join() === 'data,id,is_dev,username', 'push writes the data column only');
 
-  // sign out: the guest's own progress comes back
   await A.signOut(); await tick();
   ok(!A.signedIn() && !M.dev.on(), 'signed out');
   eq(M.data.shells, 120, 'the guest progress is back after signing out');
 
-  // wrong password, then a second device
   r = await A.signIn('DEV', 'wrong-one'); ok(!r.ok && /不对/.test(r.msg), 'a wrong password is refused');
   b = boot(); ({ M, A } = b);
   M.data.shells = 7; M.save();
@@ -120,12 +119,10 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
   eq(M.data.gfx, 'real', 'device settings are left alone');
   await A.signOut(); eq(M.data.shells, 7, 'that device gets its guest progress back');
 
-  // a second player cannot be a developer and cannot see the first row
   r = await A.register('小明', 'password1'); await tick();
   ok(r.ok && !M.dev.on(), 'an ordinary account is not a developer');
   eq(srv.rows[A.state.session.uid].username, '小明', 'the profile keeps the name as typed');
 
-  // session survives a reload and is refreshed when it has run out
   const mem = b.mem; b = boot(mem); ({ M, A } = b);
   ok(A.signedIn(), 'still signed in after a reload');
   A.state.session.exp = Date.now() - 1000;
@@ -133,13 +130,11 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
   ok(A.state.session.exp > Date.now(), 'an expired session is refreshed');
   ok(A.state.profile && A.state.profile.username === '小明', 'the profile is read again after a reload');
 
-  // server down: clear message, still playable
   srv.down = true;
   r = await A.signIn('DEV', 'sample-pass-1'); ok(!r.ok && /连不上/.test(r.msg), 'a network failure gives a clear message');
   M.data.shells += 5; M.save(); ok((await A.push()) === false && A.state.dirty, 'a failed push is kept for later');
   srv.down = false; ok(await A.push(), 'and goes through when the server is back');
 
-  // the auth server refuses the first address domain: the next one is used, and found again at sign-in
   await A.signOut();
   srv.badDomains = [A.config.domains[0]];
   r = await A.register('fallback', 'password1'); ok(r.ok, 'registration falls back to the second domain: ' + r.msg);

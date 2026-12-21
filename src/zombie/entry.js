@@ -1,13 +1,6 @@
-/*
- * src/zombie/entry.js - the only zombie file in the main pack.
- * It also starts the menu-level extras in src/meta (see loadMeta below).
- *
- * Loaded by the game's client loader module (patch P19). It adds the menu
- * entries (僵尸模式 / 每日挑战) and, on first use, loads the separate zombie pack
- * (assets/zombie-pack.js: runtime code + resources), evaluates the runtime in
- * manifest order and hands over to Z.client. Until then nothing zombie-related
- * runs, and 1v1 play is untouched.
- */
+/** @module src/zombie/entry.js — Entry module. */
+
+// --- Module Execution ---
 (function () {
   "use strict";
   var root = globalThis;
@@ -42,7 +35,7 @@
   async function unpackPack() {
     var M = mem();
     if (!M) throw new Error("no asset table");
-    if (M["assets/zombie/manifest.json"]) return; // single-file build: already inline
+    if (M["assets/zombie/manifest.json"]) return;
     await loadPackScript();
     var list = root.__FO_ZB || [];
     root.__FO_ZB = null;
@@ -65,7 +58,6 @@
     finally { URL.revokeObjectURL(u); }
   }
 
-  // load the zombie runtime (idempotent)
   function load(onProgress) {
     if (loading) return loading;
     loading = (async function () {
@@ -88,8 +80,6 @@
     return loading;
   }
 
-  // only the texture module of the pack (src/meta/maptex.js textures the 1v1 maps with it):
-  // the pack is unpacked, one script runs, the zombie runtime itself is not started
   var texReady = null;
   function loadTex() {
     if (texReady) return texReady;
@@ -102,7 +92,6 @@
     return texReady;
   }
 
-  // ---- menu entries -------------------------------------------------------
   var STYLE = ".zb-nvb .nb b{color:#9be26a}.zb-nvb.zb-daily .nb b{color:#ffd166}.zb-nvb:hover .nb b{filter:brightness(1.2)}";
   function injectMenu() {
     var nav = document.querySelector(".fo-menu nav.mm");
@@ -134,9 +123,6 @@
     });
   }
 
-  // ---- menu-level extras (src/meta): tutorials, mode blurbs, feedback, shells and paints ----
-  // Small files in the main pack, evaluated at startup in manifest order. A failure here
-  // must never keep the game from starting, so it is logged and ignored.
   var metaReady = null;
   function loadMeta(c) {
     if (metaReady) return metaReady;
@@ -150,7 +136,6 @@
   }
   function meta(fn, a, b) { var M = root._foM; if (M && M.ctx && M[fn]) { try { M[fn](a, b); } catch (e) { console.error("[meta] " + fn, e); } } }
 
-  // forwarded client-module callbacks (see P19); inactive until the runtime is loaded
   hooks.client = {
     init: function (c) {
       ctx = c;
@@ -160,7 +145,6 @@
       document.head.appendChild(st);
       new MutationObserver(injectMenu).observe(c.ui, { childList: true, subtree: true });
       injectMenu();
-      // ?zombie / ?zbench=N / ?daily start directly (dev and benchmark helpers)
       var p = c.params;
       if (p && (p.has("zombie") || p.has("zbench") || p.has("zdaily"))) load().then(function () { Z.client.fromParams(p); });
     },

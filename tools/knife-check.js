@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// Builds the code-made knives (src/meta/knife.js) without a browser and checks the
-// meshes: finite numbers, unit normals, sane size, a triangle budget, and that every
-// knife has a grip and a view pose.  usage: node tools/knife-check.js
+/** @module tools/knife-check.js — Knife Check module. */
+
 const path = require('path');
 const reg = [];
 globalThis._foM = { T: (zh) => zh, register: (m) => reg.push(m), data: { knives: [], knife: 'stock' } };

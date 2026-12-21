@@ -1,9 +1,6 @@
-/*
- * src/meta/profiles.js - Crosshair & Control Profile Lab.
- * Provides live SVG crosshair preview on toggleable tactical backdrops,
- * 5 pro presets, 3 custom user slots, direct ctx.settings sync, and
- * checksum-verified FOXH: shareable crosshair export/import codes.
- */
+/** @module src/meta/profiles.js — Profiles module. */
+
+// --- Module Execution ---
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;

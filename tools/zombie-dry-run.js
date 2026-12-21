@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// Headless zombie-mode smoke test: a scripted player fights on `range` for a few waves.
-// Checks: no exceptions, zombies spawn and die, the run is reproducible (same seed -> same state hash).
-// usage: node tools/zombie-dry-run.js [--game build/unpacked/assets/game.js] [--map range] [--ticks 9000]
+/** @module tools/zombie-dry-run.js — Zombie Dry Run module. */
+
 const crypto = require('crypto');
 const H = require('./zsim.js'), { makeBot } = require('./zbot.js');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };

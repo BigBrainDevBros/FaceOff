@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Rebuild the packs from the pristine base game.js + round-2 patches + src/zombie.
-# usage: tools/build-zombie.sh   (expects build/base/game.js = assets/game.js of main after round 1)
+# tools/build-zombie.sh — Build Zombie script.
+
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ ! -f build/base/game.js ]; then
@@ -14,7 +14,6 @@ rm -rf build/unpacked/assets/zombie
 python3 tools/pack.py pack --src build/unpacked
 node --check build/unpacked/assets/game.js
 python3 tools/pack.py verify --check-roundtrip
-# regenerate the round-2 section of docs/bundle-patches.md
 python3 - <<'PY'
 import subprocess,re
 doc=open('docs/bundle-patches.md').read()

@@ -1,21 +1,5 @@
-/*
- * src/zombie/mode.js - registers zombie mode on globalThis._foHooks.
- *
- * The patched game.js looks up `_foHooks.modes.zombie` (ModeConfig) when a
- * match is started with gameMode "zombie"; when the registration is absent the
- * bundle behaves exactly like the 1v1 game. See docs/bundle-patches.md.
- *
- * ModeConfig fields used by game.js:
- *   refillAmmoOnRound / clearDropsOnRound   (round 1, P5/P6)
- *   data(baseData, options)   -> sim data table (P12)
- *   init(sim)                 once, before the first event (P18)
- *   match(sim, D)             replaces the 1v1 round machine (P14)
- *   trace(...) / melee(...)   hit detection hooks (P15/P16)
- *   buy(sim, player, id)      zombie shop (P17)
- *   players(opts, Bi)         client: player list (P21)
- *   bots(sim, opts, diff, seed) client: AI teammate controller (P22)
- * _foHooks.step(sim, commands) runs every tick after the players moved (P9).
- */
+/** @module src/zombie/mode.js — Mode module. */
+
 (function (Z) {
   "use strict";
   var root = typeof globalThis !== "undefined" ? globalThis : this;
@@ -26,12 +10,11 @@
     Z.waves.init(sim);
     Z.perks.bind(sim);
     sim.events.on("util:detonate", function (e) { Z.items.onDetonate(sim, e); });
-    // zombie-aware shop queries for the client
     sim.canShop = function (p) { return !!p && p.alive && sim.state.match.phase === "intermission" && Z.shop.inShop(sim, p); };
     sim.zombie = Z;
     if (Z.train) Z.train.init(sim);
     if (Z.daily) Z.daily.onInit(sim);
-    if (Z.course) Z.course.init(sim); // training camp only (layout.course)
+    if (Z.course) Z.course.init(sim);
   }
 
   var zombieMode = {

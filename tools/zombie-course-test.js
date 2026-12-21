@@ -1,14 +1,19 @@
 #!/usr/bin/env node
-// Plays both tutorial courses on the training camp from start to finish with scripted
-// input: doors stay shut until their stage is done, the obstacles need a jump and a
-// crouch, dummies never move or attack, the player cannot die, and no wave ever starts.
-// usage: node tools/zombie-course-test.js [--game build/unpacked/assets/game.js]
+/** @module tools/zombie-course-test.js — Zombie Course Test module. */
+
+// --- Constants & State ---
 const H = require('./zsim.js');
+
+// --- Internal Helpers ---
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+
+// --- Constants & State ---
 const env = H.load({ game: opt('--game') });
 const { Z } = env;
 const B = { FIRE: 1, ADS: 2, JUMP: 4, CROUCH: 8, RELOAD: 64 };
 let fails = 0, passes = 0;
+
+// --- Internal Helpers ---
 function ok(cond, msg) { if (cond) passes++; else { fails++; console.error('FAIL ' + msg); } }
 function eq(a, b, msg) { ok(a === b, msg + ' (got ' + JSON.stringify(a) + ', want ' + JSON.stringify(b) + ')'); }
 
@@ -21,7 +26,6 @@ function start(kind) {
   r.cs = () => sim.state.zm.course;
   r.id = () => { const c = r.cs(); return c.done ? 'END' : Z.course.KINDS[c.kind][c.stage].id; };
   r.step = (n = 1, o = {}) => { for (let i = 0; i < n; i++) { const c = {}; c[p.id] = H.cmd(Object.assign({ yaw: r.yaw, pitch: r.pitch }, o)); sim.step(c); } };
-  // walk towards (x, z) until close or out of time; returns true when it got there
   r.walk = (x, z, o = {}, max = 900) => {
     for (let i = 0; i < max; i++) {
       const dx = x - p.pos[0], dz = z - p.pos[2];
@@ -38,7 +42,6 @@ function start(kind) {
     r.yaw = Math.atan2(-dx, -dz); r.pitch = Math.atan2(dy, Math.hypot(dx, dz));
   };
   r.live = () => sim.state.enemies.filter((z) => z.st !== 'dead');
-  // tap-fire at a zombie until it is dead
   r.kill = (z, part = 'body', max = 1500) => {
     for (let i = 0; i < max && z.st !== 'dead'; i++) {
       r.aim(z, part);
@@ -53,21 +56,19 @@ function start(kind) {
   return r;
 }
 
-// ---- basic course ------------------------------------------------------------------
+// --- Module Execution ---
 {
   const r = start('basic'), { sim, p, L } = r;
   eq(r.id(), 'move', 'basic course starts at the walk stage');
   eq(sim.state.match.phase, 'intermission', 'the course is never in a buy / round phase');
   ok(p.inv.secondary === 'usp' && p.ammo.usp.reserve > 0, 'basic course: pistol with spare ammo');
-  // the first door is shut: walking at it does not get through
-  r.walk(3, -11.4); r.walk(0, -11.4); r.walk(0, -14, {}, 300); // around the pad, then straight at the door
+  r.walk(3, -11.4); r.walk(0, -11.4); r.walk(0, -14, {}, 300);
   eq(r.id(), 'move', 'walking around the pad does not finish the stage');
   ok(p.pos[2] > -12, 'door 1 is shut before the pad was reached (z ' + p.pos[2].toFixed(2) + ')');
   r.walk(0, -9.6);
   r.step(2);
   eq(r.id(), 'jump', 'reaching the pad finishes the walk stage');
   eq(r.cs().gates[0], 1, 'door 1 opens');
-  // low wall: walking is not enough, jumping is
   r.walk(0, -14.6);
   r.walk(0, -17.5, {}, 240);
   ok(p.pos[2] > L.low.z, 'the low wall stops a walking player (z ' + p.pos[2].toFixed(2) + ')');
@@ -75,7 +76,6 @@ function start(kind) {
   r.walk(0, -14.2);
   for (let i = 0; i < 200 && r.id() === 'jump'; i++) { r.yaw = 0; r.step(1, { fwd: 1, buttons: i % 30 < 2 ? B.JUMP : 0 }); }
   eq(r.id(), 'crouch', 'jumping the low wall finishes the jump stage');
-  // beam: standing is not enough, crouching is
   r.walk(0, -23, {}, 240);
   ok(p.pos[2] > L.beam.z, 'the beam stops a standing player (z ' + p.pos[2].toFixed(2) + ')');
   r.walk(0, -23.5, { buttons: B.CROUCH }, 900);
@@ -126,7 +126,6 @@ function start(kind) {
   ok(!r.log.some((l) => l.indexOf('zombie:wave') === 0 || l.indexOf('zombie:end') === 0), 'no wave starts and no run ends in a course');
   eq(sim.state.zm.wave, 0, 'wave counter stays 0');
 }
-// ---- zombie course -----------------------------------------------------------------
 {
   const r = start('zombie'), { sim, p, L } = r;
   eq(r.id(), 'ammo', 'zombie course starts at the ammo stage');
@@ -165,7 +164,6 @@ function start(kind) {
   eq(r.id(), 'fight', 'a magazine for the new gun finishes the stage');
   eq(sim.state.match.phase, 'combat', 'the last fight is the only combat stage');
   r.step(1, { select: 'primary' }); r.step(60); r.step(1, { buttons: B.RELOAD }); r.step(240);
-  // stand still for a while: zombies arrive and hit, but the player cannot die
   r.step(60 * 25);
   ok(r.live().length > 0, 'real zombies came out');
   ok(r.live().some((z) => !z.hold), 'they are not dummies');
@@ -178,7 +176,6 @@ function start(kind) {
   ok(r.cs().done, 'the zombie course ends');
   ok(!r.log.some((l) => l.indexOf('zombie:wave') === 0 || l.indexOf('zombie:end') === 0), 'no wave starts and no run ends');
 }
-// ---- skipping ----------------------------------------------------------------------
 {
   const r = start('basic');
   for (let i = 0; i < 30 && !r.cs().done; i++) { Z.course.skip(r.sim); r.step(2); }
@@ -186,7 +183,6 @@ function start(kind) {
   eq(r.cs().gates.join(''), '1111', 'skipping opens every door');
   eq(Z.course.progress(r.sim), 1, 'progress is 1 at the end');
 }
-// ---- other maps are untouched ------------------------------------------------------
 {
   Z.course.pending = 'basic';
   const run = env.create({ map: 'range', seed: 1, players: 1 });

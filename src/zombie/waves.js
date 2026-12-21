@@ -1,11 +1,6 @@
-/*
- * src/zombie/waves.js - wave state machine (patch P14 match hook).
- *
- * match.phase: "intermission" (shop / station break) -> "combat" (wave) -> ...
- *   after wave 15: "victory" (waiting for !endless / !finish) -> "combat" (endless) ...
- *   end of run: "matchEnd" with zm.result = "win" | "lose".
- * match.round mirrors the wave number so existing HUD bits stay meaningful.
- */
+/** @module src/zombie/waves.js — Waves module. */
+
+// --- Module Execution ---
 (function (Z) {
   "use strict";
   var lib = Z.lib;
@@ -22,7 +17,6 @@
     return n;
   }
 
-  // composition of a wave as a shuffled queue of type names (boss first-ish)
   function composition(zm, wave, players) {
     var w = W(), n = waveCount(wave, players), q = [], counts = { normal: 0 };
     w.mix.forEach(function (m) {
@@ -85,12 +79,10 @@
     zm.warned = false;
     for (var k in zm.pl) zm.pl[k].ready = false;
     setPhase(st, ev, "intermission", t);
-    // starting kit (the round reset in game.js strips non-classic loadouts): USP with one loaded magazine
     if (first) for (var j = 0; j < st.players.length; j++) {
       var pj = st.players[j];
       if (!pj.inv.secondary) { sim._fo.give(pj, "usp", { mag: sim.data.weapons.usp.mag, reserve: 0 }); pj.slot = "secondary"; }
     }
-    // free USP magazine every wave
     var uc = Z.cfg.weapons.usp;
     for (var i = 0; i < st.players.length; i++) {
       var p = st.players[i], am = p.ammo.usp;
@@ -122,7 +114,7 @@
     var bonus = rw.clearBonus.base + rw.clearBonus.perWave * zm.wave;
     for (var i = 0; i < st.players.length; i++) {
       var p = st.players[i], ps = zm.pl[p.id], b = bonus;
-      if (p.alive) p.hp = 100; // full heal at every station (decision log: zombie-decisions.md)
+      if (p.alive) p.hp = 100;
       if (ps.perks.indexOf("payday") >= 0) b = Math.round(b * 1.6);
       Z.combat.addMoney(sim, p, b, "zclear", { wave: zm.wave });
       if (p.money < rw.minMoneyAfterClear) Z.combat.addMoney(sim, p, rw.minMoneyAfterClear - p.money, "zfloor", { wave: zm.wave });
@@ -147,8 +139,6 @@
     st.match.phase = "matchEnd";
     st.match.timeLeft = 0;
     st.match.winner = result === "win" ? 0 : 1;
-    // no "match:end": the 1v1 end screen / account / audio listeners all assume two opponents.
-    // The zombie client shows its own end screen on "zombie:end".
     sim._fo.emit("zombie:end", { result: result, wave: zm.wave, kills: zm.kills, ticks: st.tick, difficulty: zm.difficulty || "standard", shellMul: zm.shellMul || 1 });
   }
 
@@ -189,7 +179,6 @@
     return out;
   }
 
-  // patch P14 - returns the event list for this tick
   function match(sim, D) {
     var st = sim.state, m = st.match, zm = st.zm, ev = [];
     if (!zm) return ev;
@@ -207,18 +196,17 @@
       return ev;
     }
     if (m.phase === "combat") {
-      m.timeLeft += dt; // counts up: wave time
+      m.timeLeft += dt;
       if (Z.coop.allDown(st)) { finish(sim, "lose"); return ev; }
       if (!zm.queue.length && zm.alive <= 0) clearWave(sim, ev);
     }
     return ev;
   }
 
-  // per-tick step hook (after players moved)
   function step(sim, cmds) {
     var st = sim.state, zm = st.zm;
     if (!zm) return;
-    Z.combat.flushShot(sim); // the shots of this tick are resolved: report multi-kills
+    Z.combat.flushShot(sim);
     var ph = st.match.phase;
     if (ph === "combat") spawnTick(sim);
     if (ph === "combat" || ph === "intermission") {

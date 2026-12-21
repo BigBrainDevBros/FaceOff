@@ -1,12 +1,6 @@
-/*
- * src/zombie/zombies.js - zombie bodies: spawning, movement on the shared flow
- * field, separation, attacks, exploders, boss charge, hit volumes.
- *
- * Zombie record (sim.state.enemies[i], plain JSON for snapshots / net):
- *   id, type, pos[3], yaw, hp, max, st ('in'|'walk'|'atk'|'stun'|'fuse'|'wind'|'charge'|'dead'),
- *   t (state timer start), ph (walk phase, drives head bob), ent (entry kind), lure (decoy id or 0),
- *   nx (next attack/charge time), cd (charge dir [x,z]), hit (charge already hit player ids)
- */
+/** @module src/zombie/zombies.js — Zombies module. */
+
+// --- Module Execution ---
 (function (Z) {
   "use strict";
   var lib = Z.lib;
@@ -14,12 +8,9 @@
 
   function tcfg(type) { return Z.cfg.zombieTypes[type]; }
 
-  // hit volumes in world space for zombie z at time `time`; shared with the renderer
-  // returns {hx,hy,hz,hr, y0,y1 (body), r (body radius), ly0, ly1 (legs), lr}
   var VOL = { hx: 0, hy: 0, hz: 0, hr: 0, y0: 0, y1: 0, r: 0, l0: 0, l1: 0, lr: 0 };
   function bobAmp(type) { return type === "runner" ? 0.16 : type === "boss" ? 0.12 : type === "armored" ? 0.08 : 0.12; }
   function headOffset(z, out) {
-    // lateral head sway along the zombie's right vector, driven by the walk phase
     var a = bobAmp(z.type) * Math.sin(z.ph || 0), moving = z.st === "walk" || z.st === "charge" ? 1 : 0.35;
     var rx = Math.cos(z.yaw), rz = -Math.sin(z.yaw);
     out = out || [0, 0, 0];
@@ -30,7 +21,7 @@
   function volumes(z) {
     var c = tcfg(z.type), h = c.height, crawl = z.st === "in" ? 0.55 : 1;
     headOffset(z, HO);
-    var fx = -Math.sin(z.yaw) * 0.12, fz = -Math.cos(z.yaw) * 0.12; // hunched forward
+    var fx = -Math.sin(z.yaw) * 0.12, fz = -Math.cos(z.yaw) * 0.12;
     VOL.hr = c.headR;
     VOL.hx = z.pos[0] + HO[0] + fx; VOL.hz = z.pos[2] + HO[2] + fz;
     VOL.hy = z.pos[1] + (h - c.headR - 0.02) * crawl + HO[1];
@@ -38,7 +29,6 @@
     VOL.lr = c.radius * 0.8; VOL.l0 = z.pos[1]; VOL.l1 = VOL.y0;
     return VOL;
   }
-  // ray vs zombie -> {t, part} or null
   function rayHit(z, o, d, maxT) {
     var v = volumes(z), best = null;
     var th = lib.raySphere(o, d, v.hx, v.hy, v.hz, v.hr);
@@ -76,7 +66,6 @@
     return out;
   }
 
-  // flow field towards the living players, refreshed when their cells change
   function updateField(sim) {
     var R = sim._zr, st = sim.state, src = [], key = "";
     for (var i = 0; i < st.players.length; i++) {
@@ -100,7 +89,6 @@
     return false;
   }
 
-  // no attacks through walls, railings or floors
   function canReach(sim, z, p) {
     return sim.world.lineClear([z.pos[0], z.pos[1] + 1.1, z.pos[2]], [p.pos[0], p.pos[1] + 1.1, p.pos[2]], { solidOnly: true });
   }
@@ -112,7 +100,6 @@
     Z.coop.damagePlayer(sim, p, amount, from, weapon || "zombie");
   }
 
-  // byId: player whose shot set off a death blast (multi-kill credit only; the kills stay unowned)
   function explode(sim, z, cfgB, why, byId) {
     var st = sim.state, c = cfgB, wm = waveDmgMul(st.zm.wave), grp = Z.combat.openBlast(sim, byId == null ? null : byId, "exploder");
     sim._fo.emit("zombie:explode", { id: z.id, pos: z.pos.slice(), radius: c.radius, why: why });
@@ -131,7 +118,6 @@
     Z.combat.closeBlast(sim, grp);
   }
 
-  // per-tick update of all zombies
   function update(sim) {
     var st = sim.state, zm = st.zm, R = sim._zr, dt = sim.dt, time = st.time, en = st.enemies;
     updateField(sim);
@@ -143,24 +129,20 @@
       var c = tcfg(z.type), age = time - z.t;
       if (z.st === "in") { if (age >= (z.ent === "roof" ? 0.9 : z.ent === "side" ? 0.7 : 0.8)) { z.st = "walk"; z.t = time; } else continue; }
       if (z.st === "stun") { if (time >= z.su) { z.st = "walk"; z.t = time; } else continue; }
-      // training dummies (course.js): 1 stands still, 2 paces left and right; neither attacks
       if (z.hold) {
         if (z.hold === 2) { var hx = z.bx + Math.sin((time - z.t0) * 0.9) * 2.4; z.ph += Math.abs(hx - z.pos[0]) * 2.2; z.pos[0] = lib.r3(hx); }
         continue;
       }
-      // nearest living player
       var tgt = null, td = 1e9;
       for (var k = 0; k < players.length; k++) {
         var p = players[k], d = Math.hypot(p.pos[0] - z.pos[0], p.pos[2] - z.pos[2]);
         if (d < td && Math.abs(p.pos[1] - z.pos[1]) < 2.2) { td = d; tgt = p; }
       }
       var reach = c.radius + 0.75;
-      // exploder: arm when close
       if (z.type === "exploder") {
         if (z.st === "fuse") { if (age >= c.fuse) { z.st = "dead"; z.t = time; z.hp = 0; zm.alive--; explode(sim, z, c.blast, "fuse"); Z.combat.onRemoved(sim, z); } continue; }
         if (tgt && td < c.triggerRange) { z.st = "fuse"; z.t = time; sim._fo.emit("zombie:fuse", { id: z.id, pos: z.pos.slice() }); continue; }
       }
-      // boss charge
       if (z.type === "boss" && c.charge) {
         var ch = c.charge;
         if (z.st === "wind") {
@@ -194,7 +176,6 @@
           z.nx = time + 1;
         }
       }
-      // attack
       if (z.st === "atk") {
         if (age >= 0.45 && !z.hd) {
           z.hd = 1;
@@ -208,21 +189,17 @@
         sim._fo.emit("zombie:attack", { id: z.id, target: tgt.id });
         continue;
       }
-      // movement
       var speed = c.speed * (zm.speedMul || 1) * Z.combat.staggerMul(z, time), mx = 0, mz = 0;
       var node = Z.nav.nearestWalkable(g, z.pos[0], z.pos[1], z.pos[2], 2);
       var lure = z.type !== "boss" ? Z.items.lureFor(sim, z) : null;
       var f = lure ? lure.field : R.field;
       if (lure && lure.at) {
-        // standing at the decoy, staring at it
         mx = 0; mz = 0;
       } else if (inSmoke(st, z.pos[0], z.pos[1], z.pos[2])) {
-        // lost target: shamble in a slowly changing direction
         var wa = lib.hash32(z.id, (time * 0.7) | 0) / 4294967296 * Math.PI * 2;
         mx = Math.cos(wa) * 0.4; mz = Math.sin(wa) * 0.4;
       } else if (f && node >= 0 && Z.nav.downhill(g, f, node, DIR)) {
         mx = DIR[0]; mz = DIR[1];
-        // close to the target: head straight for it (smooth final approach)
         if (!lure && tgt && td < 2.2) { var ddx = tgt.pos[0] - z.pos[0], ddz = tgt.pos[2] - z.pos[2], l2 = Math.hypot(ddx, ddz) || 1; mx = ddx / l2; mz = ddz / l2; }
       } else if (tgt) {
         var ex = tgt.pos[0] - z.pos[0], ez = tgt.pos[2] - z.pos[2], el = Math.hypot(ex, ez) || 1;
@@ -237,7 +214,6 @@
           z.pos[0] = nx2; z.pos[2] = nz2;
           z.pos[1] += (g.hy[n2] - z.pos[1]) * Math.min(1, dt * 12);
         } else if (node >= 0) {
-          // pull back towards the current cell centre
           var cp = Z.nav.nodePos(g, node);
           z.pos[0] += (cp[0] - z.pos[0]) * 0.2; z.pos[2] += (cp[2] - z.pos[2]) * 0.2;
         }
@@ -248,18 +224,11 @@
     separate(sim);
   }
 
-  // Failsafe against zombies wedged on geometry the nav grid does not describe well
-  // (crate edges, door frames). Progress is measured every second; after 4 s without
-  // getting closer along the flow field the zombie is snapped to the best walkable node
-  // nearby, after 12 s it climbs back in through the nearest active entry.
   function unstick(sim, z, f, moving) {
     var st = sim.state, g = sim._zr.g;
     if (z.st !== "walk") { z.sk = 0; return; }
     if (!moving) z.sk = 0;
     if (st.tick % 64 !== z.id % 64) return;
-    // cut off: no path from here to any player (player on a roof or ledge only some
-    // entries lead to). Such a zombie stood still out of sight and the wave never ended.
-    // After 5 s it climbs back in somewhere that does lead to a player.
     if (f) {
       var here = Z.nav.nearestWalkable(g, z.pos[0], z.pos[1], z.pos[2], 2);
       if (here < 0 || !(f[here] < Infinity)) {
@@ -292,8 +261,6 @@
     }
   }
 
-  // put a cut-off zombie where it can reach a player: the active entry with the shortest
-  // path, else a walkable cell about 12 m of path away from the nearest player
   function reroute(sim, z, f) {
     var st = sim.state, g = sim._zr.g, ent = Z.waves.activeEntries(sim), pick = null, pf = Infinity, i, n;
     for (i = 0; i < ent.length; i++) {
@@ -313,7 +280,6 @@
     sim._fo.emit("zombie:respawn", { id: z.id, entry: null });
   }
 
-  // push overlapping zombies apart and push players out of zombies (spatial hash, 1 m cells)
   var HASH = new Map();
   function separate(sim) {
     var st = sim.state, en = st.enemies, G = sim._zr.g;
@@ -350,7 +316,6 @@
         }
       }
     }
-    // players can't walk through zombies
     for (var p = 0; p < st.players.length; p++) {
       var pl = st.players[p];
       if (!pl.alive) continue;
@@ -367,14 +332,12 @@
           if (d2 >= rr * rr || d2 < 1e-6) continue;
           d = Math.sqrt(d2);
           var nx = pl.pos[0] + dx / d * (rr - d), nz = pl.pos[2] + dz / d * (rr - d);
-          // only move the player where the world is clear
           if (sim.world.lineClear([pl.pos[0], pl.pos[1] + 0.5, pl.pos[2]], [nx, pl.pos[1] + 0.5, nz], { solidOnly: true })) { pl.pos[0] = nx; pl.pos[2] = nz; }
         }
       }
     }
   }
 
-  // purge corpses after a while
   function cleanup(sim) {
     var st = sim.state, en = st.enemies, t = st.time, w = 0;
     for (var i = 0; i < en.length; i++) {

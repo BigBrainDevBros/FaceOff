@@ -1,8 +1,6 @@
-/*
- * src/meta/career.js - PvP/3v3 post-death damage recap card and unified
- * Career Stats modal (1v1, 3v3, per-map win rates, and Zombie mode summary).
- * Purely client-side event listener; never modifies simulation state.
- */
+/** @module src/meta/career.js — Career module. */
+
+// --- Module Execution ---
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;
@@ -168,7 +166,6 @@
     });
   }
 
-  // ---- solo practice drill overlay (F5 cycles drills in solo practice) -------
   var DRILLS = [
     { id: "off", zh: "关闭", en: "Off" },
     { id: "hs", zh: "爆头专训（目标 HS ≥ 60%）", en: "Headshot Drill (target HS >= 60%)" },

@@ -1,27 +1,11 @@
-/*
- * src/meta/maptex.js - photo textures on the shipped 1v1 maps.
- *
- * Those maps are finished models: meshes named VIS_env_* / VIS_cont_* with positions,
- * normals and vertex colours, no UVs, drawn with one flat toon material. When the look
- * is "Photo textures" (src/meta/gfx.js) this module re-dresses them after a match has
- * loaded, without touching the map files:
- *   - every triangle gets a texture class from its colour and facing (classify);
- *   - UVs are made by box projection in world space (the dominant axis of the face),
- *     scaled so one repeat is the texture's real size;
- *   - the mesh is regrouped by class and drawn with the shared PBR materials of
- *     src/zombie/client/tex.js; the vertex colour stays as the tint, so every map
- *     keeps its palette.
- * The map's black ink lines are hidden in this look. The textures live in the lazy
- * zombie pack, so it is fetched on the first textured 1v1 match (only the texture module
- * of it is run, not the zombie runtime); until it arrives the
- * map shows flat, then switches. Collision, navigation and rules are not involved.
- */
+/** @module src/meta/maptex.js — Maptex module. */
+
+// --- Module Execution ---
 (function (root) {
   "use strict";
   var M = root._foM;
   var busy = false, sky = null, scratch = null;
 
-  // Precomputed 256-entry linear->sRGB LUT avoids 3 Math.pow() calls per triangle during map dressing
   var SRGB_LUT = new Float32Array(257);
   for (var li = 0; li <= 256; li++) {
     var lv = li / 256;
@@ -32,18 +16,17 @@
     if (v >= 1) return 1;
     return SRGB_LUT[(v * 256 + 0.5) | 0];
   }
-  // colour (linear r, g, b) and face normal y -> texture class
   function classify(r, g, b, ny, cont) {
-    if (cont) return "paint";                                   // shipping containers
+    if (cont) return "paint";
     r = srgb(r); g = srgb(g); b = srgb(b);
     var mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
     var mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
     var l = (mx + mn) * 0.5, sat = mx - mn;
-    if (ny > 0.7) return l < 0.3 ? "road" : sat > 0.35 ? "wall" : "concrete"; // ground and tops
-    if (l < 0.22) return "metal";                               // dark navy trim, rails, frames
-    if (sat > 0.3 && r > g && g >= b) return "planks";          // reds, oranges, yellows: boards, crates, barn walls
-    if (sat > 0.25 && b > r) return "paint";                    // blue and teal panels: painted metal
-    return "wall";                                              // everything else: plaster walls
+    if (ny > 0.7) return l < 0.3 ? "road" : sat > 0.35 ? "wall" : "concrete";
+    if (l < 0.22) return "metal";
+    if (sat > 0.3 && r > g && g >= b) return "planks";
+    if (sat > 0.25 && b > r) return "paint";
+    return "wall";
   }
 
   function dress(ctx, Z, mesh) {
@@ -70,12 +53,11 @@
       for (k = 0; k < 3; k++) {
         var p = w[k], u, v;
         if (top) { u = p.x; v = p.z; } else if (xdom) { u = p.z; v = -p.y; } else { u = p.x; v = -p.y; }
-        if (id === "planks" && !top) { var sw = u; u = v; v = sw; } // boards stand upright on walls
+        if (id === "planks" && !top) { var sw = u; u = v; v = sw; }
         var uo = (i3 + k) * 2;
         uv[uo] = u * invT; uv[uo + 1] = v * invT;
       }
     }
-    // regroup: triangles of one class next to each other, one draw group and material per class
     var ids = Object.keys(order).sort(), out = new THREE.BufferGeometry(), names = ["position", "normal", "color"], arrs = {}, at = 0, mats = [];
     names.forEach(function (nm) { arrs[nm] = new Float32Array(n * 9); });
     var U = new Float32Array(n * 6);
@@ -120,8 +102,7 @@
     todo.forEach(function (o) { try { if (dress(ctx, Z, o)) n++; } catch (e) { console.warn("[meta] map texture failed on", o.name, e); } });
     if (n) {
       inks.forEach(function (o) { o.userData.fmInkHidden = true; o.visible = false; });
-      var line = ctx.scene.getObjectByName("ink"); if (line) { line.userData.fmInkHidden = true; line.visible = false; } // the map's outline pass
-      // the sky photo instead of the flat sky colour
+      var line = ctx.scene.getObjectByName("ink"); if (line) { line.userData.fmInkHidden = true; line.visible = false; }
       if (Z.tex.state.sky && Z.tex.skyDome) {
         if (!sky) { sky = Z.tex.skyDome(ctx); }
         if (sky) {
@@ -140,12 +121,12 @@
     return M.data.gfx !== "toon";
   }
   function onMatchStart(ctx) {
-    if (!wanted(ctx) || busy || ctx.gameMode === "zombie") return; // zombie maps are textured by their generator
+    if (!wanted(ctx) || busy || ctx.gameMode === "zombie") return;
     var Z = root._foZ; if (!Z || !Z.entry || !Z.entry.loadTex) return;
     busy = true;
     Promise.resolve().then(function () { return Z.entry.loadTex(); }).then(function (tex) { return tex && tex.load(); }).then(function (bytes) {
       busy = false;
-      var now = M.ctx || ctx; // whatever match is on when the textures have arrived
+      var now = M.ctx || ctx;
       if (!bytes || !now.game.inMatch || now.gameMode === "zombie") return;
       ctx = now;
       var n = apply(ctx, Z);

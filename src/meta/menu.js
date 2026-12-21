@@ -1,10 +1,6 @@
-/*
- * src/meta/menu.js - main-menu additions: a one-line blurb beside every menu
- * entry, a small dock (shells and sign-in, wardrobe, tutorials, feedback) and the
- * first-visit offer to play the tutorial. The base menu is rebuilt by the game
- * whenever its page changes, so everything is (re)injected from a
- * MutationObserver and lives inside the main-menu view.
- */
+/** @module src/meta/menu.js — Menu module. */
+
+// --- Module Execution ---
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;
@@ -57,12 +53,10 @@
   }
 
   function blurbs(nav) {
-    // 1. Play Modes section header (supports live EN/ZH toggle)
     var playTxt = T("对战模式 · PLAY MODES", "PLAY MODES"), playEl = nav.querySelector(".fm-sec.play");
     if (!playEl) nav.insertBefore(M.el("div", "fm-sec play", M.esc(playTxt)), nav.firstChild);
     else if (playEl.textContent !== playTxt) playEl.textContent = playTxt;
 
-    // 2. Inject crisp descriptions onto every mode/system card
     Array.prototype.forEach.call(nav.querySelectorAll(".nvb"), function (b) {
       var key = b.classList.contains("zb-nvb") ? "zombie" : b.dataset.act, t = BLURB[key], nb = b.querySelector(".nb");
       if (!t || !nb) return;
@@ -71,7 +65,6 @@
       else if (el.innerHTML !== txt) el.innerHTML = txt;
     });
 
-    // 3. Group Practice, Rooms, and Zombie into a clean 3-column grid below Ranked
     var mgrid = nav.querySelector(".fm-mgrid");
     var lobBtn = nav.querySelector(".nvb[data-act='lobby']"), netBtn = nav.querySelector(".nvb[data-act='net']"), zbBtn = nav.querySelector(".nvb.zb-nvb");
     if (lobBtn && netBtn && !mgrid) {
@@ -84,7 +77,6 @@
     }
     if (mgrid && zbBtn && zbBtn.parentNode !== mgrid) mgrid.appendChild(zbBtn);
 
-    // 4. Dedicated 5v5 Beta Section (separate from existing Play Modes)
     var betaTxt = T("实验测试 · BETA", "BETA MODE"), betaHead = nav.querySelector(".fm-sec.beta");
     var betaHeadHtml = M.esc(betaTxt) + "<span class='fm-pill'>BETA</span>";
     if (!betaHead) {
@@ -108,7 +100,6 @@
       else nav.appendChild(betaCard);
     } else if (betaCard._html !== betaHtml) { betaCard.innerHTML = betaHtml; betaCard._html = betaHtml; }
 
-    // 5. Group Settings & How To Play into a neat 2-column System row at the bottom
     var setBtn = nav.querySelector(".nvb[data-act='settings']"), helpBtn = nav.querySelector(".nvb[data-act='help']");
     var sysTxt = T("系统与帮助 · SYSTEM", "SYSTEM & GUIDE"), sysHead = nav.querySelector(".fm-sec.sys");
     if (sysHead && sysHead.textContent !== sysTxt) sysHead.textContent = sysTxt;
@@ -197,7 +188,6 @@
     if (a === "account" && M.account) M.account.open();
     if (a === "tutorial") offer(true);
   }
-  // the tutorial chooser; `manual` = opened from the dock (otherwise the first-visit offer)
   function offer(manual) {
     var dlg = M.modal(
       "<h2>" + (manual ? T("新手教程", "Tutorials") : T("第一次来？", "First time here?")) + "<small>TUTORIAL</small></h2>" +

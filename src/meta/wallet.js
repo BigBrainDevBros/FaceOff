@@ -1,13 +1,10 @@
-/*
- * src/meta/wallet.js - shells (弹壳): a cosmetic-only currency.
- * Earned by the daily sign-in, by finishing matches and by finishing the
- * tutorials; spent on gun paints (skins.js). It never buys anything that changes
- * how a gun shoots. Stored in this browser only.
- */
+/** @module src/meta/wallet.js — Wallet module. */
+
+// --- Module Execution ---
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;
-  var SIGN = { base: 50, step: 10, max: 120 };          // day 1 = 50, +10 per consecutive day, capped
+  var SIGN = { base: 50, step: 10, max: 120 };
   var MATCH = { win: 40, loss: 15, draw: 25, zombieWave: 12, zombieKills: 4, cap: 400, tutorial: 150 };
 
   function add(n, why) {
@@ -19,7 +16,6 @@
   }
   function spend(n) { if (M.data.shells < n) return false; M.data.shells -= n; M.save(); if (M.menu && M.menu.refresh) M.menu.refresh(); return true; }
 
-  // ---- daily sign-in ---------------------------------------------------------
   function yesterday() { var d = new Date(Date.now() - 864e5); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
   function canSign() { return M.data.sign.last !== M.today(); }
   function nextReward() {
@@ -35,14 +31,13 @@
     return true;
   }
 
-  // ---- match rewards ----------------------------------------------------------
-  var paid = null; // one payout per match
+  var paid = null;
   function bind(ctx) {
     var ev = ctx.sim && ctx.sim.events; if (!ev || !ev.on) return;
     var token = (paid = {});
     function once(fn) { return function (e) { if (paid !== token || token.done) return; if (ctx.spectate || ctx.params.has("auto")) return; token.done = true; fn(e || {}); }; }
     ev.on("match:end", once(function (e) {
-      if (ctx.gameMode === "zombie") return; // zombie runs pay on zombie:end
+      if (ctx.gameMode === "zombie") return;
       var me = M.me(), team = me ? me.team : 0;
       var won = e.winnerTeam === team, draw = e.winnerTeam === null || e.winnerTeam === undefined;
       add(draw ? MATCH.draw : won ? MATCH.win : MATCH.loss, draw ? T("平局", "draw") : won ? T("对局胜利", "match won") : T("打完一局", "match played"));
@@ -54,7 +49,6 @@
     }));
   }
 
-  // ---- unified profile save code (export / import) ---------------------------
   var REC_Z_KEY = "fo.zombie.records.v1";
   function fnv(str) {
     var h = 2166136261 >>> 0;

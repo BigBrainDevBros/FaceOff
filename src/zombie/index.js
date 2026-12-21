@@ -1,9 +1,5 @@
-/*
- * src/zombie/index.js - Node entry: loads the zombie sim runtime in manifest
- * order and registers the mode. Returns the shared namespace.
- *   const Z = require('./src/zombie/index.js');   // registers _foHooks.modes.zombie
- *   Z.mode.unregister();                         // back to pure 1v1
- */
+/** @module src/zombie/index.js — Index module. */
+
 "use strict";
 const path = require("path");
 const manifest = require("./manifest.json");

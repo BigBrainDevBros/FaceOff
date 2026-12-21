@@ -1,8 +1,6 @@
-/*
- * src/zombie/client/main.js - client glue: starts runs, forwards the client
- * module callbacks to render / ui / audio, keeps local records and mid-run
- * voluntary-leave save/resume snapshots.
- */
+/** @module src/zombie/client/main.js — Main module. */
+
+// --- Module Execution ---
 (function (Z) {
   "use strict";
   var L = Z.lib.L, T = Z.lib.T;
@@ -36,17 +34,15 @@
   function open(what) {
     Z.lang = lang();
     if (what === "daily" && Z.daily) return Z.daily.openPage();
-    // first visit: the training course is offered before the lobby (client/campview.js)
     if (Z.courseView) return Z.courseView.offer(function () { Z.ui.openLobby(); });
     Z.ui.openLobby();
   }
 
-  // ---- voluntary-leave save / resume -----------------------------------------
   function canSave(ctx) {
     ctx = ctx || C.ctx;
     if (!C.active || !ctx || !ctx.sim || !ctx.sim.state || !ctx.sim.state.zm) return false;
     if (C.run && C.run.daily) return false;
-    if (ctx.sim.state.zm.course) return false; // a training course is not a run
+    if (ctx.sim.state.zm.course) return false;
     if (Z.net && Z.net.active && Z.net.active()) return false;
     var st = ctx.sim.state, me = (ctx.local && ctx.local()) || st.players[0];
     if (!me || !me.alive || st.match.phase === "matchEnd") return false;
@@ -147,7 +143,6 @@
       zm.result = "win";
       zm.station = null;
     } else if (sz.phase === "combat") {
-      // Resume cleanly in a 10s prep intermission right before the wave that was in progress
       zm.wave = Math.max(0, (sz.wave | 0) - 1);
       st.match.round = zm.wave;
       st.match.phase = "intermission";
@@ -161,7 +156,6 @@
       zm.station = sz.station ? clone(sz.station) : null;
     }
 
-    // Restore decoupled train cars if any
     if (Z.train && zm.train && sz.trainCut > 0 && sim._zr && sim._zr.layout && sim._zr.layout.couplings) {
       var L0 = sim._zr.layout;
       var cut = Math.min(sz.trainCut | 0, L0.couplings.length);
@@ -173,7 +167,6 @@
       sim._zr.fieldKey = "";
     }
 
-    // Restore players (inventory, ammo, money, HP, armor, perks, stash, stats)
     for (var i = 0; i < st.players.length && i < snap.players.length; i++) {
       var p = st.players[i], sp = snap.players[i], ps = zm.pl[p.id];
       p.alive = true;
@@ -215,7 +208,6 @@
       }
     }
 
-    // Restore ground guns
     st.drops.length = 0;
     if (Array.isArray(snap.drops)) {
       for (var d = 0; d < snap.drops.length; d++) {
@@ -242,7 +234,6 @@
     quit();
   }
 
-  // register generated maps (train / lift) in the game's map table and asset memory
   async function ensureMap(id) {
     var g = C.ctx.game;
     if (id === "train" && Z.trainMap) await Z.trainMap.register(C.ctx);
@@ -274,12 +265,10 @@
   function quit() { var c = C.ctx; c.game.quitMatch(); }
 
   function addWeaponsToTable() {
-    // HUD / viewmodel code reads ctx.DATA (the global table): show negev / p90 while a zombie run is active
     var W = C.ctx.DATA.weapons, simW = C.ctx.sim.data.weapons;
     C.added = [];
     ["negev", "p90", "nova", "elite"].forEach(function (id) { if (!W[id] && simW[id]) { W[id] = simW[id]; C.added.push(id); } });
     if (Z.guns) Z.guns.install(C.ctx);
-    // buy toasts look names up in DATA.economy.items: add the zombie shop ids for this run
     var eco = C.ctx.DATA.economy, N = Z.data.ITEM_NAMES;
     C.ecoAdded = [];
     if (eco && Array.isArray(eco.items)) {
@@ -327,7 +316,6 @@
     bind(ctx.sim);
     if (Z.daily) Z.daily.onMatchStart(ctx, C.run);
     if (Z.net && Z.net.onMatchStart) Z.net.onMatchStart(ctx);
-    // on the training camp the course shows its stages in the tutorial box (engine in src/meta/tutorial.js)
     if (Z.courseView) Z.courseView.onMatchStart(ctx);
   }
 
@@ -344,7 +332,6 @@
     ev.on("zombie:warn", function () { Z.ui.announce(T(L("尸潮逼近", "THEY'RE COMING")), T(L("3 秒后发车", "3 seconds")), true, 2000); });
     ev.on("eco:reward", function (e) { if (e.playerId === me() && e.reason === "zkill" && !(Z.fx && Z.fx.reward(e))) Z.ui.moneyPop("+$" + e.amount + (e.weapon === "knife" ? " ×2" : "")); });
     ev.on("zombie:damage", function (e) { if (e.by === me() && e.weapon !== "molotov") Z.ui.hitmarker(e.headshot ? "hs" : ""); });
-    // kill hit marker, streak, corpses, shards, hit/kill sounds, multikill: Z.fx binds its own listeners
     ev.on("zombie:pickup", function (e) { if (e.playerId === me()) Z.ui.moneyPop(T(L("+{n} 发 {w}", "+{n} {w} rounds"), { n: e.rounds, w: e.weapon })); });
     ev.on("zombie:perk", function (e) { if (e.playerId === me()) Z.ui.announce(T(Z.perks.BY[e.perk].name), T(Z.perks.BY[e.perk].desc), false, 2400); });
     ev.on("zombie:order", function (e) {

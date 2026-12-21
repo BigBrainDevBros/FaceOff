@@ -1,11 +1,6 @@
 #!/usr/bin/env node
-// Determinism checks for the daily challenge and online duo:
-//  - the daily rules depend only on the Beijing-time date (UTC+8);
-//  - a run is a pure function of (seed, daily rules, commands): replaying the recorded
-//    commands (sent through JSON, like the online code does) into a fresh sim gives the
-//    same state hash every 10 s, and a second run of the scripted player too;
-//  - the same holds for a two-player run (what both sides of an online duo compute).
-// usage: node tools/zombie-determinism-test.js [--game build/unpacked/assets/game.js] [--secs 240]
+/** @module tools/zombie-determinism-test.js — Zombie Determinism Test module. */
+
 const H = require('./zsim.js');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const env = H.load({ game: opt('--game') });
@@ -18,7 +13,6 @@ function ok(c, m) { if (c) passes++; else { fails++; console.error('FAIL ' + m);
 function fnv(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16); }
 const hash = (sim) => fnv(JSON.stringify(sim.state));
 
-// ---- daily rules ------------------------------------------------------------------------
 const a = Z.daily.forDate('2026-11-28'), b = Z.daily.forDate('2026-11-28'), c = Z.daily.forDate('2026-11-29');
 ok(JSON.stringify(a) === JSON.stringify(b), 'same date -> same daily rules');
 ok(a.seed !== c.seed, 'next day -> new seed');
@@ -29,7 +23,6 @@ ok(Z.daily.today(Date.UTC(2026, 10, 28, 15, 59)).date === '2026-11-28' && Z.dail
 ok(Z.daily.today(Date.UTC(2026, 10, 28, 23, 59)).date === '2026-11-29' && Z.daily.today(Date.UTC(2026, 10, 28, 0, 1)).date === '2026-11-28', 'UTC midnight does not flip the day');
 ok(Z.daily.today(Date.UTC(2026, 11, 31, 16, 0)).date === '2027-01-01', 'year rolls over at Beijing midnight');
 
-// ---- runs ---------------------------------------------------------------------------------
 function play(players, daily, source) {
   const { sim } = env.create({ map: 'train', seed: daily.seed, players });
   Z.daily.apply(sim, daily);

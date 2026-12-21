@@ -1,14 +1,9 @@
-/*
- * src/zombie/bench.js - benchmark scene (sim side, shared by ?zbench=N in the
- * browser and tools/zombie-bench.js). Puts the run into a wave on the train with
- * exactly N zombies spread over the cars and the roof, stops further spawning and
- * keeps the players alive, so the cost of N zombies can be measured for a while.
- */
+/** @module src/zombie/bench.js — Bench module. */
+
 (function (Z) {
   "use strict";
   function setup(sim, n) {
     var st = sim.state, zm = st.zm, lib = Z.lib;
-    // jump into wave 6 (all normal types except the boss)
     zm.wave = 5;
     for (var i = 0; i < 30 && st.match.phase !== "combat"; i++) { if (st.match.phase === "intermission") st.match.timeLeft = 0; sim.step({}); }
     zm.queue.length = 0;
@@ -25,7 +20,6 @@
     }
     zm.bench = { n: n };
   }
-  // keep the scene alive: players do not die, zombies that die are replaced
   function hold(sim) {
     var st = sim.state, zm = st.zm;
     for (var i = 0; i < st.players.length; i++) if (st.players[i].alive) st.players[i].hp = 100;

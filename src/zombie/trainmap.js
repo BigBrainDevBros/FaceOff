@@ -1,20 +1,9 @@
-/*
- * src/zombie/trainmap.js - generator of the train map (collision, nav graph,
- * zombie layout, visual box list). Pure data: runs in Node (tests, balance sim)
- * and in the browser (client/trainview.js turns the visual list into a GLB).
- *
- * The train stands still in world space and points along +x; the scenery moves.
- *   x 52..58 cab (one door, last stand)      x 41..51 armory car (shop at the -z door)
- *   x 26..40 passenger car (narrow aisle)    x 13..25 dining car (bar as cover)
- *   x  0..12 cargo car (crate maze, open side door)   x -5..0 rear platform (open air)
- *   1 m vestibules between cars. Floor y = 0, roof top y = 2.7 (walkable, stairs on the
- *   rear platform). Track bed y = -1.4.
- * Cars: 0 cab, 1 armory, 2 passenger, 3 dining, 4 cargo (+ rear platform).
- * Decoupling drops car 4, then 3, then 2 (cut = number of dropped cars).
- */
+/** @module src/zombie/trainmap.js — Trainmap module. */
+
+// --- Module Execution ---
 (function (Z) {
   "use strict";
-  var W = 1.7, T = 0.12, H = 2.5, ROOF = 2.7, IN = W - T; // half width, wall thickness, ceiling, roof top, inner half width
+  var W = 1.7, T = 0.12, H = 2.5, ROOF = 2.7, IN = W - T;
   var DOOR = 0.55, DOORH = 2.1;
 
   var MATS = {
@@ -22,20 +11,17 @@
     seat: [0.48, 0.23, 0.23], bar: [0.42, 0.29, 0.18], crate: [0.6, 0.48, 0.29], crate2: [0.5, 0.4, 0.25], rack: [0.29, 0.33, 0.38],
     console: [0.18, 0.23, 0.27], deck: [0.29, 0.31, 0.34], rail: [0.78, 0.63, 0.23], glass: [0.62, 0.76, 0.85], hatch: [0.33, 0.38, 0.42],
     gun: [0.12, 0.13, 0.15], counter: [0.55, 0.36, 0.2], under: [0.1, 0.11, 0.13], table: [0.62, 0.55, 0.45],
-    // details (visual only): skirting and seams, window frames and racks, cushions, table tops and crate battens, aisle carpet
     trim: [0.17, 0.18, 0.21], frame: [0.58, 0.6, 0.63], cushion: [0.6, 0.3, 0.28], top: [0.34, 0.23, 0.15], carpet: [0.23, 0.2, 0.3]
   };
 
   function build() {
     var col = [], vis = [];
-    // collision box: surface; vis: material (null = invisible)
     function C(x0, x1, y0, y1, z0, z1, surf) { col.push({ b: [x0, y0, z0, x1, y1, z1], s: surf || "metal" }); }
     function V(car, x0, x1, y0, y1, z0, z1, mat) { vis.push({ car: car, mat: mat, b: [x0, y0, z0, x1, y1, z1] }); }
     function S(car, x0, x1, y0, y1, z0, z1, mat, surf) { C(x0, x1, y0, y1, z0, z1, surf); V(car, x0, x1, y0, y1, z0, z1, mat); }
 
-    // side wall with window / door holes in the visual mesh; collision is always solid
     function side(car, x0, x1, zs, holes) {
-      var zo = zs > 0 ? W - T : -W, zi = zs > 0 ? W : -W + T; // wall slab z range
+      var zo = zs > 0 ? W - T : -W, zi = zs > 0 ? W : -W + T;
       var z0 = Math.min(zo, zi), z1 = Math.max(zo, zi);
       C(x0, x1, 0, H, z0, z1, "metal");
       holes = (holes || []).slice().sort(function (a, b) { return a.x0 - b.x0; });
@@ -59,7 +45,6 @@
         x = h.x1;
       });
       slab(x, x1, 0, H);
-      // skirting, ceiling cove and panel seams on the inside (seams stop below the windows and skip doorways)
       var ia = zs > 0 ? W - T - 0.025 : -W + T, ib = zs > 0 ? W - T : -W + T + 0.025;
       var inDoor = function (px) { return holes.some(function (h) { return h.y0 <= 0.01 && px > h.x0 - 0.05 && px < h.x1 + 0.05; }); };
       var inHole = function (px) { return holes.some(function (h) { return px > h.x0 - 0.08 && px < h.x1 + 0.08; }); };
@@ -74,7 +59,6 @@
         V(car, px - 0.012, px + 0.012, 0.12, inHole(px) ? 0.82 : H - 0.08, zs > 0 ? W - T - 0.012 : -W + T, zs > 0 ? W - T : -W + T + 0.012, "trim");
       }
     }
-    // end wall across the car at x with an optional door
     function end(car, x, dir, door) {
       var xa = dir > 0 ? x - T : x, xb = dir > 0 ? x : x + T;
       if (!door) { S(car, xa, xb, 0, H, -W, W, "lining"); return; }
@@ -85,7 +69,7 @@
       S(car, x0, x1, -0.3, 0, -W, W, "floor", "wood");
       S(car, x0, x1, H, ROOF, -W, W, "roof");
       V(car, x0, x1, H - 0.02, H, -IN, IN, "lining");
-      for (var cs = Math.ceil(x0 / 2) * 2; cs < x1 - 0.2; cs += 2) if (cs - x0 > 0.2) V(car, cs - 0.012, cs + 0.012, H - 0.032, H - 0.02, -IN + 0.1, IN - 0.1, "trim"); // ceiling panel seams
+      for (var cs = Math.ceil(x0 / 2) * 2; cs < x1 - 0.2; cs += 2) if (cs - x0 > 0.2) V(car, cs - 0.012, cs + 0.012, H - 0.032, H - 0.02, -IN + 0.1, IN - 0.1, "trim");
       V(car, x0, x1, -0.9, -0.3, -W + 0.3, W - 0.3, "under");
       side(car, x0, x1, -1, opt.holesN);
       side(car, x0, x1, 1, opt.holesP);
@@ -103,28 +87,24 @@
       S(car, x0, x1, 0, H, -W, -W + T, "under"); S(car, x0, x1, 0, H, W - T, W, "under");
     }
 
-    // ---- cab (car 0) --------------------------------------------------------------
     body(0, 52, 58, { endFront: false, endRear: true, holesN: [{ x0: 53, x1: 55, y0: 1.0, y1: 1.75, glass: true }], holesP: [{ x0: 53, x1: 55, y0: 1.0, y1: 1.75, glass: true }] });
     S(0, 56.2, 57.88, 0, 1.0, -1.3, 1.3, "console", "metal");
     V(0, 57.88, 57.9, 1.1, 2.0, -1.3, 1.3, "glass");
-    V(0, 58, 58.9, 0.2, 2.2, -1.4, 1.4, "shell"); // nose
+    V(0, 58, 58.9, 0.2, 2.2, -1.4, 1.4, "shell");
     vest(0, 51, 52);
-    // ---- armory (car 1) -----------------------------------------------------------
     body(1, 41, 51, { endFront: true, endRear: true, holesN: [{ x0: 44.5, x1: 47.5, y0: 1.0, y1: 2.1, glass: false }], holesP: windows(41, 51, 3, 1.2) });
     for (var r = 0; r < 4; r++) S(1, 41.6 + r * 2.2, 43.4 + r * 2.2, 0, 2.0, 1.15, IN, "rack", "metal");
     for (r = 0; r < 8; r++) V(1, 41.9 + r * 1.1, 42.0 + r * 1.1, 0.6, 1.6, 1.1, 1.14, "gun");
-    for (r = 0; r < 4; r++) [0.5, 1.75].forEach(function (sy) { V(1, 41.6 + r * 2.2, 43.4 + r * 2.2, sy, sy + 0.035, 1.08, 1.15, "frame"); }); // rack rails
-    V(1, 44.45, 47.55, 1.0, 1.04, -IN, -1.15, "top"); // counter top
-    S(1, 44.5, 47.5, 0, 1.0, -IN, -1.2, "counter", "wood"); // shop counter at the open door
+    for (r = 0; r < 4; r++) [0.5, 1.75].forEach(function (sy) { V(1, 41.6 + r * 2.2, 43.4 + r * 2.2, sy, sy + 0.035, 1.08, 1.15, "frame"); });
+    V(1, 44.45, 47.55, 1.0, 1.04, -IN, -1.15, "top");
+    S(1, 44.5, 47.5, 0, 1.0, -IN, -1.2, "counter", "wood");
     vest(1, 40, 41);
-    // ---- passenger (car 2) --------------------------------------------------------
     body(2, 26, 40, { endFront: true, endRear: true, holesN: windows(26, 40, 5, 1.3), holesP: windows(26, 40, 5, 1.3) });
     for (var k = 0; k < 8; k++) {
       var xr = 26.9 + k * 1.6;
       [[-IN, -0.6], [0.6, IN]].forEach(function (zz) {
         S(2, xr, xr + 0.55, 0, 0.45, zz[0], zz[1], "seat", "cloth");
         S(2, xr + 0.55, xr + 0.68, 0, 1.05, zz[0], zz[1], "seat", "cloth");
-        // cushion, back pad, headrest and an armrest on the aisle side
         var az = zz[0] < 0 ? zz[1] : zz[0];
         V(2, xr - 0.03, xr + 0.55, 0.45, 0.54, zz[0] + 0.03, zz[1] - 0.03, "cushion");
         V(2, xr + 0.5, xr + 0.55, 0.54, 0.98, zz[0] + 0.05, zz[1] - 0.05, "cushion");
@@ -132,7 +112,6 @@
         V(2, xr + 0.02, xr + 0.62, 0.45, 0.7, az - 0.035, az + 0.035, "trim");
       });
     }
-    // luggage racks over the windows and a carpet down the aisle
     [-1, 1].forEach(function (sg) {
       var w0 = sg > 0 ? IN - 0.4 : -IN, w1 = sg > 0 ? IN : -IN + 0.4, rz = sg > 0 ? IN - 0.4 : -IN + 0.37;
       V(2, 26.5, 39.5, 1.93, 1.955, w0, w1, "frame");
@@ -141,23 +120,20 @@
     });
     V(2, 26.1, 39.9, 0, 0.006, -0.55, 0.55, "carpet");
     vest(2, 25, 26);
-    // ---- dining (car 3) -------------------------------------------------------------
     body(3, 13, 25, { endFront: true, endRear: true, holesN: windows(13, 25, 3, 1.5), holesP: windows(13, 25, 3, 1.5) });
     S(3, 15, 22.5, 0, 1.1, 0.55, 1.0, "bar", "wood");
     S(3, 15, 22.5, 0, 1.6, 1.3, IN, "bar", "wood");
     [14.6, 17.8, 21].forEach(function (tx) { S(3, tx, tx + 0.9, 0, 0.75, -IN, -0.75, "table", "wood"); });
-    [14.6, 17.8, 21].forEach(function (tx) { V(3, tx - 0.06, tx + 0.96, 0.75, 0.79, -IN, -0.69, "top"); }); // table tops
-    V(3, 14.94, 22.56, 1.1, 1.14, 0.49, 1.06, "top"); V(3, 14.94, 22.56, 1.6, 1.64, 1.24, IN, "top"); // bar top and back shelf
-    V(3, 15, 22.5, 0.2, 0.24, 0.52, 0.55, "frame"); // foot rail
+    [14.6, 17.8, 21].forEach(function (tx) { V(3, tx - 0.06, tx + 0.96, 0.75, 0.79, -IN, -0.69, "top"); });
+    V(3, 14.94, 22.56, 1.1, 1.14, 0.49, 1.06, "top"); V(3, 14.94, 22.56, 1.6, 1.64, 1.24, IN, "top");
+    V(3, 15, 22.5, 0.2, 0.24, 0.52, 0.55, "frame");
     V(3, 13.1, 24.9, 0, 0.006, -0.6, 0.4, "carpet");
     vest(3, 12, 13);
-    // ---- cargo (car 4) + rear platform ---------------------------------------------
     body(4, 0, 12, { endFront: true, endRear: true, holesN: [], holesP: [{ x0: 5, x1: 7, y0: 0, y1: 2.1, glass: false }] });
     [[1.0, 2.2, -IN, -0.45, 1.2, "crate"], [3.0, 4.2, 0.25, IN, 1.2, "crate2"], [3.0, 3.9, -IN, -0.95, 2.0, "crate"],
      [5.4, 6.6, -1.0, 0.2, 1.2, "crate2"], [8.0, 9.2, 0.45, IN, 1.8, "crate"], [8.0, 9.2, -IN, -0.95, 1.2, "crate2"],
      [10.3, 11.5, -0.35, 0.85, 1.2, "crate"]].forEach(function (c) {
       S(4, c[0], c[1], 0, c[4], c[2], c[3], c[5], "wood");
-      // battens along the upright and top edges of every crate
       var e = 0.012, w = 0.07, xs2 = [[c[0] - e, c[0] + w], [c[1] - w, c[1] + e]], zs2 = [[c[2] - e, c[2] + w], [c[3] - w, c[3] + e]];
       xs2.forEach(function (xx) { zs2.forEach(function (zz) { V(4, xx[0], xx[1], 0, c[4] + e, zz[0], zz[1], "top"); }); });
       xs2.forEach(function (xx) { V(4, xx[0], xx[1], c[4] - w, c[4] + e, c[2], c[3], "top"); });
@@ -165,17 +141,14 @@
     });
     S(4, -5, 0, -0.3, 0, -W, W, "deck", "metal");
     V(4, -5, 0, -0.9, -0.3, -W + 0.3, W - 0.3, "under");
-    // railings are visual only; invisible walls behind them stop players (and keep the nav grid off the thin rail tops)
     V(4, -5, 0, 0, 1.0, -W, -W + 0.08, "rail"); V(4, -5, -0.6, 0, 1.0, W - 0.08, W, "rail");
     V(4, -5.08, -5, 0, 1.0, -W, W, "rail");
-    for (var st = 1; st <= 9; st++) S(4, -4.5 + 0.5 * (st - 1), 0, 0, 0.3 * st, 0.5, 1.55, "deck", "metal"); // stairs to the roof
-    // invisible walls: roof edges, platform back, cab nose, track bed
+    for (var st = 1; st <= 9; st++) S(4, -4.5 + 0.5 * (st - 1), 0, 0, 0.3 * st, 0.5, 1.55, "deck", "metal");
     C(-5.3, 59, ROOF, 5, -W - 0.2, -W, "metal"); C(-5.3, 59, ROOF, 5, W, W + 0.2, "metal");
     C(-5.3, -5.08, 0, 5, -W, W, "metal"); C(58, 59, 0, 5, -W, W, "metal");
     C(-5.3, 0, 0, 5, -W - 0.2, -W, "metal"); C(-5.3, -0.6, 0, 5, W, W + 0.2, "metal");
     C(-8, 62, -1.6, -1.4, -8, 8, "dirt");
 
-    // ---- collision mesh -------------------------------------------------------------
     var surfaces = ["metal", "wood", "cloth", "glass", "dirt", "concrete"], verts = [], idx = [], triS = [], triF = [];
     col.forEach(function (c) {
       var b = c.b, base = verts.length / 3, s = Math.max(0, surfaces.indexOf(c.s));
@@ -189,7 +162,6 @@
     var r3 = Z.lib.r3;
     verts = verts.map(r3);
 
-    // ---- bot nav graph (1v1 AI teammate) ------------------------------------------------
     var nodes = [], edges = [], prev = null;
     var xs = [-3.5, -1.5, 1.5, 4.5, 7.5, 10.5, 12.5, 14, 17, 20, 23.5, 25.5, 27, 30, 33, 36, 39, 40.5, 42.5, 45, 47.5, 50, 51.5, 53, 55];
     xs.forEach(function (x, i) {

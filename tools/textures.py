@@ -18,7 +18,6 @@ Per material three files are written:
 import argparse, json, os, sys
 from PIL import Image, ImageOps, ImageStat
 
-# id -> (source folder, tint?, jpeg quality of the colour map)
 MATERIALS = {
     "metal": ("Metal027", True, 80),
     "plate": ("DiamondPlate008C", True, 80),
@@ -30,9 +29,8 @@ MATERIALS = {
     "wall": ("PaintedPlaster010", True, 78),
     "roof": ("RoofingTiles013A", True, 80),
 }
-CONTRAST = {"wall": 0.4}  # detail contrast of a tint texture (default 1.15); walls are large and want it quiet
-MEAN = 0.70  # mean brightness of a tint texture (the game multiplies by 1 / MEAN)
-
+CONTRAST = {"wall": 0.4}
+MEAN = 0.70
 
 def bake(raw, out, size):
     info = {}
@@ -62,9 +60,7 @@ def bake(raw, out, size):
         f.write("\n")
     print("total %d bytes" % sum(v["bytes"] for v in info.values()))
 
-
-SKY_RANGE = 24.0  # brightest value kept in the environment image (the sun disc is far brighter and is clipped)
-
+SKY_RANGE = 24.0
 
 def bake_sky(folder, out):
     """ambientCG sky HDRI -> sky_c.jpg (what the player sees) and sky_e.png (light for reflections).
@@ -75,7 +71,7 @@ def bake_sky(folder, out):
     """
     import glob
     import numpy as np
-    import OpenEXR  # pip install OpenEXR
+    import OpenEXR
     exr = glob.glob(os.path.join(folder, "*_HDR.exr"))[0]
     jpg = glob.glob(os.path.join(folder, "*_TONEMAPPED.jpg"))[0]
     Image.open(jpg).convert("RGB").resize((1024, 512), Image.LANCZOS).save(os.path.join(out, "sky_c.jpg"), quality=82, optimize=True, subsampling=1)
@@ -83,11 +79,11 @@ def bake_sky(folder, out):
         ch = f.channels()
         key = "RGBA" if "RGBA" in ch else "RGB"
         full = (ch[key].pixels if key in ch else np.stack([ch[c].pixels for c in "RGB"], axis=2)).astype("float32")[:, :, :3]
-    fy, fx = full.shape[0] // 128, full.shape[1] // 256      # box filter down to 256 x 128
+    fy, fx = full.shape[0] // 128, full.shape[1] // 256
     hdr = full[:128 * fy, :256 * fx].reshape(128, fy, 256, fx, 3).mean(axis=(1, 3))
     hdr = np.clip(hdr, 0, SKY_RANGE)
     m = np.clip(hdr.max(axis=2) / SKY_RANGE, 1.0 / 255, 1)
-    m8 = np.ceil(np.sqrt(m) * 255).clip(1, 255)          # M with gamma 2, rounded up so colour / M stays <= 1
+    m8 = np.ceil(np.sqrt(m) * 255).clip(1, 255)
     mq = (m8 / 255.0) ** 2
     col = np.sqrt(np.clip(hdr / (mq[:, :, None] * SKY_RANGE), 0, 1))
     top = (col * 255 + 0.5).astype("uint8")
@@ -97,7 +93,6 @@ def bake_sky(folder, out):
     sizes = [os.path.getsize(os.path.join(out, f)) for f in ("sky_c.jpg", "sky_e.png")]
     print("sky       %-20s %6d + %6d bytes, mean %.2f, peak kept %.0f" % (name, sizes[0], sizes[1], float(hdr.mean()), SKY_RANGE))
     return {"source": name, "range": SKY_RANGE, "bytes": sum(sizes)}
-
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()

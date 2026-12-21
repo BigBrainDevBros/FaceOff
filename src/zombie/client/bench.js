@@ -1,9 +1,5 @@
-/*
- * src/zombie/client/bench.js - ?zbench=N : N zombies on the train, the player looks
- * down the aisle, frame times are recorded for 10 s (after a 2 s warm-up) and shown
- * in a box; the numbers are also in window.__zbench for scripts.
- *   index.html?zbench=150           (&secs=20 for a longer run)
- */
+/** @module src/zombie/client/bench.js — Bench module. */
+
 (function (Z) {
   "use strict";
   var B = { on: false, n: 0, t: 0, warm: 2, secs: 10, frames: [], sim: [], box: null, done: false };
@@ -16,7 +12,6 @@
       Z.benchScene.setup(sim, B.n);
       var p = sim.state.players[0];
       p.pos = [44, 0.02, 0]; p.vel = [0, 0, 0];
-      // time the sim step
       var step = sim.step.bind(sim);
       sim.step = function (cmds) { var a = performance.now(); var r = step(cmds); B.sim.push(performance.now() - a); return r; };
       box(); show(B.n + " zombies · " + (B.secs | 0) + " s …");

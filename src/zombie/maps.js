@@ -1,12 +1,5 @@
-/*
- * src/zombie/maps.js - zombie layout of maps that do not carry a `zombie`
- * section in map.json (the 1v1 maps). The train map (M6) ships its own section.
- *
- * Layout fields:
- *   entries   [{id, pos:[x,y,z], kind, fromWave}]  zombie spawn points
- *   shop      {min:[x,y,z], max:[x,y,z]}           where buying works between waves
- *   spawn     [{pos, yaw}]                         player start points
- */
+/** @module src/zombie/maps.js — Maps module. */
+
 (function (Z) {
   "use strict";
   var builtin = {
@@ -27,7 +20,6 @@
     var j = map.json || {};
     if (j.zombie && j.zombie.entries) return j.zombie;
     if (builtin[map.id]) return builtin[map.id];
-    // generic fallback: defend spawns are entries, attack buy zone is the shop
     var ent = (map.spawns.defend || []).map(function (s, i) { return { id: "d" + i, pos: s.pos.slice(), kind: "rear", fromWave: 1 }; });
     var bz = map.buyZones && map.buyZones.attack;
     return { entries: ent, shop: bz ? { min: bz.min, max: bz.max } : null };

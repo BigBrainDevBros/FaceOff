@@ -1,12 +1,17 @@
 #!/usr/bin/env node
-// Deterministic tactical AI intelligence, threat-map, anti-omniscience, squad coordination, and clutch tests across all 4 maps.
-// Usage: node tools/ai-tactics-test.js [--game PATH] [--maps DIR]
+/** @module tools/ai-tactics-test.js — Ai Tactics Test module. */
+
+// --- Constants & State ---
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 const args = process.argv.slice(2);
+
+// --- Internal Helpers ---
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+
+// --- Constants & State ---
 const gamePath = path.resolve(opt('--game', 'build/unpacked/assets/game.js'));
 const mapsDir = path.resolve(opt('--maps', path.dirname(gamePath)));
 
@@ -14,6 +19,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-tactics-'));
 const src = fs.readFileSync(gamePath, 'utf8');
 const i0 = src.indexOf('var Nr={');
 const i1 = src.indexOf('var av={');
+
+// --- Module Execution ---
 if (i0 < 0 || i1 < 0) {
   console.error('sim section markers not found in ' + gamePath);
   process.exit(2);
@@ -22,10 +29,14 @@ fs.writeFileSync(
   path.join(tmp, 'simmod.js'),
   src.slice(i0, i1) + '\nmodule.exports={Bi,vT,IT,Td,TT,sv};\n'
 );
+
+// --- Constants & State ---
 const { Bi, vT, IT, Td, TT, sv } = require(path.join(tmp, 'simmod.js'));
 
 let passed = 0;
 let failed = 0;
+
+// --- Internal Helpers ---
 function assert(cond, msg) {
   if (cond) passed++;
   else {
@@ -47,7 +58,7 @@ function make3v3Sim(mapId, seed = 11) {
   return vT({ data: Bi, map, seed, players, options: { firstAttackTeam: 0, gameMode: '3v3' } });
 }
 
-// 1. P0: Precomputed 64-bit LOS bitmasks match x.seen(u, p) across all 4 maps
+// --- Module Execution ---
 for (const mapId of ['depot', 'patio', 'range', 'skyline']) {
   const sim = make3v3Sim(mapId, 7);
   const g = TT(sim.map.nav, sim.world);
@@ -63,7 +74,6 @@ for (const mapId of ['depot', 'patio', 'range', 'skyline']) {
   assert(Array.isArray(g.adj) && g.adj.length === g.N, `${mapId}: fast adjacency list initialized`);
 }
 
-// 2. P0 & P1: Honesty (no initial omniscience) + threat diffusion + sight clearing + intel population
 {
   const sim = make3v3Sim('depot', 19);
   const bots = IT(sim, {
@@ -71,14 +81,12 @@ for (const mapId of ['depot', 'patio', 'range', 'skyline']) {
     difficulty: ['pro', 'pro', 'pro', 'hard', 'hard', 'hard'],
     seed: 19,
   });
-  // Step 1 tick during buy phase: bots must NOT have omniscient enemy intel before seeing/hearing anyone
   sim.step(bots.commands({}));
   const tb0 = bots.blackboards[0];
   const tb1 = bots.blackboards[1];
   assert(Object.keys(tb0.intel).length === 0, 'team 0 has zero omniscient intel at round start');
   assert(Object.keys(tb1.intel).length === 0, 'team 1 has zero omniscient intel at round start');
 
-  // Step through buy phase + early combat so De() runs for all 6 bots and threat map diffuses
   let maxCleared0 = 0, maxCleared1 = 0, intelSeen = 0, oppCommitted = false;
   for (let t = 0; t < 4500 && sim.state.match.phase !== 'matchEnd'; t++) {
     sim.step(bots.commands({}));
@@ -112,7 +120,6 @@ for (const mapId of ['depot', 'patio', 'range', 'skyline']) {
   assert(oppCommitted, 'cross-round opponent habits (_tb.opp) committed across rounds');
 }
 
-// 3. P2 & P3: All 4 maps 3v3 stability & zero stuck bots across multi-round Pro vs Hard skirmish
 for (const mapId of ['depot', 'patio', 'range', 'skyline']) {
   const sim = make3v3Sim(mapId, 31);
   const bots = IT(sim, {

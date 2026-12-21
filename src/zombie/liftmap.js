@@ -1,14 +1,9 @@
-/*
- * src/zombie/liftmap.js - generator of the freight lift map (optional map, M11).
- * A 12 x 12 m open platform rising up a shaft. Pure data like trainmap.js: collision,
- * zombie layout and a visual box list (client/liftview.js makes the GLB and moves the
- * shaft walls). Zombies climb over the edge at the hazard-striped gates; the four
- * sides open one after another (north and south from wave 1, east 3, west 5).
- * The supply cage in the south-east corner is the shop.
- */
+/** @module src/zombie/liftmap.js — Liftmap module. */
+
+// --- Module Execution ---
 (function (Z) {
   "use strict";
-  var S = 6, T = 0.12; // half size, wall thickness
+  var S = 6, T = 0.12;
   var MATS = {
     deck: [0.33, 0.34, 0.36], plate: [0.42, 0.43, 0.45], rail: [0.85, 0.66, 0.16], hazard: [0.12, 0.12, 0.13], machine: [0.29, 0.33, 0.4],
     crate: [0.6, 0.48, 0.29], crate2: [0.5, 0.4, 0.25], cage: [0.24, 0.42, 0.3], counter: [0.55, 0.36, 0.2], frame: [0.2, 0.22, 0.25], lamp: [1.0, 0.85, 0.5]
@@ -18,11 +13,9 @@
     function C(x0, x1, y0, y1, z0, z1, s) { col.push({ b: [x0, y0, z0, x1, y1, z1], s: s || "metal" }); }
     function V(x0, x1, y0, y1, z0, z1, m) { vis.push({ car: 0, mat: m, b: [x0, y0, z0, x1, y1, z1] }); }
     function B(x0, x1, y0, y1, z0, z1, m, s) { C(x0, x1, y0, y1, z0, z1, s); V(x0, x1, y0, y1, z0, z1, m); }
-    // deck with plate seams
     B(-S, S, -0.3, 0, -S, S, "deck", "metal");
     for (var k = -S + 2; k < S; k += 2) { V(k - 0.03, k + 0.03, 0, 0.005, -S, S, "plate"); V(-S, S, 0, 0.005, k - 0.03, k + 0.03, "plate"); }
     V(-S - 0.3, S + 0.3, -1.2, -0.3, -S - 0.3, S + 0.3, "frame");
-    // railing: yellow bars with gaps at the gates; invisible walls all round keep players on the deck
     var gates = { n: [-3, 3], s: [-3], e: [-3], w: [0, -3] };
     function rail(side) {
       var g = gates[side].slice().sort(function (a, b) { return a - b; }), a = -S;
@@ -55,19 +48,15 @@
     ["n", "s", "e", "w"].forEach(rail);
     C(-S - 0.3, S + 0.3, 0, 4, -S - 0.3, -S, "metal"); C(-S - 0.3, S + 0.3, 0, 4, S, S + 0.3, "metal");
     C(-S - 0.3, -S, 0, 4, -S, S, "metal"); C(S, S + 0.3, 0, 4, -S, S, "metal");
-    // centre: winch housing (cover), cable posts, overhead frame
     B(-1.1, 1.1, 0, 1.4, -1.1, 1.1, "machine", "metal");
     V(-0.5, 0.5, 1.4, 1.7, -0.5, 0.5, "frame");
     [[-S, -S], [S - 0.25, -S], [-S, S - 0.25], [S - 0.25, S - 0.25]].forEach(function (c) { V(c[0], c[0] + 0.25, 0, 7, c[1], c[1] + 0.25, "frame"); });
     V(-S, S, 6.8, 7.1, -0.15, 0.15, "frame"); V(-0.15, 0.15, 6.8, 7.1, -S, S, "frame");
     V(-0.6, 0.6, 6.6, 6.8, -0.6, 0.6, "lamp");
-    // crates
     [[-4.2, -3.0, -1.2, 0.0, 1.1, "crate"], [2.2, 3.4, -4.4, -3.2, 1.2, "crate2"], [-4.6, -3.4, 2.4, 3.6, 1.0, "crate2"], [3.0, 4.0, -0.6, 0.6, 1.6, "crate"]]
       .forEach(function (c) { B(c[0], c[1], 0, c[4], c[2], c[3], c[5], "wood"); });
-    // supply cage (shop) in the south-east corner
     V(3.2, S, 0, 2.4, 3.2, 3.26, "cage"); V(3.2, 3.26, 0, 2.4, 3.2, S, "cage"); V(3.2, S, 2.35, 2.45, 3.2, S, "cage");
     B(4.2, 5.6, 0, 1.0, 4.9, S - 0.1, "counter", "wood");
-    // track bed far below so nothing falls forever
     C(-30, 30, -40.2, -40, -30, 30, "concrete");
 
     var surfaces = ["metal", "wood", "cloth", "glass", "dirt", "concrete"], verts = [], idx = [], triS = [], triF = [];

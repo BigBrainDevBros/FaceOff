@@ -1,22 +1,11 @@
-/*
- * src/meta/skins.js - gun paints (the wardrobe).
- *
- * Every gun geometry marks its signature colour in the per-vertex `pbr` attribute
- * (second component 2 = paint, 3 = a colour paints leave alone, third component 1 = the
- * thin accent strip). A paint
- * recolours exactly those vertices, so it works on the base guns and on the
- * code-built zombie guns alike and changes nothing but colour.
- *
- * A paint is bought once with shells and can then be put on any gun. It is local:
- * the geometry is shared per weapon id, so in this browser every copy of that gun
- * (yours, a bot's, one on the floor) shows your paint; other players do not see it.
- */
+/** @module src/meta/skins.js — Skins module. */
+
+// --- Module Execution ---
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;
   function lin(c) { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
   function rgb(h) { return [lin((h >> 16) & 255), lin((h >> 8) & 255), lin(h & 255)]; }
-  // id, names, price, body colour, accent strip colour
   var PAINTS = [
     { id: "stock", zh: "原厂", en: "Factory", price: 0, body: null, accent: null },
     { id: "sand", zh: "沙漠黄", en: "Desert Sand", price: 200, body: 0xcaa35a, accent: 0xfff1c9 },
@@ -31,7 +20,7 @@
     { id: "crimson_carbon", zh: "绯红碳纤", en: "Crimson Carbon", price: 1100, body: 0x1a1d24, body2: 0x2f3644, accent: 0xf03a47, pattern: "carbon" }
   ];
   var byId = {}; PAINTS.forEach(function (p) { byId[p.id] = p; });
-  var orig = {}; // weapon id -> { geo, color: Float32Array copy }
+  var orig = {};
 
   function weapons() { try { return M.ctx.modules.characters.assets.weapons; } catch (e) { return null; } }
   function paintable(g) {
@@ -54,7 +43,7 @@
     var col = g.attributes.color, pbr = g.attributes.pbr;
     if (!orig[id] || orig[id].geo !== g) orig[id] = { geo: g, color: new Float32Array(col.array) };
     var p = byId[M.data.equip[id]] || byId.stock, src = orig[id].color, i;
-    if (!owned(p.id)) p = byId.stock; // e.g. picked while signed in as the developer, then signed out
+    if (!owned(p.id)) p = byId.stock;
     if (!p.body) { col.array.set(src); col.needsUpdate = true; return; }
     var b = rgb(p.body), b2 = p.body2 ? rgb(p.body2) : b, a = rgb(p.accent), pos = g.attributes.position;
     for (i = 0; i < col.count; i++) {
@@ -80,8 +69,6 @@
     col.needsUpdate = true;
   }
   function refresh() { guns().forEach(applyOne); }
-  // put the paint of weapon `id` on any other geometry built with the same attributes
-  // (the moving parts of a knife, which are separate meshes in first person)
   function tint(g, id) {
     if (!g || !g.attributes || !g.attributes.color || !g.attributes.pbr) return;
     var col = g.attributes.color, pbr = g.attributes.pbr, p = byId[M.data.equip[id]] || byId.stock;
@@ -103,7 +90,7 @@
     }
     col.needsUpdate = true;
   }
-  function owned(pid) { return (M.dev && M.dev.on()) || M.data.paints.indexOf(pid) >= 0; } // the developer account owns every paint
+  function owned(pid) { return (M.dev && M.dev.on()) || M.data.paints.indexOf(pid) >= 0; }
   function buy(pid) {
     var p = byId[pid]; if (!p || owned(pid)) return false;
     if (!M.wallet.spend(p.price)) { M.toast(M.fmt(T("弹壳不够，还差 {n}", "Not enough shells, {n} short"), { n: p.price - M.data.shells })); return false; }
@@ -114,11 +101,10 @@
     if (!owned(pid)) return;
     if (pid === "stock") delete M.data.equip[gun]; else M.data.equip[gun] = pid;
     M.save(); applyOne(gun);
-    if (gun === "knife" && M.knife) M.knife.apply(); // its moving parts carry the paint too
+    if (gun === "knife" && M.knife) M.knife.apply();
   }
   function equipAll(pid) { guns().forEach(function (g) { equip(g, pid); }); }
 
-  // ---- wardrobe panel -----------------------------------------------------------
   function hex(h) { return "#" + ("000000" + h.toString(16)).slice(-6); }
   function open() {
     var sel = null, dlg = M.modal("", function () {});
@@ -160,6 +146,5 @@
   }
 
   M.skins = { PAINTS: PAINTS, guns: guns, refresh: refresh, tint: tint, open: open, buy: buy, equip: equip, owned: owned };
-  // weapon geometries exist once the first match has loaded its assets; re-apply on every match start
   M.register({ install: function () { setTimeout(refresh, 0); }, onMatchStart: refresh });
 })(typeof globalThis !== "undefined" ? globalThis : window);

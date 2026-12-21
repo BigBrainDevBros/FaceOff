@@ -1,8 +1,6 @@
-// Round-2 patches to assets/game.js (zombie mode). Base = game.js of main after round 1
-// (which already contains P1-P10, documented in docs/bundle-patches.md).
-// Every patch is a single unique-string replacement; apply in order with
-// `node tools/apply-patches.js`. Every new branch is gated so that, with no zombie
-// ModeConfig active, the 1v1 code path is byte-for-byte the old behaviour.
+/** @module tools/bundle-patches.js — Bundle Patches module. */
+
+// --- Module Execution ---
 module.exports = [
   {
     id: 'P11', title: 'Enemy lookup by team in zombie mode',
@@ -67,8 +65,6 @@ module.exports = [
     why: 'Only client entry point. Loads the small `assets/zombie/entry.js` (menu entries, lazy loader) and forwards the client module callbacks to `_foHooks.client`. The zombie runtime and its resources sit in a separate pack loaded on first entry into zombie mode. If entry.js is missing the module does nothing.',
   },
   {
-    // The guard was rewritten twice inside the bundle after this entry was written
-    // (100v100 added, then P26 added 5v5), so neither form below occurs any more.
     reworked: true,
     id: 'P20', title: 'Client: do not persist zombie as the default mode/map',
     before: '!se&&!K&&(i.get("mapId")!==b.mapId',

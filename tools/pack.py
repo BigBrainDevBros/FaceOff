@@ -25,13 +25,9 @@ PACK_PREFIX = "(window.__FO_B=window.__FO_B||[]).push("
 PACK_SUFFIX = ");"
 DEFAULT_PACK_COUNT = 3
 COMPRESS_RATIO_THRESHOLD = 0.98
-# Extra source trees packed into the bundle: (repo-relative dir, bundle prefix).
 DEFAULT_EXTRA_SOURCES = [("src/zombie", "assets/zombie"), ("src/meta", "assets/meta")]
-# Lazily loaded pack: zombie-mode runtime and resources, fetched only when the player enters
-# zombie mode (see src/zombie/entry.js). Not listed in index.html, not counted in boot.js TOTAL.
 LAZY_PACK = "zombie-pack.js"
 LAZY_PREFIX = "(window.__FO_ZB=window.__FO_ZB||[]).push("
-
 
 def is_lazy(rel_path: str) -> bool:
     return rel_path.startswith("assets/zombie/") and rel_path != "assets/zombie/entry.js"
@@ -59,28 +55,22 @@ MIME_BY_EXT = {
 TOTAL_RE = re.compile(r"(\bTOTAL\s*=\s*)(\d+)")
 PACK_SCRIPT_RE = re.compile(r'<script\b[^>]*\bsrc="(assets/pack-\d+\.js)"[^>]*></script>')
 
-
 def repo_root() -> Path:
     return Path(__file__).resolve().parent.parent
-
 
 def guess_mime(rel_path: str) -> str:
     ext = Path(rel_path).suffix.lower()
     return MIME_BY_EXT.get(ext, "application/octet-stream")
 
-
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
 
 def deflate_raw(data: bytes) -> bytes:
     comp = zlib.compressobj(level=9, method=zlib.DEFLATED, wbits=-zlib.MAX_WBITS)
     return comp.compress(data) + comp.flush()
 
-
 def inflate_raw(data: bytes) -> bytes:
     return zlib.decompress(data, -zlib.MAX_WBITS)
-
 
 def parse_pack_file(pack_path: Path) -> list[list]:
     raw_text = pack_path.read_text(encoding="utf-8").strip()
@@ -93,10 +83,8 @@ def parse_pack_file(pack_path: Path) -> list[list]:
         raise ValueError(f"Pack payload is not a list in {pack_path}")
     return entries
 
-
 def list_pack_files(assets_dir: Path) -> list[Path]:
     return sorted(assets_dir.glob("pack-*.js"))
-
 
 def read_all_packs(assets_dir: Path) -> tuple[list[Path], list[dict]]:
     pack_files = list_pack_files(assets_dir)
@@ -143,7 +131,6 @@ def read_all_packs(assets_dir: Path) -> tuple[list[Path], list[dict]]:
             )
     return pack_files, records
 
-
 def sync_boot_total(boot_path: Path, total_raw: int) -> bool:
     text = boot_path.read_text(encoding="utf-8")
     m = TOTAL_RE.search(text)
@@ -156,14 +143,12 @@ def sync_boot_total(boot_path: Path, total_raw: int) -> bool:
     boot_path.write_text(updated, encoding="utf-8")
     return True
 
-
 def read_boot_total(boot_path: Path) -> int:
     text = boot_path.read_text(encoding="utf-8")
     m = TOTAL_RE.search(text)
     if not m:
         raise ValueError(f"Could not locate TOTAL assignment in {boot_path}")
     return int(m.group(2))
-
 
 def sync_index_packs(index_path: Path, pack_names: list[str]) -> bool:
     text = index_path.read_text(encoding="utf-8")
@@ -182,17 +167,14 @@ def sync_index_packs(index_path: Path, pack_names: list[str]) -> bool:
     index_path.write_text(updated, encoding="utf-8")
     return True
 
-
 def read_index_packs(index_path: Path) -> list[str]:
     text = index_path.read_text(encoding="utf-8")
     return PACK_SCRIPT_RE.findall(text)
-
 
 def read_index_packs_deferred(index_path: Path) -> bool:
     text = index_path.read_text(encoding="utf-8")
     matches = list(PACK_SCRIPT_RE.finditer(text))
     return bool(matches) and all("defer" in m.group(0) for m in matches)
-
 
 def encode_asset(rel_path: str, data: bytes) -> list:
     mime = guess_mime(rel_path)
@@ -207,14 +189,12 @@ def encode_asset(rel_path: str, data: bytes) -> list:
     b64_str = base64.b64encode(payload).decode("ascii")
     return [rel_path, mime, z_flag, raw_n, b64_str]
 
-
 def partition_entries(encoded_entries: list[list], pack_count: int) -> list[list[list]]:
     if pack_count < 1:
         raise ValueError("pack_count must be >= 1")
     buckets: list[list[list]] = [[] for _ in range(pack_count)]
     weights = [0] * pack_count
 
-    # Keep assets/game.js in pack-00.js for fast initial extraction.
     game_entries = [e for e in encoded_entries if e[0] == "assets/game.js"]
     other_entries = [e for e in encoded_entries if e[0] != "assets/game.js"]
 
@@ -222,19 +202,16 @@ def partition_entries(encoded_entries: list[list], pack_count: int) -> list[list
         buckets[0].append(entry)
         weights[0] += len(entry[4])
 
-    # Deterministic LPT bin packing by encoded size, breaking ties by path.
     other_entries.sort(key=lambda e: (-len(e[4]), e[0]))
     for entry in other_entries:
         target_idx = min(range(pack_count), key=lambda i: (weights[i], i))
         buckets[target_idx].append(entry)
         weights[target_idx] += len(entry[4])
 
-    # Sort entries deterministically inside each bucket (game.js first if present).
     for bucket in buckets:
         bucket.sort(key=lambda e: (0 if e[0] == "assets/game.js" else 1, e[0]))
 
     return buckets
-
 
 def list_extra_files(extra_dir: Path, prefix: str) -> list[tuple[str, Path]]:
     """Files under extra_dir as (bundle path, file path); empty if dir is absent."""
@@ -249,7 +226,6 @@ def list_extra_files(extra_dir: Path, prefix: str) -> list[tuple[str, Path]]:
             full_path = Path(root) / fname
             out.append((f"{prefix}/{full_path.relative_to(extra_dir).as_posix()}", full_path))
     return out
-
 
 def resolve_extra_sources(root: Path, specs: list[str] | None, disabled: bool) -> list[tuple[Path, str]]:
     if disabled:
@@ -266,7 +242,6 @@ def resolve_extra_sources(root: Path, specs: list[str] | None, disabled: bool) -
             src_path = root / src_path
         result.append((src_path, prefix.strip("/")))
     return result
-
 
 def write_packs(
     src_dir: Path,
@@ -290,8 +265,6 @@ def write_packs(
                 continue
             asset_files.append((rel_path, full_path))
 
-    # Extra trees (e.g. src/zombie -> assets/zombie); same bundle path as a file under
-    # src_dir/assets is overridden by the extra source.
     if extra_sources:
         merged = dict(asset_files)
         for extra_dir, prefix in extra_sources:
@@ -313,7 +286,6 @@ def write_packs(
     buckets = partition_entries(encoded_entries, pack_count)
     assets_out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Remove stale pack files if pack_count shrank.
     expected_names = {f"pack-{i:02d}.js" for i in range(pack_count)}
     for old_pack in assets_out_dir.glob("pack-*.js"):
         if old_pack.name not in expected_names:
@@ -340,7 +312,6 @@ def write_packs(
         lazy_path.unlink()
 
     return written_packs, total_raw, total_pack_bytes
-
 
 def cmd_unpack(args: argparse.Namespace) -> int:
     root = repo_root()
@@ -380,7 +351,6 @@ def cmd_unpack(args: argparse.Namespace) -> int:
     )
     return 0
 
-
 def cmd_pack(args: argparse.Namespace) -> int:
     root = repo_root()
     src_dir = Path(args.src).resolve()
@@ -416,7 +386,6 @@ def cmd_pack(args: argparse.Namespace) -> int:
         print(f"Synced {index_path.name} script tags")
     return 0
 
-
 def cmd_verify(args: argparse.Namespace) -> int:
     root = repo_root()
     assets_dir = Path(args.assets_dir) if args.assets_dir else root / "assets"
@@ -427,12 +396,10 @@ def cmd_verify(args: argparse.Namespace) -> int:
     by_path = {r["path"]: r for r in records}
     total_raw = sum(r["raw_n"] for r in records if not is_lazy(r["path"]))
 
-    # 1. Verify required core files.
     for required in ("assets/game.js", "assets/maps/index.json"):
         if required not in by_path:
             raise ValueError(f"Missing required asset in packs: {required}")
 
-    # 2. Verify all maps declared in assets/maps/index.json exist in packs.
     maps_index = json.loads(by_path["assets/maps/index.json"]["data"].decode("utf-8"))
     for entry in maps_index.get("maps", []):
         for key in ("json", "glb", "thumb"):
@@ -443,7 +410,6 @@ def cmd_verify(args: argparse.Namespace) -> int:
                         f"Map {entry.get('id', '?')} references missing asset: {val}"
                     )
 
-    # 3. Verify boot.js TOTAL matches sum of raw bytes.
     boot_total = read_boot_total(boot_path)
     if boot_total != total_raw:
         raise ValueError(
@@ -451,7 +417,6 @@ def cmd_verify(args: argparse.Namespace) -> int:
             f"packs sum to {total_raw}"
         )
 
-    # 4. Verify index.html script tags match pack files on disk and retain defer.
     disk_packs = [f"assets/{p.name}" for p in pack_files]
     html_packs = read_index_packs(index_path)
     if html_packs != disk_packs:
@@ -464,7 +429,6 @@ def cmd_verify(args: argparse.Namespace) -> int:
             "index.html pack script tags must include the defer attribute"
         )
 
-    # 4b. Sync check: every file under src/zombie must be in the packs, byte-identical.
     for extra_dir, prefix in resolve_extra_sources(root, None, False):
         for rel_path, full_path in list_extra_files(extra_dir, prefix):
             rec = by_path.get(rel_path)
@@ -479,7 +443,6 @@ def cmd_verify(args: argparse.Namespace) -> int:
                     f"repack with tools/pack.py pack"
                 )
 
-    # 5. Optional Node.js syntax check on unpacked assets/game.js.
     if args.check_js:
         node_bin = shutil.which("node")
         if not node_bin:
@@ -496,7 +459,6 @@ def cmd_verify(args: argparse.Namespace) -> int:
             if res.returncode != 0:
                 raise ValueError(f"Packed assets/game.js syntax error:\n{res.stderr}")
 
-    # 6. Optional deterministic round-trip verification.
     if args.check_roundtrip:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -542,7 +504,6 @@ def cmd_verify(args: argparse.Namespace) -> int:
     )
     return 0
 
-
 def cmd_inspect(args: argparse.Namespace) -> int:
     root = repo_root()
     assets_dir = Path(args.assets_dir) if args.assets_dir else root / "assets"
@@ -560,7 +521,6 @@ def cmd_inspect(args: argparse.Namespace) -> int:
                 f"raw={r['raw_n']:9,d} b64={r['b64_len']:9,d} sha256={r['sha256'][:10]}"
             )
     return 0
-
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -602,7 +562,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     return parser
 
-
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -611,7 +570,6 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -1,14 +1,5 @@
 #!/usr/bin/env node
-/**
- * FaceOff automated physics/collision regression & headless AI benchmark suite.
- *
- * Usage:
- *   node tools/regression.mjs                  # Static checks + 4-tier AI benchmark (20 matches/matchup)
- *   node tools/regression.mjs --static         # Fast static geometry/navmesh/collision/boot checks (CI)
- *   node tools/regression.mjs --matches 20     # Override matches per pairwise matchup
- *   node tools/regression.mjs --workers 6      # Override worker thread count
- *   node tools/regression.mjs --json out.json  # Save structured JSON report
- */
+/** @module tools/regression.mjs — Regression module. */
 
 import fs from "node:fs";
 import os from "node:os";
@@ -19,6 +10,7 @@ import { performance } from "node:perf_hooks";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { fileURLToPath } from "node:url";
 
+// --- Constants & State ---
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, "..");
@@ -29,6 +21,7 @@ const MAPS = ["depot", "patio", "range", "skyline"];
 const TIERS = ["easy", "normal", "hard", "pro"];
 const KNOWN_SURFACES = new Set(["concrete", "metal", "wood", "glass", "dirt", "sand", "grass", "water"]);
 
+// --- Internal Helpers ---
 function loadPacks(repoRoot = REPO_ROOT) {
   const assetsDir = path.join(repoRoot, "assets");
   const packFiles = fs
@@ -169,7 +162,6 @@ function runStaticChecks(repoRoot = REPO_ROOT) {
     results.push({ name, ok, detail });
   };
 
-  // 1. Pack integrity & boot.js TOTAL sync
   const { mem, packFiles, totalRaw, assetCount } = loadPacks(repoRoot);
   const bootTxt = fs.readFileSync(path.join(repoRoot, "assets/boot.js"), "utf8");
   const totalMatch = bootTxt.match(/\bTOTAL\s*=\s*(\d+)/);
@@ -180,11 +172,9 @@ function runStaticChecks(repoRoot = REPO_ROOT) {
     `boot.js TOTAL=${bootTotal}, packs sum=${totalRaw} (${assetCount} assets across ${packFiles.length} packs)`
   );
 
-  // 2. Load simulation constants from packed game.js
   const simMod = loadHeadlessSim(mem);
   const { Bi } = simMod;
 
-  // 3. Hitbox continuity check (standing & crouched)
   const hb = Bi?.match?.hitbox;
   let hbOk = !!hb;
   const hbDetails = [];
@@ -216,7 +206,6 @@ function runStaticChecks(repoRoot = REPO_ROOT) {
   }
   record("Hitbox continuity (stand & crouch)", hbOk, hbDetails.join("; "));
 
-  // 4. Four-map navmesh connectivity & collision material/flag validation
   for (const mapId of MAPS) {
     const key = `assets/maps/${mapId}/map.json`;
     if (!mem[key]) {
@@ -226,7 +215,6 @@ function runStaticChecks(repoRoot = REPO_ROOT) {
     }
     const mj = JSON.parse(mem[key].toString("utf8"));
 
-    // 4a. Navmesh validation
     const nodes = mj.nav?.nodes || [];
     const edges = mj.nav?.edges || [];
     const nodeIds = new Set(nodes.map((n) => n.id));
@@ -248,7 +236,6 @@ function runStaticChecks(repoRoot = REPO_ROOT) {
       if (nbrs.size === 0) isolated.push(id);
     }
 
-    // BFS connected components
     const visited = new Set();
     let components = 0;
     for (const id of nodeIds) {
@@ -267,7 +254,6 @@ function runStaticChecks(repoRoot = REPO_ROOT) {
       }
     }
 
-    // Spawns presence check
     const attSpawns = mj.spawns?.attack?.length || 0;
     const defSpawns = mj.spawns?.defend?.length || 0;
     const navOk =
@@ -284,7 +270,6 @@ function runStaticChecks(repoRoot = REPO_ROOT) {
       `nodes=${nodes.length}, edges=${edges.length}, isolated=${isolated.length}, components=${components}, badEdges=${badEdges}, spawns=${attSpawns}/${defSpawns}`
     );
 
-    // 4b. Collision geometry, flags, and materials validation
     const col = mj.collision || {};
     const verts = col.vertices || [];
     const idxs = col.indices || [];
@@ -312,7 +297,6 @@ function runStaticChecks(repoRoot = REPO_ROOT) {
     }
     const unknownSurfaces = surfaces.filter((s) => !KNOWN_SURFACES.has(s));
 
-    // Verify skyline glass triangles have penetrable flag (bit 2)
     let badGlass = 0;
     const glassIdx = surfaces.indexOf("glass");
     if (glassIdx >= 0) {
@@ -341,14 +325,12 @@ function runStaticChecks(repoRoot = REPO_ROOT) {
     );
   }
 
-  // 5. AI difficulty differentiation config check
   const diffs = Bi?.bots?.difficulties || {};
   const allTiersPresent = TIERS.every((t) => !!diffs[t]);
   let diffDetail = "missing tiers";
   let diffOk = false;
   if (allTiersPresent) {
     const reacts = TIERS.map((t) => diffs[t].aim?.reaction ?? diffs[t].reaction ?? 0);
-    // Higher tier should react faster (smaller or equal reaction time) than easy
     diffOk = reacts[3] < reacts[0];
     diffDetail = TIERS.map((t, i) => `${t}(react=${reacts[i]})`).join(", ");
   }
@@ -374,7 +356,7 @@ function runOneMatch(simMod, mapJson, diff0, diff1, seed) {
   const utilThrown = [0, 0];
   const dmgEvents = [0, 0];
   const returnFireEvents = [0, 0];
-  const pendingSuppress = [null, null]; // timestamp of most recent unanswered damage while alive
+  const pendingSuppress = [null, null];
 
   sim.events.on("util:throw", (ev) => {
     if (ev.playerId === 0 || ev.playerId === 1) utilThrown[ev.playerId]++;
@@ -415,7 +397,6 @@ function runOneMatch(simMod, mapJson, diff0, diff1, seed) {
       lastPhase = m.phase;
       buyElapsed = 0;
     }
-    // Fast-forward idle remaining buy/end countdown ticks once bots have finished buying
     if (m.phase === "buy") {
       buyElapsed += sim.dt;
       if (buyElapsed >= 2.2 && m.timeLeft > 0.05) {
@@ -462,7 +443,7 @@ function runOneMatch(simMod, mapJson, diff0, diff1, seed) {
   };
 }
 
-// Worker thread entrypoint
+// --- Module Execution ---
 if (!isMainThread) {
   const { tasks, repoRoot } = workerData;
   const { mem } = loadPacks(repoRoot);
@@ -511,7 +492,6 @@ if (!isMainThread) {
   }
   parentPort.postMessage(out);
 } else {
-  // Main thread CLI
   const args = process.argv.slice(2);
   const staticOnly = args.includes("--static");
   const getArg = (flag, fallback) => {
@@ -578,7 +558,6 @@ if (!isMainThread) {
     process.exit(allPassed ? 0 : 1);
   }
 
-  // Build all 6 pairwise matchups across the 4 difficulty tiers
   const matchups = [];
   for (let i = 0; i < TIERS.length; i++) {
     for (let j = i + 1; j < TIERS.length; j++) {
@@ -630,7 +609,6 @@ if (!isMainThread) {
 
   const benchMs = performance.now() - tBench;
 
-  // Aggregate per-tier and per-matchup stats
   const tierAgg = Object.fromEntries(
     TIERS.map((t) => [
       t,
@@ -704,14 +682,12 @@ if (!isMainThread) {
     );
   }
 
-  // Regression assertions
   const benchChecks = [];
   const check = (name, ok, detail) => {
     benchChecks.push({ name, ok, detail });
     if (!ok) allPassed = false;
   };
 
-  // 1. Strict monotonic aggregate win-rate progression: pro > hard > normal > easy
   const monotonic =
     tierSummary.pro.winRate > tierSummary.hard.winRate &&
     tierSummary.hard.winRate > tierSummary.normal.winRate &&
@@ -722,7 +698,6 @@ if (!isMainThread) {
     TIERS.map((t) => `${t}=${tierSummary[t].winRate}%`).join(" < ")
   );
 
-  // 2. Meaningful combat separation: pro vs easy >= 75%
   const evp = matchupAgg.easy_vs_pro;
   const proVsEasyPct = (evp.highWins / evp.matches) * 100;
   check(
@@ -731,7 +706,6 @@ if (!isMainThread) {
     `pro won ${evp.highWins}/${evp.matches} (${proVsEasyPct.toFixed(1)}%)`
   );
 
-  // 3. Adjacent tier superiority (normal > easy, hard > normal, pro > hard)
   for (const [lo, hi] of [
     ["easy", "normal"],
     ["normal", "hard"],
@@ -745,7 +719,6 @@ if (!isMainThread) {
     );
   }
 
-  // 4. Return fire under suppression >= 15% for active tiers (Issue #1 regression guard)
   const minRetFire = Math.min(...TIERS.map((t) => tierSummary[t].retFireRate));
   check(
     "Return-fire rate under suppression (>= 15%)",
@@ -753,7 +726,6 @@ if (!isMainThread) {
     TIERS.map((t) => `${t}=${tierSummary[t].retFireRate}%`).join(", ")
   );
 
-  // 5. Tactical equipment usage > 0 on normal/hard/pro
   const tacUtilOk = ["normal", "hard", "pro"].every((t) => tierSummary[t].utilPerRd > 0);
   check(
     "Tactical utility usage (> 0/round on normal/hard/pro)",
@@ -761,7 +733,6 @@ if (!isMainThread) {
     TIERS.map((t) => `${t}=${tierSummary[t].utilPerRd}`).join(", ")
   );
 
-  // 6. Stuck-bot regression guard (<= 0.50 S.stuck per match average)
   const maxStuckPerMatch = Math.max(...TIERS.map((t) => tierSummary[t].stuckPerMatch));
   check(
     "Navigation S.stuck rate (<= 0.50/match)",

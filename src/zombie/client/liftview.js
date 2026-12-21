@@ -1,13 +1,9 @@
-/*
- * src/zombie/client/liftview.js - browser side of the freight lift map: registers the
- * generated map (Z.mapGen from trainview.js) and moves the shaft around the platform.
- * During waves the platform rises (the shaft walls, floor openings and lamps slide
- * down); in breaks it stops at a lit floor landing.
- */
+/** @module src/zombie/client/liftview.js — Liftview module. */
+
 (function (Z) {
   "use strict";
   var V = { g: null, active: false, speed: 0, dist: 0 };
-  var LOOP = 48; // one floor every 12 m, four floors per loop
+  var LOOP = 48;
 
   Z.liftMap.register = async function (ctx) { if (Z.mapGen) await Z.mapGen.register(ctx, Z.liftMap.build()); };
 
@@ -17,11 +13,9 @@
     var wall = new THREE.MeshLambertMaterial({ color: 0x3a3d45 }), band = new THREE.MeshLambertMaterial({ color: 0x23252b });
     var lamp = new THREE.MeshBasicMaterial({ color: 0xffc46b }), dark = new THREE.MeshBasicMaterial({ color: 0x07080b });
     var W = 9.5, H = LOOP * 2;
-    // four walls, two loops tall so the scroll wraps without a seam
     [[0, -W, W * 2, 0.4], [0, W, W * 2, 0.4], [-W, 0, 0.4, W * 2], [W, 0, 0.4, W * 2]].forEach(function (w) {
       var m = new THREE.Mesh(new THREE.BoxGeometry(w[2], H, w[3]), wall); m.position.set(w[0], 0, w[1]); g.add(m);
     });
-    // bands, floor openings and lamps that move
     for (var y = -LOOP; y < LOOP; y += 4) {
       [[0, -W + 0.25, W * 2, 0.15], [0, W - 0.25, W * 2, 0.15], [-W + 0.25, 0, 0.15, W * 2], [W - 0.25, 0, 0.15, W * 2]].forEach(function (w) {
         var b = new THREE.Mesh(new THREE.BoxGeometry(w[2], 0.25, w[3]), band); b.position.set(w[0], y, w[1]); mov.add(b);
@@ -32,7 +26,6 @@
         var door2 = door.clone(); door2.position.set(-W + 0.3, y + 1.6, 2); door2.rotation.y = Math.PI / 2; mov.add(door2);
       }
     }
-    // landing at the stop: lit platform edge on the north side
     var land = new THREE.Group(); g.add(land); V.land = land;
     var ledge = new THREE.Mesh(new THREE.BoxGeometry(12, 0.3, 3), new THREE.MeshLambertMaterial({ color: 0x6b6a66 })); ledge.position.set(0, -0.15, -8); land.add(ledge);
     var sign = new THREE.Mesh(new THREE.BoxGeometry(3, 0.6, 0.08), new THREE.MeshBasicMaterial({ color: 0xe8d9a8 })); sign.position.set(0, 3.2, -9.2); land.add(sign);
