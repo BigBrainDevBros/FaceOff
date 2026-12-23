@@ -75,9 +75,23 @@ worse than one missed cheat.
 
 Command validation only covers what a guest *sends*. Four more layers (all in `src/meta/`,
 no bundle patch) cover what a client *knows*, what the *host* does, and what a player
-does to their *own* client. None of them ever kicks: a finding puts a banner on screen,
-is written to the match log (main menu > Labs > Fair play) and, for a signed-in player,
-is reported to the database.
+does to their *own* client. What happens on a finding depends on what
+it is. **Broken rules** (edited state or weapon data, flying, walking through walls,
+speeding, impossible fire rate, damage or money) end the match: the honest side enters it as
+void (`peercheat`, no points lost), the cheater gets no shells and no points. **Statistics**
+(aim, reaction time, an odd view turn, game speed) are only shown, logged (main menu > Labs >
+Fair play) and, for a signed-in player, reported. Nothing bans an account by itself.
+
+### 0. The console is shut (`entry.js`, bundle patches P43 to P48)
+
+The first 26 reports were almost all the same thing: a script editing the weapon table through
+`window.__game.ctx` and clicking with synthetic mouse events. On the public site the game's
+objects are no longer on `window`: `__game` is an empty stub, `__net`, `__account` and
+`__ranked` are gone, and every meta and zombie script is evaluated as a function with a private
+stand-in for `globalThis`, so `_foM`, `_foZ` and `_foHooks` exist only inside it. On localhost
+everything stays reachable for tests and debugging (`?seal` switches that off); a localhost
+build says so in the handshake and the other player is told. Key, mouse and wheel events made
+by a script are dropped during a match before the game sees them (the touch pad marks its own).
 
 ### 1. Fog: the guest is not told where a hidden host is (`acfog.js`)
 
@@ -117,6 +131,15 @@ enemy team as a whole.
   purchases; no health gained mid-round; a dead player stays dead; no more damage than the
   weapon can do; no faster shots than the weapon's rate; no shot without ammunition; no
   speed above the run limit, no teleport, no flight; no damage that comes from nobody.
+- **Movement**, guest side, and each client on its own player. Works on positions alone with the
+  watcher's own map: off the ground the height must stay under the curve of the highest possible
+  jump from the last place that carried the player (hovering, slow rising and low gravity leave
+  it within 0.6 to 1.6 s); the body's middle must not pass through solid geometry; no more than
+  the ground speed cap for two seconds. Touching a wall, a player close by or a lost snapshot
+  suspends or loosens the test.
+- **Spin, trigger, game speed**: four full turns the same way inside two seconds, three times;
+  first shots within two ticks of touching a head in 85% of at least 15 cases; a host whose
+  simulation runs more than 12% fast for half a minute.
 - **Command telemetry**, host side: the counters of `_foAC` (turn clamps, malformed
   commands, wall tracks) are read at the end of every 2 s window and turned into findings.
 
@@ -126,7 +149,7 @@ The game is JavaScript in the player's own browser, so a cheat is usually a cons
 command or a userscript. The client therefore watches itself and **tells the other
 player** when it sees one:
 
-- between two simulation steps nothing may change the local player's hp, armour, money,
+- between two simulation steps (also in a match against bots) nothing may change the local player's hp, armour, money,
   ammunition, position or the match clock (`self_state`, with what changed);
 - the view may only turn by what the mouse (and the aim assist) moved it (`self_input`):
   a script writing `view.yaw` is caught within a few frames; synthetic mouse and key
@@ -199,6 +222,7 @@ shows the existing reconnect toast, it does not roll the match back.
 ```bash
 node tools/anticheat-test.js          # the command check
 node tools/anticheat-meta-test.js     # detectors on synthetic human and bot traces, fog on the real sim
+node tools/anticheat-move-test.js     # hours of random honest movement on every map, then eight movement cheats
 node tools/anticheat-loop-test.js     # a whole online match in memory: real sim, real host and client engines
 node tools/wallet-test.js             # the client side of the server wallet
 node tools/wallet-sql-test.mjs        # the SQL in a real Postgres (needs @electric-sql/pglite; skipped without it)

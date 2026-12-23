@@ -266,6 +266,19 @@ for (const [seed, skill, delay] of [[1, 1.2, 2], [2, 2.0, 2], [3, 2.6, 4], [4, 1
   eq(ha.entered[ha.entered.length - 1][2], 'room', 'a match that was unscored anyway keeps its own reason');
   eq([enter(ga, 'finishMatch', { res: 'win' }), enter(ga, 'finishMatch', { res: 'loss' }), enter(ga, 'abandon', 'peer-left')], ['', '', ''], 'the honest side is scored as usual');
 }
+// ---- 5c. flying, walking through walls, fall speed: found by the other side and by the own client ---------
+{
+  const why = (e, k) => { const f = e.G.M.anticheat.match().flags[k]; return f ? f.score + ' ' + f.why : null; };
+  let y0 = null, e = match({ ticks: 900, script: stage(OPEN), afterHost: (t, e) => { if (t < 200) return; if (y0 === null) y0 = e.host.pos[1]; e.host.pos[1] = y0 + Math.min(1.6, (t - 200) * 0.05); e.host.vel[1] = 0; } });
+  ok(/fly/.test(why(e, 'host_move') || '') && e.G.M.anticheat.match().flags.host_move.score >= 80, 'a hovering host is found by the guest: ' + why(e, 'host_move'));
+  ok(e.G.M.anticheat.match().ending === 'peer', 'and the guest\'s client ends the match');
+  ok(e.H.M.anticheat.match().taint.self_state && e.H.M.anticheat.match().ending === 'self', 'the host\'s own client saw the edit too');
+  e = match({ ticks: 260, script: stage(OPEN), afterHost: (t, e) => { if (t === 200) e.host.vel[1] = 6; } });
+  ok(e.H.M.anticheat.match().taint.self_state, 'writing a velocity (the usual fly script) is noticed at once');
+  e = match({ ticks: 1500, script: stage(OPEN), hostInput: (t, e2, c) => { strafeCmd(c, t, 0.7); c.buttons = t % 3 ? 4 : 0; }, guestInput: (t, e2, c) => { strafeCmd(c, t + 9, 2); c.buttons = t % 50 < 25 ? 8 : 4; } });
+  const g = e.G.M.anticheat.match(), h = e.H.M.anticheat.match();
+  ok(!g.ending && !h.ending && !Object.keys(g.flags).length && !Object.keys(h.flags).length && !Object.keys(h.taint).length, 'two people hopping about: nothing found, nothing ended ' + JSON.stringify([g.flags, h.flags, h.taint]));
+}
 // ---- 6. accounts: who is it, and reports ---------------------------------------------------------------
 {
   // a stand-in for the server functions fo_ticket / fo_ticket_check / fo_report

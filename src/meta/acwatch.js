@@ -83,6 +83,8 @@
       vis: {},                                          // per target: {seen, since, hiddenFor, offAtSeen, tick, hitDone}
       reacts: 0, fastReacts: 0,
       reveals: 0, preaims: 0,
+      spin: 0, spinDir: 0, spinT: 0, spins: 0,           // turning one way without stopping
+      onT: 0, offT: 99, lastShot: -99, trigShots: 0, trigs: 0, // when the crosshair came onto a body, and first shots after it
       events: []
     };
     var e1 = [0, 0, 0], e2 = [0, 0, 0], e3 = [0, 0, 0], e4 = [0, 0, 0], d1 = [0, 0, 0];
@@ -157,7 +159,16 @@
         }
       }
       if (S.pendingSnap && tick - S.pendingSnap.tick > AIM.snapFire) S.pendingSnap = null;
-      S.last = { tick: tick };
+      // spin-bot: four full turns the same way inside two seconds. Nobody does that with a mouse in a fight.
+      if (S.last && dt <= 6) {
+        var dy = wrap(suspect.yaw - S.last.yaw), sg = dy > 0 ? 1 : -1;
+        if (Math.abs(dy) < 2 * DEG * dt || sg !== S.spinDir) { S.spin = 0; S.spinT = 0; S.spinDir = sg; }
+        else { S.spin += Math.abs(dy); S.spinT += dt; if (S.spinT > 120) { S.spin *= 0.5; S.spinT = 60; } if (S.spin >= 8 * Math.PI) { S.spins++; S.spin = 0; S.spinT = 0; note("spin", tick, {}); } }
+      }
+      // trigger-bot: how long the crosshair had been on a head when a first shot goes off
+      if (best && best.dist > 5 && best.ang <= best.headRad) { if (!S.onT) { S.onT = tick; S.offWas = S.offT; } S.offT = 0; }
+      else { S.onT = 0; S.offT += dt; }
+      S.last = { tick: tick, yaw: suspect.yaw };
     }
     // the suspect cannot be seen from here at this tick (fog): nothing to measure, but time out of sight counts
     function hidden(tick) {
@@ -166,6 +177,8 @@
     }
     function fire(tick) {
       S.shots++;
+      if (tick - S.lastShot > 30 && S.onT && S.offWas >= 15) { S.trigShots++; if (tick - S.onT <= 2) { S.trigs++; note("trigger", tick, {}); } }
+      S.lastShot = tick;
       if (S.pendingSnap && tick - S.pendingSnap.tick <= AIM.snapFire) {
         S.turns++;
         if (S.pendingSnap.exact) { S.snaps++; note("snap", tick, { turn: Math.round(S.pendingSnap.turn / DEG), dist: +S.pendingSnap.dist.toFixed(1) }); }
@@ -195,6 +208,9 @@
       if (S.snaps >= 4 && S.snaps / Math.max(1, S.turns) >= 0.6) { score += Math.min(60, 10 * S.snaps); why.push("snap " + S.snaps + "/" + S.turns); }
       if (S.fastReacts >= 3 && S.fastReacts / Math.max(1, S.reacts) >= 0.5) { score += Math.min(50, 12 * S.fastReacts); why.push("react<120ms x" + S.fastReacts); }
       if (S.reveals >= 6 && S.preaims / S.reveals >= 0.6) { score += Math.min(60, 8 * S.preaims); why.push("pre-aim " + S.preaims + "/" + S.reveals); }
+      if (S.spins >= 3) { score += 70; why.push("spinning x" + S.spins); }
+      // a hand that swings onto a head fires as it arrives now and then: only near-certainty over many shots counts
+      if (S.trigShots >= 15 && S.trigs / S.trigShots >= 0.85) { score += 60; why.push("fires the instant it is on a head " + S.trigs + "/" + S.trigShots); }
       if (S.hits >= 20 && S.heads / S.hits >= 0.85 && S.farHits >= 10) { score += 15; why.push("headshots " + Math.round(100 * S.heads / S.hits) + "%"); }
       score = Math.min(100, score);
       return { score: score, level: score >= 60 ? "strong" : score >= 30 ? "watch" : "clean", why: why };
@@ -299,6 +315,100 @@
     return { snapshot: snapshot, event: event, verdict: verdict, state: A };
   }
 
+  // ---- Move ---------------------------------------------------------------------------------
+  // Does this player move the way the game lets a player move? Works on positions alone, with the
+  // watcher's own copy of the map, so it does not matter how the other side cheats. Three tests:
+  //   fly     off the ground, the height has to stay under the curve of the highest possible jump
+  //           from the last place that carried the player (hovering, slow rising and gliding all
+  //           leave that curve within a second). Ground is asked of the same collision routine the
+  //           game itself uses. Touching a wall, or another player close by, suspends the test.
+  //   noclip  the middle of the body went through something solid between two samples.
+  //   speed   more than the ground speed cap for two seconds on end (short bursts: HostAudit).
+  // world = sim.world, mv = data.match.movement
+  function Move(world, mv, opts) {
+    opts = opts || {};
+    var rate = opts.tickRate || 60, u = (mv && mv.unit) || 0.01905;
+    var g = (mv && mv.gravityU || 800) * u, v0 = Math.sqrt(2 * g * (mv && mv.jumpHeightU || 55) * u), lift = (mv && mv.crouchJumpBonusU || 9) * u;
+    var R = (mv && mv.radius) || 0.35, HT = (mv && mv.crouchHeight) || 1.25, NY = (mv && mv.walkableNormalY) || 0.7, cap = (mv && mv.maxSpeedU || 250) * u * 1.2;
+    var S = { base: null, prev: null, over: 0, worst: 0, dist: [], found: {}, events: [], air: 0 };
+    var q = [0, 0, 0], a = [0, 0, 0], b = [0, 0, 0], o = { grounded: false, ceiling: false, wall: false };
+    function hit(kind, tick, extra) { S.found[kind] = (S.found[kind] || 0) + 1; if (S.events.length < 20) S.events.push(Object.assign({ kind: kind, tick: tick }, extra || {})); }
+    function reset() { S.base = null; S.prev = null; S.over = 0; S.dist.length = 0; }
+    // 2 = stands on something, 1 = touches something (cannot tell), 0 = free in the air
+    // `depth`: a landing lasts one tick when the player jumps again at once, and that tick may be the one
+    // that got lost; so after a gap, ground that could have been touched inside the gap counts as touched
+    function contact(pos, depth) {
+      for (var y = 0.03; ; y = Math.min(y + 0.1, depth)) {
+        q[0] = pos[0]; q[1] = pos[1] - y; q[2] = pos[2];
+        o.grounded = o.ceiling = o.wall = false;
+        world.resolveCapsule(q, R, HT, NY, o, true);
+        if (o.grounded) return 2;
+        if (y >= depth) break;
+      }
+      return o.wall || o.ceiling || Math.abs(q[0] - pos[0]) + Math.abs(q[2] - pos[2]) > 0.002 ? 1 : 0;
+    }
+    function solidBetween(p1, p2) {
+      a[0] = p1[0]; a[1] = p1[1] + 0.75; a[2] = p1[2]; b[0] = p2[0]; b[1] = p2[1] + 0.75; b[2] = p2[2];
+      return !world.lineClear(a, b, { solidOnly: true });
+    }
+    // near = another living player stands within reach (one may stand on the other)
+    function sample(tick, pos, near) {
+      var p = S.prev, gap = p ? tick - p.tick : 0;
+      if (p && (gap <= 0 || gap > 6)) { if (gap <= 0) return; reset(); p = null; }
+      var c = contact(pos, 0.13 + Math.max(1, gap) * 6.5 / rate);
+      if (p) {
+        var d = Math.hypot(pos[0] - p.pos[0], pos[2] - p.pos[2]);
+        if (gap <= 4 && d < 3 && d + Math.abs(pos[1] - p.pos[1]) > 0.01 && solidBetween(p.pos, pos)) hit("noclip", tick, { m: +d.toFixed(2) });
+        S.dist.push([gap, d]); var n = 0, sum = 0, i;
+        for (i = 0; i < S.dist.length; i++) { n += S.dist[i][0]; sum += S.dist[i][1]; }
+        while (n > rate * 2 + 6) { n -= S.dist[0][0]; sum -= S.dist[0][1]; S.dist.shift(); }
+        if (n >= rate * 2 && sum / (n / rate) > cap * 1.12) { hit("speed", tick, { mps: +(sum / (n / rate)).toFixed(1) }); S.dist.length = 0; }
+      }
+      // first seen in the air (it came out of the fog): as if a full jump began right here
+      if (c === 2 || near || !S.base) { S.base = { y: pos[1], tick: tick, gap: 0 }; S.over = 0; }
+      else {
+        if (!S.base.gap) S.base.gap = tick - S.base.tick;               // the jump began somewhere inside this gap
+        if (c === 1) S.base.hold = (S.base.hold || 0) + gap;             // sliding along something: time does not count
+        else {
+          var t = Math.max(0, tick - S.base.tick - S.base.gap - (S.base.hold || 0)) / rate, tt = Math.max(0, tick - S.base.tick) / rate;
+          // while still rising the bound is the top of the jump; after that it falls with gravity
+          var top = v0 * v0 / (2 * g), y = t < v0 / g ? top : Math.max(v0 * t - g * t * t / 2, top - 40 * (t - v0 / g));
+          var over = pos[1] - (S.base.y + y + lift + 0.35);
+          if (over > 0) { S.over += gap; if (over > S.worst) S.worst = over; } else S.over = 0;
+          if (S.over >= rate * 0.4) { hit("fly", tick, { above: +over.toFixed(1), airborne: +tt.toFixed(1) }); S.over = -rate; }
+        }
+      }
+      S.prev = { tick: tick, pos: [pos[0], pos[1], pos[2]] };
+    }
+    function verdict() {
+      var f = S.found, why = [], score = 0;
+      if (f.fly) { score += f.fly >= 2 ? 95 : 70; why.push("fly x" + f.fly); }
+      if (f.noclip >= 2) { score += f.noclip >= 4 ? 95 : 60; why.push("through walls x" + f.noclip); }
+      if (f.speed) { score += f.speed >= 2 ? 90 : 60; why.push("speed x" + f.speed); }
+      score = Math.min(100, score);
+      return { score: score, level: score >= 60 ? "strong" : score >= 30 ? "watch" : "clean", why: why };
+    }
+    return { sample: sample, reset: reset, contact: contact, verdict: verdict, state: S };
+  }
+
+  // ---- Clock --------------------------------------------------------------------------------
+  // A sped-up host: its simulation steps come faster than real time. Measured over ten seconds at a
+  // time (a stall is followed by a burst, so shorter windows prove nothing); several in a row count.
+  function Clock(rate) {
+    var S = { t0: 0, k0: -1, run: 0, worst: 0 };
+    return {
+      state: S,
+      tick: function (tick, ms) {
+        if (S.k0 < 0 || tick < S.k0) { S.k0 = tick; S.t0 = ms; return; }
+        if (ms - S.t0 < 10000) return;
+        var r = (tick - S.k0) / ((ms - S.t0) / 1000) / (rate || 60);
+        S.run = r > 1.12 ? S.run + 1 : 0; if (r > S.worst) S.worst = r;
+        S.k0 = tick; S.t0 = ms;
+      },
+      verdict: function () { return S.run >= 3 ? { score: 75, level: "strong", why: ["game runs at " + S.worst.toFixed(2) + "x speed"] } : { score: 0, level: "clean", why: [] }; }
+    };
+  }
+
   // ---- Input -------------------------------------------------------------------------------
   // The local player's view may only turn by what the mouse (or a finger) moved, plus the
   // small pull of the built-in aim assist. frame() is called once per rendered frame.
@@ -334,5 +444,5 @@
     return { mouse: mouse, untrusted: untrusted, frame: frame, ghostKey: ghostKey, verdict: verdict, state: I };
   }
 
-  M.acwatch = { Aim: Aim, HostAudit: HostAudit, Input: Input, AIM: AIM, util: { wrap: wrap, aimDir: aimDir, eyeOf: eyeOf, headOf: headOf, offAim: offAim, lookAt: lookAt, HEAD: HEAD, EYE: EYE, DEG: DEG } };
+  M.acwatch = { Aim: Aim, HostAudit: HostAudit, Move: Move, Clock: Clock, Input: Input, AIM: AIM, util: { wrap: wrap, aimDir: aimDir, eyeOf: eyeOf, headOf: headOf, offAim: offAim, lookAt: lookAt, HEAD: HEAD, EYE: EYE, DEG: DEG } };
 })(typeof globalThis !== "undefined" ? globalThis : window);

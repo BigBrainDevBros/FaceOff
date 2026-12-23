@@ -49,7 +49,9 @@
   ].join("");
 
   function binds() { try { return K.ctx.input.bindings(); } catch (e) { return {}; } }
-  function key(code, down) { if (code) document.dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { code: code, key: "", bubbles: true, cancelable: true })); }
+  // events this pad makes itself: the anti-cheat drops every other scripted key event
+  var OWN = M.ownEvents = M.ownEvents || new WeakSet();
+  function key(code, down) { if (!code) return; var e = new KeyboardEvent(down ? "keydown" : "keyup", { code: code, key: "", bubbles: true, cancelable: true }); OWN.add(e); document.dispatchEvent(e); }
   function hold(name, down) { // a bound action held / released
     var c = binds()[name], inp = K.ctx.input; if (!c) return;
     if (/^Mouse/.test(c)) {

@@ -203,4 +203,46 @@ module.exports = [
     after: 'cheat:()=>"\\u68C0\\u6D4B\\u5230\\u4F5C\\u5F0A \\xB7 \\u8FD9\\u5C40\\u80DC\\u5229\\u4E0D\\u8BA1\\u6BB5\\u4F4D\\u5206",same:()=>"',
     why: 'The account keeps an "unscored" reason on a match and the result card looks the reason up in a table of texts; an unknown reason only says "this match is not scored". src/meta/anticheat.js enters a tainted win with the reason "cheat" (no rank points), and this adds its text: cheating was detected, a win in this match gives no rank points. View only.',
   },
+  {
+    id: 'P43', title: 'Mode hooks are taken off the global object',
+    before: 'function _foH(){return typeof globalThis!="undefined"&&globalThis._foHooks||null}',
+    after: 'var _foDv,_foHk;function _foDev(){if(_foDv===void 0)_foDv=typeof window=="undefined"||typeof location=="undefined"||/^(localhost|127\\.0\\.0\\.1|\\[::1\\])$/.test(location.hostname)&&!/[?&]seal\\b/.test(location.search);return _foDv}function _foPub(o){return _foDev()?o:{ready:!1}}function _foH(){if(typeof globalThis=="undefined")return null;if(_foDev())return globalThis._foHooks||null;if(!_foHk&&globalThis._foHooks){_foHk=globalThis._foHooks;try{delete globalThis._foHooks}catch(e){}}return _foHk||null}',
+    why: 'Almost every cheat seen in reports was one line in the browser console: the game kept its whole client context on window. _foDev() is true in Node (tests) and on localhost without ?seal, where everything stays reachable for debugging. On the public site the hooks object of src/zombie/entry.js is read once, right after that script ran, kept in a module variable and removed from the global object.',
+  },
+  {
+    id: 'P44', title: 'window.__game is an empty stub on the public site',
+    before: 'window.__game={ctx:n.ctx,',
+    after: 'window.__game=_foPub({ctx:n.ctx,',
+    why: 'window.__game.ctx gave a console user the simulation, the weapon table and the input state. The loader (boot.js) only needs `ready`, which the stub keeps.',
+  },
+  {
+    id: 'P45', title: 'window.__game stub, closing half',
+    before: 'ready:!1},rc.has("auto")',
+    after: 'ready:!1}),rc.has("auto")',
+    why: 'Closes the call opened by P44.',
+  },
+  {
+    id: 'P46', title: 'window.__net only in development',
+    before: 'window.__net={get phase()',
+    after: '(_foDev()?window:{}).__net={get phase()',
+    why: 'The online session (link, engine, room) was reachable from the console: messages could be forged with one line.',
+  },
+  {
+    id: 'P47', title: 'window.__account only in development',
+    before: 'Ee.probe(e),window.__account=t}',
+    after: 'Ee.probe(e),(_foDev()?window:{}).__account=t}',
+    why: 'The rank account could be edited from the console.',
+  },
+  {
+    id: 'P48', title: 'window.__ranked only in development',
+    before: 'window.__ranked=Re}',
+    after: '(_foDev()?window:{}).__ranked=Re}',
+    why: 'Same for the matchmaking module, which also holds the client context.',
+  },
+  {
+    id: 'P49', title: 'Result card text for a match ended because the other player cheated',
+    before: 'cheat:()=>"',
+    after: 'peercheat:()=>"\\u5BF9\\u624B\\u4F5C\\u5F0A \\xB7 \\u5BF9\\u5C40\\u4F5C\\u5E9F\\uFF0C\\u4E0D\\u6263\\u6BB5\\u4F4D\\u5206",cheat:()=>"',
+    why: 'src/meta/anticheat.js ends a match on hard evidence against the other side and enters it with the reason "peercheat": no points lost. View only.',
+  },
 ];

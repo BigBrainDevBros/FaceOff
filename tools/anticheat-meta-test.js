@@ -260,5 +260,17 @@ for (const mapId of ['range', 'depot']) {
   ok(ms / 2000 < 0.5, mapId + ': deciding costs ' + (ms / 2000 * 1000).toFixed(0) + ' microseconds a tick for a hidden enemy (' + (F.stats.rays / 2000).toFixed(0) + ' rays)');
 }
 
+// ---- spinning, trigger, clock-free additions of the aim statistics ----------------------------------------
+{
+  const mk = () => W.Aim(), sus = (yaw) => ({ pos: [0, 0, 0], crouched: false, yaw, pitch: 0, alive: true });
+  let A = mk(); for (let t = 0; t < 1200; t++) A.sample(t, sus(((t * 0.35) % 6.283) - 3.1416), []);
+  ok(A.verdict().level === 'strong' && /spinning/.test(A.verdict().why.join()), 'a spin-bot is found: ' + A.verdict().why);
+  A = mk(); let y = 0; for (let t = 0; t < 7200; t++) { const k = t % 90; if (k < 14) y += 0.45 * (Math.floor(t / 90) % 2 ? 1 : -1); A.sample(t, sus(((y + 3.1416) % 6.283 + 6.283) % 6.283 - 3.1416), []); }
+  ok(A.verdict().level === 'clean', 'a player who whips round a full turn again and again is not');
+  const tgt = [{ id: 1, pos: [0, 0, -12], crouched: false, alive: true, visible: true, moved: 0 }];
+  const shots = (late) => { const a = mk(); let t = 0; for (let n = 0; n < 30; n++) { for (let i = 0; i < 60; i++) a.sample(t++, sus(0.4), tgt); const d = late(n); for (let i = 0; i < 25; i++) { a.sample(t, sus(0), tgt); if (i === d) a.fire(t); t++; } } return a.verdict(); };
+  ok(shots(() => 1).why.join().includes('the instant'), 'a trigger-bot is found');
+  { const v = shots((n) => [1, 5, 9, 2, 12, 1, 7, 14][n % 8]); ok(!/instant/.test(v.why.join()), 'quick human shots, some of them instant, are not: ' + JSON.stringify(v)); }
+}
 console.log('anticheat meta: ' + passes + ' passed, ' + fails + ' failed');
 process.exit(fails ? 1 : 0);

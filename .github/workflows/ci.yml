@@ -93,6 +93,7 @@ jobs:
           node tools/wallet-test.js
           node tools/anticheat-meta-test.js --game "$tmp/assets/game.js"
           node tools/anticheat-loop-test.js --game "$tmp/assets/game.js"
+          node tools/anticheat-move-test.js --game "$tmp/assets/game.js"
           node tools/apply-patches.js --base "$tmp/assets/game.js" --check
 
       - name: Verify Commit Message Conventions

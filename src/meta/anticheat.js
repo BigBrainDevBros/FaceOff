@@ -23,9 +23,15 @@
  *      server (a one-use ticket bound to a nonce from the other side), so a report
  *      names an account and a banned account cannot show a ticket.
  *
- * A finding never ends a match by itself: aim statistics can be wrong, and kicking an
- * honest player is worse than playing on. The player is told, the match can be left,
- * and the finding is sent to the server (table cheat_reports) for the owner to judge.
+ *   0. Keep the console out. On the public site the game's objects are not reachable from the
+ *      page (entry.js, bundle patches P43..P48), and key or mouse events made by a script are
+ *      dropped before the game sees them.
+ *
+ * What a finding does depends on what it is. Broken rules are facts: health that went up,
+ * a player in the air for longer than any jump, a changed weapon table, sixty shots a
+ * second. Those end the match (the honest side loses no points). Statistics are not facts:
+ * aim, reaction time, an odd view turn. They are shown, logged and reported, and never end
+ * anything. No code in this file bans an account.
  *
  * Messages between the two clients ride the game's reliable channel as {t:"ac", ...};
  * a client without this file ignores them.
@@ -33,7 +39,8 @@
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T, W = M.acwatch, FOG = M.acfog, U = W.util;
-  var VERSION = 1;
+  var VERSION = 2;
+  var DEV = (function () { try { return /^(localhost|127\.0\.0\.1|\[::1\])$/.test(root.location.hostname) && !/[?&]seal\b/.test(root.location.search); } catch (e) { return false; } })();
   var X = null;                                   // the running match, or null
   var P = { link: null };                         // the other player's client on the current link
   var LOG = [];                                   // findings of this session (newest last)
@@ -58,6 +65,10 @@
     host_state: ["房主的对局数据违反规则", "the host's match data breaks the rules"],
     bad_input: ["发送了不可能的操作指令", "sent commands no real client sends"],
     wall_track: ["隔墙持续瞄准看不见的对手", "kept aiming at an unseen enemy through walls"],
+    host_move: ["飞行、穿墙或超速", "flying, walking through walls or speeding"],
+    host_clock: ["游戏速度被加快", "a sped-up game"],
+    self_move: ["角色在飞行、穿墙或超速", "the character was flying, going through walls or speeding"],
+    self_tamper: ["页面在游戏载入前就被脚本改动", "a script changed the page before the game loaded"],
     self_state: ["对局数据在两步模拟之间被改动", "match data was changed between two simulation steps"],
     self_data: ["武器或规则数据在对局中被改动", "weapon or rule data was changed during the match"],
     self_input: ["视角或按键不是由鼠标键盘产生的", "view or keys were not produced by a mouse or keyboard"]
@@ -82,13 +93,14 @@
   function flagPeer(kind, score, why, detail) {
     if (!X) return;
     var f = X.flags[kind];
-    if (f && f.score >= score) return;
+    if (f && f.score >= score) { if (score >= 80 && HARD[kind]) X.hard[kind]++; if (X.hard[kind] >= 2) endMatch("peer", nameOf(kind) + (why ? "（" + why + "）" : "")); return; }
     f = X.flags[kind] = { who: "peer", kind: kind, score: score, why: why || "", at: Date.now(), name: peerName(), shown: f ? f.shown : false, sent: f ? f.sent : false };
     if (score >= 60 && !f.shown) {
       f.shown = true; LOG.push(f); if (LOG.length > 40) LOG.shift();
       banner(T("反作弊：对手", "Anti-cheat: the other player ") + nameOf(kind) + (why ? "（" + why + "）" : ""));
       if (!X.toldLeave) { X.toldLeave = true; M.toast(T("已记录并上报。可以按 Esc 离开这局。", "Recorded and reported. Press Esc to leave the match."), 6000); }
     }
+    if (score >= 80 && HARD[kind]) { X.hard[kind] = (X.hard[kind] || 0) + 1; }
     if (score >= 60 && !f.sent) { f.sent = true; report(kind, score, Object.assign({ why: why }, detail || {}), false); }
   }
   // a finding about this client. The match pays nothing and the other player is told.
@@ -101,8 +113,31 @@
     banner(T("反作弊：检测到", "Anti-cheat: ") + nameOf(kind) + T("。这局不发弹壳，赢了也不加段位分，并已告知对方。", ". This match pays no shells, a win adds no rank points, and the other player was told."), 12000);
     send({ k: "taint", kind: kind, why: String(why || "").slice(0, 120) });
     report(kind, 90, Object.assign({ why: why }, detail || {}), true);
+    if (HARD[kind]) endMatch("self", nameOf(kind) + (why ? "（" + why + "）" : ""));
   }
 
+  // ---- ending a match -------------------------------------------------------------------------
+  // only for broken rules, never for statistics (see the top of the file)
+  var HARD = { self_state: 1, self_data: 1, self_move: 1, host_state: 1, host_move: 1 };
+  function endMatch(who, text) {
+    if (!X || X.ending || X.ended || X.dry) return;
+    var mine = X; X.ending = who;
+    if (!root.document) return;
+    setTimeout(function () {
+      var c = M.ctx; if (!c || X !== mine || !c.game || !c.game.inMatch || c.sim !== mine.sim) return;
+      if (c.sim.state.match.phase === "matchEnd") return;
+      if (who === "peer") { try { var p = c.account.save().pending; if (p && !p.unscored) p.unscored = "peercheat"; } catch (e) {} }
+      try {
+        var net = c.modules && c.modules.net;
+        if (mine.net && net && net.leave) net.leave(""); else c.game.quitMatch();
+      } catch (e) { try { c.game.quitMatch(); } catch (e2) {} }
+      var dlg = M.modal("<h3>" + T("对局已终止", "Match ended") + "</h3><p style='line-height:1.75;margin:10px 0 0'>" +
+        (who === "peer" ? T("反作弊确认对手", "The anti-cheat confirmed: the other player ") + M.esc(text) + T("。这局作废，你不扣段位分。", ". The match is void and you lose no rank points.")
+          : T("反作弊在这台电脑上检测到：", "The anti-cheat found on this computer: ") + M.esc(text) + T("。这局不发弹壳。如果你没有用任何脚本或插件，请用“反馈”告诉我们。", ". The match pays no shells. If you use no script or extension, please tell us with Feedback.")) +
+        "</p><div style='text-align:right;margin-top:16px'><button class='fm-btn pri' data-a='ok' style='display:inline-block;width:auto;min-width:120px;flex:none'>" + T("知道了", "OK") + "</button></div>");
+      var ok = dlg.box.querySelector("[data-a='ok']"); if (ok) ok.addEventListener("click", function () { dlg.close(); });
+    }, 2500);
+  }
   // ---- the other client: hello, identity ----------------------------------------------------
   function send(msg) {
     var s = sess(); if (!s || !s.link || !s.link.open || P.link !== s.link) return;
@@ -118,14 +153,16 @@
     }
     P = { link: link, at: now(), hello: false, fog: false, old: false, nonce: "", myNonce: rand(22), verified: null, peerTicket: null, taint: null, toldId: false };
     link.onMessage(function (ch, msg) { if (P.link === link && msg && msg.t === "ac") { try { onPeer(msg); } catch (e) { console.warn("[anticheat]", e); } } });
-    send({ k: "hi", v: VERSION, fog: 1, nonce: P.myNonce });
+    send({ k: "hi", v: VERSION, fog: 1, dev: DEV ? 1 : 0, nonce: P.myNonce });
   }
   function onPeer(msg) {
     if (msg.k === "hi") {
       var first = !P.hello;
       P.hello = true; P.fog = !!msg.fog; P.old = false;
+      if (first && (!(msg.v >= 2) || msg.dev)) banner(msg.dev ? T("反作弊：对方用的是开发版（控制台可以改数据），这局请自己判断", "Anti-cheat: the other player runs a development build, which can be edited from the console")
+        : T("反作弊：对方是旧版本，防护不完整，请让对方刷新页面", "Anti-cheat: the other player has an old version with less protection; ask them to reload"), 8000);
       P.nonce = /^[A-Za-z0-9_-]{8,64}$/.test(String(msg.nonce || "")) ? String(msg.nonce) : "";
-      if (first) { send({ k: "hi", v: VERSION, fog: 1, nonce: P.myNonce }); proveMe(); }
+      if (first) { send({ k: "hi", v: VERSION, fog: 1, dev: DEV ? 1 : 0, nonce: P.myNonce }); proveMe(); }
     } else if (msg.k === "tk") {
       if (msg.id && /^[0-9a-f-]{36}$/.test(String(msg.id))) checkPeer(String(msg.id));
       else if (!P.toldId) { P.toldId = true; P.verified = false; M.toast(T("对方没有登录账号（游客，身份未验证）", "The other player is not signed in (guest, not verified)"), 5000); }
@@ -133,6 +170,7 @@
       P.taint = String(msg.kind || "");
       var kind = /^self_[a-z_]{2,20}$/.test(P.taint) ? P.taint : "self_state";
       if (X) flagPeer(kind, 95, T("对方的客户端自己检测到的", "found by the other player's own client") + (msg.why ? T("：", ": ") + String(msg.why).slice(0, 120) : ""), { selfReported: true });
+      if (X && HARD[kind]) endMatch("peer", nameOf(kind));
     }
   }
   // show the other side who I am: a ticket made for their nonce
@@ -146,6 +184,7 @@
       if (r && r.ok && b && b.ok && b.ticket) send({ k: "tk", id: b.ticket });
       else {
         send({ k: "tk", id: null });
+        if (b && b.error === "banned") { P.banned = true; setTimeout(function () { var n = M.ctx && M.ctx.modules && M.ctx.modules.net; if (P.link === link && n && n.leave) n.leave(T("这个账号被禁止联机", "This account is barred from online play")); }, 1500); }
         if (b && b.error === "banned") M.toast(T("这个账号已被禁止验证联机", "This account is banned from verified play") + (b.reason ? T("：", ": ") + b.reason : ""), 8000);
       }
     }, function () { if (P.link === link) send({ k: "tk", id: null }); });
@@ -182,6 +221,13 @@
     if (Math.abs(dx) > 3000 || Math.abs(dy) > 3000) return;
     X.input.mouse(dx, dy, mouseFactor(M.ctx), !!M.ctx.settings.get("invertY"));
   }
+  // Key, mouse-button, movement and wheel events that no device made never reach the game. The touch pad
+  // marks its own. Listening on the window in the capture phase puts this before every other listener.
+  function drop(e) {
+    if (e.isTrusted || (M.ownEvents && M.ownEvents.has(e))) return false;
+    var c = M.ctx; if (!c || !c.game || !c.game.inMatch) return false;
+    e.stopImmediatePropagation(); e.preventDefault(); return true;
+  }
   function onKey(down, code, e) {
     if (e.isTrusted) { if (down) IN.down[code] = 1; else delete IN.down[code]; return; }
     if (down && inPlay()) X.input.untrusted(code);
@@ -189,6 +235,12 @@
   function listen() {
     var d = root.document; if (!d || IN.bound) return;
     IN.bound = true;
+    ["mousedown", "mouseup", "mousemove", "pointerdown", "pointerup", "pointermove", "wheel", "keydown", "keyup"].forEach(function (t) {
+      root.addEventListener(t, function (e) {
+        if (e.isTrusted || !drop(e)) return;
+        if (X && inPlay() && (t === "mousedown" || t === "keydown" || t === "mousemove")) X.input.untrusted(t === "mousedown" ? "Mouse" + e.button : t === "keydown" ? e.code : t);
+      }, { capture: true, passive: false });
+    });
     d.addEventListener("mousemove", onMouseMove, true);
     d.addEventListener("mousedown", function (e) { onKey(true, "Mouse" + e.button, e); }, true);
     d.addEventListener("mouseup", function (e) { onKey(false, "Mouse" + e.button, e); }, true);
@@ -212,6 +264,18 @@
 
   // ---- this client: state and data ------------------------------------------------------------
   function hash(str) { var h = 2166136261 >>> 0; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; }
+  // which entry of the weapon or rule tables changed: "weapons.ak47.damage 36->999"
+  function dataText(sim) { try { return JSON.stringify([sim.data.weapons, sim.data.economy, sim.data.match]); } catch (e) { return ""; } }
+  function dataDiff(sim, text) {
+    var found = "", names = ["weapons", "economy", "match"];
+    function walk(a, b, path, depth) {
+      if (found || a === b) return;
+      if (a && b && typeof a === "object" && typeof b === "object" && depth < 7) { for (var k in b) walk(a[k], b[k], path + "." + k, depth + 1); for (k in a) if (!(k in b)) walk(a[k], undefined, path + "." + k, depth + 1); return; }
+      found = path + " " + JSON.stringify(a) + "->" + JSON.stringify(b);
+    }
+    try { var old = JSON.parse(text), cur = JSON.parse(dataText(sim)); for (var i = 0; i < 3; i++) walk(old[i], cur[i], names[i], 0); } catch (e) {}
+    return found.slice(0, 110);
+  }
   function dataHash(sim) {
     try { var d = sim.data; return hash(JSON.stringify([d.weapons, d.economy, d.utility, d.match && d.match.movement, d.match && d.match.shooting, d.match && d.match.hitbox, d.match && d.match.damage])); } catch (e) { return 0; }
   }
@@ -224,6 +288,7 @@
       out.push(n + "hp", p.hp, n + "armor", p.armor, n + "money", p.money, n + "alive", p.alive ? 1 : 0,
         n + "x", Math.round(p.pos[0] * 1000), n + "y", Math.round(p.pos[1] * 1000), n + "z", Math.round(p.pos[2] * 1000),
         n + "primary", p.inv.primary || "", n + "secondary", p.inv.secondary || "", n + "utility", (p.inv.utility || []).join("+"),
+        n + "vx", Math.round(p.vel[0] * 100), n + "vy", Math.round(p.vel[1] * 100), n + "vz", Math.round(p.vel[2] * 100), n + "grounded", p.grounded ? 1 : 0,
         n + "tagMul", p.tagMul, n + "flashUntil", p.flashUntil, n + "revealUntil", p.revealUntil, n + "slot", p.slot);
       for (var w in p.ammo) out.push(n + "ammo." + w, p.ammo[w].mag + "/" + p.ammo[w].reserve);
     }
@@ -242,7 +307,7 @@
     // after every simulation step (not every frame: a slow frame runs several steps)
     net.afterStep = function () {
       var r = after.apply(this, arguments);
-      try { if (X && X.sim === sim) { seen = fields(sim.state); hostTick(M.ctx); } } catch (e) { if (!X.err) { X.err = 1; console.warn("[anticheat]", e); } }
+      try { if (X && X.sim === sim) { seen = fields(sim.state); hostTick(M.ctx); ownMove(sim.state); } } catch (e) { if (!X.err) { X.err = 1; console.warn("[anticheat]", e); } }
       return r;
     };
     net.nextCommand = function () {
@@ -254,6 +319,31 @@
       } catch (e) {}
       return next.apply(this, arguments);
     };
+  }
+
+  // the same for a match against bots, where nothing calls nextCommand: around sim.step itself
+  function hookSolo(sim) {
+    if (sim._foAcSolo) return;
+    sim._foAcSolo = true;
+    var step = sim.step, seen = null;
+    sim.step = function () {
+      try {
+        if (X && X.sim === sim && seen) { var cur = fields(sim.state), d = diff(seen, cur); if (d) { X.stateHits++; taint("self_state", d, { diff: d }); } }
+      } catch (e) {}
+      var r = step.apply(this, arguments);
+      try { if (X && X.sim === sim) { seen = fields(sim.state); ownMove(sim.state); } } catch (e) { if (!X.err) { X.err = 1; console.warn("[anticheat]", e); } }
+      return r;
+    };
+  }
+  function closeTo(ps, me, pos) {
+    for (var i = 0; i < ps.length; i++) { var p = ps[i]; if (i !== me && p && p.alive && Math.hypot(p.pos[0] - pos[0], p.pos[2] - pos[2]) < 1.1 && Math.abs(p.pos[1] - pos[1]) < 2.6) return true; }
+    return false;
+  }
+  // this client's own player, checked like a stranger's (solo and host: the simulation runs here)
+  function ownMove(st) {
+    var p = st.players[X.me]; if (!X.move || !p) return;
+    if (!p.alive || st.match.phase !== "combat") { X.move.reset(); return; }
+    X.move.sample(st.tick, p.pos, closeTo(st.players, X.me, p.pos));
   }
 
   // ---- watching the other player: host side ----------------------------------------------------
@@ -319,6 +409,11 @@
     var me = ps[X.me], list = [], i;
     for (i = 0; i < ps.length; i++) list.push({ id: i, hp: ps[i].hp, armor: ps[i].armor, money: ps[i].money, alive: ps[i].alive, pos: ps[i].pos, hid: ps[i].hid });
     X.audit.snapshot(tick, list, msg.m, X.suspect);
+    X.clock.tick(tick, now());
+    if (X.move) {
+      if (!msg.m || msg.m.phase !== "combat" || !host.alive || host.hid) X.move.reset();
+      else X.move.sample(tick, host.pos, closeTo(ps, X.suspect, host.pos));
+    }
     if (!msg.m || msg.m.phase !== "combat" || !host.alive) { X.aim.sample(tick, { alive: false }, []); X.seenAt = null; X.loud = false; return; }
     if (host.hid) { X.aim.hidden(tick); X.hostPrev = null; return; }
     // every player of my side with their true position at this tick
@@ -380,9 +475,13 @@
     if (!ctx || !ctx.sim || ctx.gameMode === "zombie") return;
     var net = ctx.net && (ctx.net.role === "host" || ctx.net.role === "client") ? ctx.net : null;
     X = { sim: ctx.sim, net: net, role: net ? net.role : "solo", me: ctx.localId, suspect: net ? (net.role === "host" ? net.remoteId : 0) : -1,
+      hard: {}, clock: W.Clock(60), text: "", move: ctx.sim.world && ctx.sim.world.resolveCapsule && ctx.sim.data && ctx.sim.data.match ? W.Move(ctx.sim.world, ctx.sim.data.match.movement) : null,
       aim: W.Aim(), audit: W.HostAudit(ctx.DATA || ctx.sim.data), input: W.Input(), hist: [], lastTick: -1, flags: {}, taint: {}, stateHits: 0,
       data: dataHash(ctx.sim), dataAt: 0, verdictAt: 0, spawnGrace: 0.5, seenAt: null, loud: false, ghost: false };
+    X.text = dataText(ctx.sim);
+    if (root._foTampered) taint("self_tamper", "", {});
     try {
+      if (!net && !ctx.spectate) hookSolo(ctx.sim);
       if (net && net.role === "host") { hookHost(net, ctx.sim); bindHostEvents(ctx); }
       if (net && net.role === "client") { hookClient(net, ctx.sim); FOG.guest(ctx); FOG.wrapDraw(ctx); }
     } catch (e) { console.warn("[anticheat] start", e); }
@@ -392,6 +491,10 @@
     if (X.net) {
       v = X.aim.verdict();
       if (v.level !== "clean") flagPeer("aim", v.score, v.why.join(", "), { events: X.aim.state.events.slice(0, 12), role: X.role });
+      if (X.role === "client") {
+        v = X.move && X.move.verdict(); if (v && v.level === "strong") flagPeer("host_move", v.score, v.why.join(", "), { events: X.move.state.events.slice(0, 8) });
+        v = X.clock.verdict(); if (v.level === "strong") flagPeer("host_clock", v.score, v.why.join(", "));
+      }
       if (X.role === "client") { v = X.audit.verdict(); if (v.level !== "clean") flagPeer("host_state", v.score, v.why.join(", "), { events: X.audit.state.events.slice(0, 12) }); }
       if (X.role === "host" && c.sim._ac && c.sim._ac.players) {
         var a = c.sim._ac.players[X.suspect];
@@ -401,7 +504,8 @@
     }
     v = X.input.verdict();
     if (v.level === "strong") taint("self_input", v.why.join(", "), { events: X.input.state.events.slice(0, 10) });
-    if (X.role !== "client" && X.data && dataHash(c.sim) !== X.data) { X.data = 0; taint("self_data", "weapons / rules table", {}); }
+    if (X.role !== "client" && X.data && dataHash(c.sim) !== X.data) { var dd = dataDiff(c.sim, X.text) || "weapons / rules table"; X.data = 0; taint("self_data", dd, { diff: dd }); }
+    if (X.role !== "client" && X.move) { v = X.move.verdict(); if (v.score >= 80) taint("self_move", v.why.join(", "), { events: X.move.state.events.slice(0, 8) }); }
   }
   function update(dt, c) {
     c = c || M.ctx; if (!c) return;
@@ -429,6 +533,7 @@
     var rows = [
       [T("迷雾（防透视）", "Fog of war (anti-wallhack)"), T("房主不再把你看不见、听不到的敌人位置发给对方", "the host no longer sends positions the other side cannot see or hear")],
       [T("互相检查", "Mutual checks"), T("双方互相统计对手的瞄准；客机按规则核对房主的血量、金钱、速度、射速、伤害", "each side measures the other's aim; the guest checks the host's health, money, speed, fire rate and damage against the rules")],
+      [T("移动检查", "Movement check"), T("用自己的地图核对对方的位置：飞行、穿墙、超速都会被发现", "positions are checked against this computer's own map: flying, walking through walls and speeding are found")],
       [T("本机自检", "Self check"), T("对局数据被控制台或脚本改动、视角不是鼠标转的，都会被发现并告知对方", "match data changed by the console or a script, or a view not turned by the mouse, is noticed and the other player is told")],
       [T("服务器记账", "Server wallet"), M.wallet && M.wallet.server && M.wallet.server() ? T("已开启：弹壳和皮肤改本地存档无效", "on: editing the local save does not change shells or skins") : T("登录账号后开启", "on once you sign in")]
     ];
@@ -445,7 +550,7 @@
       return "<p style='border-left:3px solid " + (f.who === "self" ? "#ff7a6b" : "#FFD166") + ";padding-left:10px'><b>" + (f.who === "self" ? T("本机", "This client") : M.esc(f.name || T("对手", "Opponent"))) + "</b> · " + M.esc(nameOf(f.kind)) +
         (f.why ? "<br><span style='opacity:.8'>" + M.esc(f.why) + "</span>" : "") + "</p>";
     }).join("");
-    html += "<p style='opacity:.7'>" + T("发现异常不会自动踢人（统计可能误判）；记录会上报，由管理员处理。", "A finding never kicks anyone automatically (statistics can be wrong); it is reported for the admin to judge.") + "</p>" +
+    html += "<p style='opacity:.7'>" + T("只有确凿的违规（改数据、飞行、穿墙、超射速）会自动结束对局；瞄准统计可能误判，只提示和上报。任何情况都不会自动封号。", "Only broken rules (edited data, flying, walking through walls, impossible fire rates) end a match. Aim statistics can be wrong: they are shown and reported only. Nothing bans an account automatically.") + "</p>" +
       "<div class='fm-row'><button class='fm-btn' data-a='close'>" + T("关闭", "Close") + "</button></div>";
     var dlg = M.modal(html);
     dlg.box.addEventListener("click", function (e) { var b = e.target.closest("button"); if (b && b.dataset.a === "close") dlg.close(); });

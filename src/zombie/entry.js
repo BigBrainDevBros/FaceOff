@@ -10,9 +10,34 @@
  */
 (function () {
   "use strict";
-  var root = globalThis;
-  var Z = (root._foZ = root._foZ || {});
-  var hooks = (root._foHooks = root._foHooks || {});
+  var win = globalThis;
+  // The game's own objects (_foM, _foZ, _foHooks) are not put on the global object of the public
+  // site: they hold the whole client context, and one line in the console was enough to change a
+  // weapon or a position. Every script of the game is evaluated as a function that receives a
+  // private stand-in for globalThis: names starting with "_fo" live in `priv`, everything else is
+  // the real window. On localhost (without ?seal) `priv` is the window, for tests and debugging.
+  var dev = typeof location === "undefined" || (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !/[?&]seal\b/.test(location.search));
+  var priv = dev ? win : Object.create(null), bound = new Map();
+  function isPriv(k) { return typeof k === "string" && k.slice(0, 3) === "_fo"; }
+  var root = dev ? win : new Proxy(Object.create(null), {
+    get: function (t, k) {
+      if (isPriv(k)) return priv[k];
+      var v = win[k];
+      // browser functions such as setTimeout insist on the real window as `this`; constructors do not
+      if (typeof v !== "function" || Object.prototype.hasOwnProperty.call(v, "prototype")) return v;
+      var b = bound.get(v); if (!b) bound.set(v, b = v.bind(win));
+      return b;
+    },
+    set: function (t, k, v) { if (isPriv(k)) priv[k] = v; else win[k] = v; return true; },
+    has: function (t, k) { return isPriv(k) ? k in priv : k in win; },
+    deleteProperty: function (t, k) { return isPriv(k) ? delete priv[k] : delete win[k]; }
+  });
+  // a user script that set traps for these names before the game loaded (reported by src/meta/anticheat.js)
+  if (!dev) priv._foTampered = ["__game", "__net", "__account", "__ranked", "_foM", "_foZ", "_foHooks"].some(function (k) { var d = Object.getOwnPropertyDescriptor(win, k); return !!(d && (d.get || d.set)); });
+  var Z = (priv._foZ = (dev && priv._foZ) || {});
+  var hooks = (priv._foHooks = (dev && priv._foHooks) || {});
+  // handed to game.js, which takes it off the window again at once (patch P43)
+  if (!dev) Object.defineProperty(win, "_foHooks", { value: hooks, configurable: true, writable: true, enumerable: false });
   var ctx = null, loading = null;
 
   function lang() { try { return ctx && ctx.settings && ctx.settings.get("lang") === "en" ? "en" : "zh"; } catch (e) { return "zh"; } }
@@ -59,10 +84,20 @@
     return r.text();
   }
   async function runScript(path) {
-    var code = await text(path), u = URL.createObjectURL(new Blob([code + "\n//# sourceURL=" + path], { type: "text/javascript" }));
-    try { await import(u); }
-    catch (e) { if (e instanceof SyntaxError) throw e; var s = document.createElement("script"); s.textContent = code; document.head.appendChild(s); }
+    var code = await text(path), run = null;
+    var u = URL.createObjectURL(new Blob(["export default function (globalThis, window) {\n" + code + "\n}\n//# sourceURL=" + path], { type: "text/javascript" }));
+    try { run = (await import(u)).default; }
+    catch (e) {
+      if (e instanceof SyntaxError) throw e;
+      // no module import here (a strict host page): an inline script that hands the function over and leaves nothing behind
+      var key = "f" + Math.random().toString(36).slice(2), s = document.createElement("script");
+      win[key] = function (f) { run = f; };
+      s.textContent = key + "(function (globalThis, window) {\n" + code + "\n});";
+      document.head.appendChild(s); s.remove(); delete win[key];
+    }
     finally { URL.revokeObjectURL(u); }
+    if (!run) throw new Error("could not run " + path);
+    run(root, root);
   }
 
   // load the zombie runtime (idempotent)
