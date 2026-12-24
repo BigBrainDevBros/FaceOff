@@ -104,6 +104,10 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
   await A.push(); eq(srv.rows[uid].data.shells, 300, 'push stores the progress');
   ok(srv.rows[uid].is_dev === true && Object.keys(srv.rows[uid]).sort().join() === 'data,id,is_dev,username', 'push writes the data column only');
 
+  // the new version keeps its progress in the same column
+  srv.rows[uid].data.next = { v: 1, games: 4 };
+  A.state.next = srv.rows[uid].data.next; M.save(); await A.push(); eq(srv.rows[uid].data.next && srv.rows[uid].data.next.games, 4, 'a push keeps the progress of the new version');
+
   // sign out: the guest's own progress comes back
   await A.signOut(); await tick();
   ok(!A.signedIn() && !M.dev.on(), 'signed out');

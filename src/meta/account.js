@@ -128,18 +128,19 @@
       return null;
     });
   }
-  function dropSession() { S.session = null; S.profile = null; S.acct = null; saveSession(); if (M.wallet && M.wallet.left) M.wallet.left(); restoreGuest(); if (M.cloud) M.cloud.leave(); }
+  function dropSession() { S.session = null; S.profile = null; S.acct = null; S.next = null; saveSession(); if (M.wallet && M.wallet.left) M.wallet.left(); restoreGuest(); if (M.cloud) M.cloud.leave(); }
   function walletOn() { return !!(M.wallet && M.wallet.server && M.wallet.server()); }
 
   // ---- progress -------------------------------------------------------------------------
   function snapshot() {
     var o = {}; SYNC.forEach(function (k) { if (M.data[k] !== undefined) o[k] = JSON.parse(JSON.stringify(M.data[k])); });
     var a = M.cloud && M.cloud.snapshot(); if (a) o.acct = a; else if (S.acct) o.acct = S.acct; // rank and match history (cloudacct.js)
+    if (S.next) o.next = S.next; // progress of the new version (next/): not ours, only carried along because the whole column is written
     return o;
   }
   // the rank save of this account: the server's copy or this browser's, whichever is further on
   function rank(row) {
-    var d = row && row.data; S.acct = d && d.acct || S.acct || null;
+    var d = row && row.data; S.acct = d && d.acct || S.acct || null; S.next = d && d.next || S.next || null;
     if (M.cloud && S.session) { try { M.cloud.enter(S.session.uid, (S.profile && S.profile.username) || S.session.name, d && d.acct); } catch (e) { if (root.console) root.console.warn("[account] rank", e); } }
   }
   function applyData(d) {
