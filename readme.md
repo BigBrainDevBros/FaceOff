@@ -26,6 +26,12 @@ Browser-based 3D tactical arena shooter built with Three.js — featuring 1v1, 3
 
 ---
 
+## FaceOff Next (preview)
+
+A 1v1 rebuild in readable source lives in [`next/`](next/readme.md) and can be [played online](https://bigbraindevbros.github.io/FaceOff/next/). Its gameplay is inspired by CS2; it is unofficial, not affiliated with Valve, uses none of its assets or code, and nothing was reverse engineered.
+
+---
+
 ## Features
 
 - **Game Modes**:

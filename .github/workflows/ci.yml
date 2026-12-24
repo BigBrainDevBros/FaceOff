@@ -124,3 +124,41 @@ jobs:
                   raise SystemExit(f"Invalid commit message {sha[:7]}: {msg}")
           print(f"Validated {len(commits)} commit messages.")
           '
+
+  next:
+    name: FaceOff Next
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: next
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Set Up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: next/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Tests
+        run: npm test
+
+      - name: Committed Build Is Current
+        run: node tools/build.mjs --check --report
+
+      - name: Bot Soak
+        run: node tools/soak.mjs --seconds 45
+
+      - name: Browser Smoke
+        env:
+          PLAYWRIGHT: playwright-core
+        run: |
+          npm install --no-save playwright-core@1
+          node tools/smoke.mjs

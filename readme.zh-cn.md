@@ -26,6 +26,12 @@
 
 ---
 
+## 新版 FaceOff Next（试玩）
+
+用可读源码重写的 1v1 版本在 [`next/`](next/readme.zh-cn.md)，可以[在线试玩](https://bigbraindevbros.github.io/FaceOff/next/)。玩法灵感来自 CS2，非官方作品，与 Valve 无关；未使用其素材或代码，也未进行逆向，数值参考公开资料。
+
+---
+
 ## 核心特性
 
 - **多种对战模式**：
