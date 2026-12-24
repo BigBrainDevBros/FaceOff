@@ -146,13 +146,14 @@
   M.el = function (tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
   // modal panel; returns { box, close }. Releases the pointer so buttons are clickable.
-  M.modal = function (html, onClose) {
+  // locked = no Escape and no click beside the box: only the caller closes it
+  M.modal = function (html, onClose, locked) {
     var veil = M.el("div", "fm-veil clickable"), box = M.el("div", "fm-box", html);
     veil.appendChild(box);
     try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) {}
     var closed = false; function close() { if (closed) return; closed = true; veil.remove(); document.removeEventListener("keydown", key, true); if (onClose) onClose(); }
-    function key(e) { if (e.code === "Escape") { e.stopPropagation(); e.preventDefault(); close(); } }
-    veil.addEventListener("mousedown", function (e) { if (e.target === veil) close(); });
+    function key(e) { if (e.code === "Escape") { e.stopPropagation(); e.preventDefault(); if (!locked) close(); } else if (locked && !box.contains(e.target)) e.stopPropagation(); }
+    veil.addEventListener("mousedown", function (e) { if (e.target === veil && !locked) close(); });
     ["mousedown", "mouseup", "click", "wheel", "keydown", "keyup"].forEach(function (n) { box.addEventListener(n, function (e) { e.stopPropagation(); }); });
     document.addEventListener("keydown", key, true);
     document.body.appendChild(veil);

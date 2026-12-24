@@ -4,6 +4,7 @@
     "core.js",
     "layout.js",
     "account.js",
+    "cloudacct.js",
     "wallet.js",
     "career.js",
     "telemetry.js",

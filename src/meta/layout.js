@@ -25,13 +25,19 @@
     ".fm-box{width:min(740px,calc(100vw - 24px))!important;max-height:min(88dvh,calc(100vh - 28px))!important;box-sizing:border-box}",
     ".fm-toast{z-index:var(--fo-z-toast)!important;max-width:min(520px,calc(100vw - 32px));text-align:center;box-sizing:border-box}",
 
+    // the online counter sits under the player card's column otherwise: bottom right, above the footer
+    ".pg-main .onl{top:auto!important;bottom:calc(92px + var(--fo-safe-b))!important;right:auto!important;left:96px!important;height:34px!important;padding:0 14px!important;font-size:13px!important}.pg-main .onl b{font-size:19px!important}",
+
+    // the "play modes" heading was drawn on top of the logo's tag line: drop it, start the list below the tag line
+    ".pg-main nav.mm .fm-sec.play{display:none!important}.pg-main nav.mm{top:304px!important}",
+
     // Ultrawide displays (>= 2200px or aspect >= 2.15): keep homepage rails centered within 1920px safe frame
     "html.fo-vp-ultra .pg-main .logo,html.fo-vp-ultra .pg-main nav.mm{left:max(96px,calc((100vw - 1728px) / 2))!important}",
     "html.fo-vp-ultra .pg-main .fm-dock{right:max(96px,calc((100vw - 1728px) / 2))!important}",
 
     // Medium laptops & tablets (900px..1439px): fluid column widths with guaranteed center gap
     "html.fo-vp-md .pg-main .logo{left:clamp(24px,3.2vw,56px)!important;top:24px!important;transform:scale(.56)!important}",
-    "html.fo-vp-md .pg-main nav.mm{left:clamp(24px,3.2vw,56px)!important;top:186px!important;width:min(540px,50vw)!important;gap:8px!important}",
+    "html.fo-vp-md .pg-main nav.mm{left:clamp(24px,3.2vw,56px)!important;top:226px!important;width:min(540px,50vw)!important;gap:8px!important}",
     "html.fo-vp-md .pg-main .fm-dock{right:clamp(24px,3.2vw,56px)!important;top:28px!important;width:min(380px,36vw)!important}",
     "html.fo-vp-md .pg-main nav.mm .nvb.pri b{font-size:28px!important}",
     "html.fo-vp-md .pg-main nav.mm .fm-mgrid .nvb b{font-size:20px!important}",

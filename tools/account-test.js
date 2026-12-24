@@ -147,6 +147,23 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
   r = await A.signIn('fallback', 'password1'); ok(r.ok, 'sign-in finds the account under the second domain');
   await A.signOut();
 
+  // rank saves (cloudacct.js): which copy is kept, and the id
+  {
+    globalThis._foM = Object.assign({}, M, { css() {}, register() {}, T: (z) => z });
+    delete require.cache[path.resolve(__dirname, '../src/meta/cloudacct.js')];
+    require(path.resolve(__dirname, '../src/meta/cloudacct.js'));
+    const C = globalThis._foM.cloud, mk = (m, g, at, rp) => ({ stats: { matches: m }, rank: { rp, games: g, base: { rp: 0 } }, history: [], curve: [], updatedAt: at });
+    const old = mk(3, 3, 500, 50), far = mk(9, 9, 100, 200);
+    ok(C.better(old, far) === far && C.better(far, old) === far, 'the copy with more matches is kept');
+    ok(C.better(mk(3, 3, 1, 0), old) === old, 'then the newer one');
+    ok(C.better(null, old) === old && C.better({ junk: 1 }, old) === old && C.better(null, null) === null, 'a missing or broken copy never wins');
+    ok(C.idFor('u1') === C.idFor('u1') && C.idFor('u1') !== C.idFor('u2') && /^l:c[0-9a-f]{16}$/.test(C.idFor('u1')), 'one fixed id per online account');
+    const big = mk(900, 900, 1, 900); let sum = 0;
+    for (let i = 0; i < 900; i++) { big.history.push({ seq: i, d: 1, note: 'x'.repeat(60) }); sum++; }
+    const small = C.pack(big), left = small.history.reduce((a, e) => a + e.d, 0);
+    ok(JSON.stringify(small).length <= 28000 && small.rank.base.rp + left === sum && big.history.length === 900, 'a long history is shortened without changing the rank sum');
+  }
+
   console.log('account: ' + passes + ' passed, ' + fails + ' failed');
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

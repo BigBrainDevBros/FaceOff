@@ -20,14 +20,15 @@
  * keeps them and this client can only ask (src/meta/wallet.js); WALLET_KEYS are then
  * not taken from the client-written copy any more. Device settings stay local.
  * Signing in to an account that already has progress replaces the local progress;
- * the guest progress is put aside and comes back on signing out. A new account
- * starts with whatever the guest had. The progress is still written by the client,
+ * what this browser had before is put aside and comes back on signing out. A new account
+ * starts with it. The public site cannot be played without an account; that, and the rank
+ * save that belongs to the account, is src/meta/cloudacct.js. The progress is still written by the client,
  * so it can be edited by a determined player: fine for looks, not for rankings.
  *
  * The developer account is an ordinary account whose row has is_dev = true; it owns
  * every paint and knife (_foM.dev.on()). No password is in this source any more.
  *
- * If the server cannot be reached the game goes on as before, as a guest.
+ * A player who is signed in and has no connection plays on; the progress is sent later.
  */
 (function (root) {
   "use strict";
@@ -88,7 +89,7 @@
   function code(r) { var b = r.body || {}; return String(b.error_code || b.code || b.error || ""); }
   function message(r) {
     var c = code(r), b = r.body || {}, raw = String(b.msg || b.message || b.error_description || "");
-    if (r.net) return T("连不上账号服务器。可以先以游客身份玩，稍后再试。", "The account server cannot be reached. You can play as a guest and try again later.");
+    if (r.net) return T("连不上账号服务器，请检查网络后再试。", "The account server cannot be reached. Check the connection and try again.");
     if (c === "user_already_exists" || /already registered/i.test(raw)) return T("这个用户名已经被注册了", "That user name is already taken");
     if (c === "invalid_credentials" || /invalid login/i.test(raw)) return T("用户名或密码不对", "Wrong user name or password");
     if (c === "weak_password") return T("密码太短，至少 6 位", "The password is too short: at least 6 characters");
@@ -127,11 +128,20 @@
       return null;
     });
   }
-  function dropSession() { S.session = null; S.profile = null; saveSession(); if (M.wallet && M.wallet.left) M.wallet.left(); restoreGuest(); }
+  function dropSession() { S.session = null; S.profile = null; S.acct = null; saveSession(); if (M.wallet && M.wallet.left) M.wallet.left(); restoreGuest(); if (M.cloud) M.cloud.leave(); }
   function walletOn() { return !!(M.wallet && M.wallet.server && M.wallet.server()); }
 
   // ---- progress -------------------------------------------------------------------------
-  function snapshot() { var o = {}; SYNC.forEach(function (k) { if (M.data[k] !== undefined) o[k] = JSON.parse(JSON.stringify(M.data[k])); }); return o; }
+  function snapshot() {
+    var o = {}; SYNC.forEach(function (k) { if (M.data[k] !== undefined) o[k] = JSON.parse(JSON.stringify(M.data[k])); });
+    var a = M.cloud && M.cloud.snapshot(); if (a) o.acct = a; else if (S.acct) o.acct = S.acct; // rank and match history (cloudacct.js)
+    return o;
+  }
+  // the rank save of this account: the server's copy or this browser's, whichever is further on
+  function rank(row) {
+    var d = row && row.data; S.acct = d && d.acct || S.acct || null;
+    if (M.cloud && S.session) { try { M.cloud.enter(S.session.uid, (S.profile && S.profile.username) || S.session.name, d && d.acct); } catch (e) { if (root.console) root.console.warn("[account] rank", e); } }
+  }
   function applyData(d) {
     var skip = walletOn() ? WALLET_KEYS : {};
     SYNC.forEach(function (k) { if (skip[k]) return; if (d && d[k] != null && (M.data[k] == null || (typeof d[k] === typeof M.data[k] && Array.isArray(d[k]) === Array.isArray(M.data[k])))) M.data[k] = JSON.parse(JSON.stringify(d[k])); });
@@ -187,6 +197,7 @@
       var carry = { shells: M.data.shells, paints: (M.data.paints || []).slice(), knives: (M.data.knives || []).slice() };
       return (M.wallet && M.wallet.sync ? M.wallet.sync(carry, true) : Promise.resolve()).then(function () {
         if (has && !isNew) applyData(row.data); else S.dirty = true;
+        rank(row); S.dirty = true;
         changed();
         if (S.dirty) push();
         return true;
@@ -202,7 +213,7 @@
     name = cleanName(name);
     return req("POST", "/auth/v1/signup", { email: emailFor(name, k), password: String(pass), data: { username: name } }).then(function (r) {
       if (!r.ok && code(r) === "email_address_invalid" && k + 1 < CFG.domains.length) return register(name, pass, k + 1);
-      if (!r.ok) return { ok: false, msg: message(r) };
+      if (!r.ok) return { ok: false, msg: message(r), net: !!r.net };
       if (!r.body || !r.body.access_token) return { ok: false, msg: T("服务器要求邮箱验证：请在 Supabase 里关掉 Confirm email。", "The server asks for e-mail confirmation: turn off Confirm email in Supabase.") };
       takeTokens(r.body, name, k);
       return enter(true).then(function (ok) { return { ok: true, msg: ok ? "" : S.status }; });
@@ -215,7 +226,7 @@
     return req("POST", "/auth/v1/token?grant_type=password", { email: emailFor(name, k), password: String(pass) }).then(function (r) {
       // the account may have been created under the next domain of the list
       if (!r.ok && !r.net && code(r) === "invalid_credentials" && k + 1 < CFG.domains.length) return signIn(name, pass, k + 1).then(function (x) { return x.ok ? x : { ok: false, msg: message(r) }; });
-      if (!r.ok || !r.body || !r.body.access_token) return { ok: false, msg: message(r) };
+      if (!r.ok || !r.body || !r.body.access_token) return { ok: false, msg: message(r), net: !!r.net };
       takeTokens(r.body, name, k);
       return enter(false).then(function (ok) { return { ok: true, msg: ok ? "" : S.status }; });
     });
@@ -231,14 +242,18 @@
 
   // ---- UI -------------------------------------------------------------------------------------
   var INPUT = "padding:10px 12px;background:#101a2a;border:2px solid #000;color:#F2EBDC;font:600 15px/1 inherit;user-select:text";
-  function open() {
-    var dlg = M.modal(""), mode = "in", busy = false;
+  // opt.gate = the sign-in page in front of the game: it can only be left by signing in, or, when the
+  // server cannot be reached, by playing this visit without an account
+  function open(opt) {
+    opt = opt || {};
+    var gate = !!opt.gate, down = false, dlg = M.modal("", opt.done, gate), mode = "in", busy = false;
+    if (gate) dlg.veil.classList.add("fm-gate");
     function draw(msg, okMsg) {
-      var p = S.profile, html = "<h2>" + T("账号", "Account") + "<small>ACCOUNT</small></h2>";
+      var p = S.profile, html = "<h2>" + (gate ? T("登录后开始游戏", "Sign in to play") : T("账号", "Account")) + "<small>ACCOUNT</small></h2>";
       if (S.session) {
         html += "<p>" + T("已登录：", "Signed in as ") + "<b style='color:#2FE0CF'>" + M.esc((p && p.username) || S.session.name || "") + "</b>" +
           (p && p.is_dev ? " <b style='color:#FFD166'>DEV</b> · " + T("所有涂装和刀都可以直接使用", "every paint and knife can be used") : "") + "</p>" +
-          "<p>" + T("弹壳、涂装、刀、教程进度和生涯战绩会自动保存到这个账号，换设备登录就能接着用。", "Shells, paints, knives, tutorial progress and career numbers are saved to this account automatically and follow you to other devices.") + "</p>" +
+          "<p>" + T("段位、战绩、弹壳、涂装、刀和教程进度都保存在这个账号里，Windows 和 Mac 用同一个账号登录就是同一份。", "Rank, statistics, shells, paints, knives and tutorials are saved to this account automatically and follow you to other devices.") + "</p>" +
           (walletOn() ? "<p style='opacity:.8'>" + T("弹壳和已拥有的涂装、刀由服务器记账，改本地存档不会生效。", "Shells and owned paints and knives are kept by the server; editing the local save changes nothing.") + "</p>" : "") +
           (S.status ? "<p style='color:#ff7a6b'>" + M.esc(S.status) + "</p>" : "") + (okMsg ? "<p style='color:#2FE0CF'>" + M.esc(okMsg) + "</p>" : "") +
           "<div class='fm-row'><button class='fm-btn' data-a='sync'>" + T("立即同步", "Sync now") + "</button><button class='fm-btn' data-a='wardrobe'>" + T("打开衣柜", "Open the wardrobe") + "</button>" +
@@ -246,14 +261,14 @@
       } else {
         var reg = mode === "reg";
         html += "<div class='fm-row' style='margin-top:6px'><button class='fm-btn" + (reg ? "" : " pri") + "' data-a='tab-in'>" + T("登录", "Sign in") + "</button><button class='fm-btn" + (reg ? " pri" : "") + "' data-a='tab-reg'>" + T("注册新账号", "Register") + "</button></div>" +
-          "<p>" + (reg ? T("用户名 2 到 16 个字符（字母、数字、下划线、汉字），密码至少 6 位。没有找回密码的功能，请记好。现在的弹壳和涂装会带进新账号。", "User name: 2 to 16 characters (letters, digits, underscore, Chinese). Password: at least 6 characters. There is no password recovery, so keep it safe. Your current shells and paints go into the new account.")
-            : T("不登录也能玩，进度只存在这个浏览器里。登录后进度跟着账号走。", "You can play without signing in; progress then stays in this browser. Signed in, it follows the account.")) + "</p>" +
+          "<p>" + (reg ? T("用户名 2 到 16 个字符（字母、数字、下划线、汉字），密码至少 6 位。没有找回密码的功能，请记好。这个浏览器里原来的段位和进度会带进新账号。", "User name: 2 to 16 characters (letters, digits, underscore, Chinese). Password: at least 6 characters. There is no password recovery, so keep it safe. Your current shells and paints go into the new account.")
+            : T("段位、弹壳和皮肤都存在账号里，换电脑登录同一个账号就能接着玩。", "Rank, shells and skins are kept in the account: sign in with the same one on any computer and go on.")) + "</p>" +
           "<div class='fm-row' style='flex-direction:column;align-items:stretch;gap:10px;max-width:320px'>" +
           "<input data-f='name' maxlength='16' placeholder='" + T("用户名", "User name") + "' autocomplete='username' spellcheck='false' style='" + INPUT + "'>" +
           "<input data-f='pass' type='password' placeholder='" + T("密码", "Password") + "' autocomplete='" + (reg ? "new-password" : "current-password") + "' style='" + INPUT + "'>" +
           (reg ? "<input data-f='pass2' type='password' placeholder='" + T("再输一次密码", "Password again") + "' autocomplete='new-password' style='" + INPUT + "'>" : "") + "</div>" +
           (msg ? "<p style='color:#ff7a6b'>" + M.esc(msg) + "</p>" : "") +
-          "<div class='fm-row'><button class='fm-btn pri' data-a='go'" + (busy ? " disabled" : "") + ">" + (busy ? T("请稍候…", "Please wait…") : reg ? T("注册", "Register") : T("登录", "Sign in")) + "</button><button class='fm-btn' data-a='close'>" + T("关闭", "Close") + "</button></div>";
+          "<div class='fm-row'><button class='fm-btn pri' data-a='go'" + (busy ? " disabled" : "") + ">" + (busy ? T("请稍候…", "Please wait…") : reg ? T("注册", "Register") : T("登录", "Sign in")) + "</button>" + (!gate ? "<button class='fm-btn' data-a='close'>" + T("关闭", "Close") + "</button>" : down ? "<button class='fm-btn' data-a='temp'>" + T("临时进入（不保存）", "Enter once (nothing saved)") + "</button>" : "") + "</div>";
       }
       var keep = {}; dlg.box.querySelectorAll("input").forEach(function (i) { keep[i.dataset.f] = i.value; });
       dlg.box.innerHTML = html;
@@ -267,7 +282,8 @@
       busy = true; draw();
       (mode === "reg" ? register(name, pass) : signIn(name, pass)).then(function (r) {
         busy = false;
-        if (!r.ok) return draw(r.msg);
+        if (!r.ok) { down = !!r.net; return draw(r.msg); }
+        if (gate) { M.sfx("buy_ok"); M.toast(M.fmt(T("已登录：{n}", "Signed in as {n}"), { n: (S.profile && S.profile.username) || name })); return dlg.close(); }
         M.sfx("buy_ok"); M.toast(M.fmt(T("已登录：{n}", "Signed in as {n}"), { n: (S.profile && S.profile.username) || name }));
         draw("", r.msg ? "" : T("进度已同步", "Progress synced"));
       });
@@ -276,12 +292,13 @@
       var b = e.target.closest("button"); if (!b || b.disabled) return;
       var a = b.dataset.a;
       if (a === "close") return dlg.close();
+      if (a === "temp") { M.cloud.playTemp(); return dlg.close(); }
       if (a === "tab-in") { mode = "in"; return draw(); }
       if (a === "tab-reg") { mode = "reg"; return draw(); }
       if (a === "go") return go();
       if (a === "wardrobe") { dlg.close(); if (M.skins) M.skins.open(); return; }
       if (a === "sync") return push().then(function (ok) { return (M.wallet && M.wallet.sync ? M.wallet.sync() : Promise.resolve()).then(function () { draw("", ok ? T("已同步", "Synced") : ""); }); });
-      if (a === "out") return signOut().then(function () { draw(); });
+      if (a === "out") return signOut().then(function () { if (M.cloud && M.cloud.state.gate) return dlg.close(); draw(); });
     });
     dlg.box.addEventListener("keydown", function (e) { if (e.code === "Enter" || e.code === "NumpadEnter") go(); });
     draw();
@@ -289,7 +306,7 @@
 
   // ---- wiring -------------------------------------------------------------------------------
   loadSession();
-  M.account = { open: open, register: register, signIn: signIn, signOut: signOut, push: push, name: function () { return S.session ? ((S.profile && S.profile.username) || S.session.name) : ""; },
+  M.account = { open: open, register: register, signIn: signIn, signOut: signOut, push: push, touch: function () { if (S.session) S.dirty = true; }, name: function () { return S.session ? ((S.profile && S.profile.username) || S.session.name) : ""; },
     signedIn: function () { return !!S.session; }, uid: function () { return S.session ? S.session.uid : ""; }, rpc: rpc, emailFor: emailFor, nameError: nameError, state: S, config: CFG };
   // skins.js and knife.js ask this: the developer account owns every paint and knife
   M.dev = { on: function () { return !!(S.session && S.profile && S.profile.is_dev); }, open: open };
@@ -298,6 +315,7 @@
       if (S.session) fetchProfile().then(function (row) { // a returning player: take what the account has
         return (M.wallet && M.wallet.sync ? M.wallet.sync() : Promise.resolve()).then(function () {
           if (row && row.data && Object.keys(row.data).length) applyData(row.data);
+          rank(row); if (row) S.dirty = true;
           changed();
         });
       });

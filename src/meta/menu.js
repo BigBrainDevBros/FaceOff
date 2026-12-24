@@ -126,7 +126,7 @@
     if (!d) { d = M.el("div", "fm-dock clickable"); host.appendChild(d); d.addEventListener("click", click, true); }
     var can = M.wallet.canSign(), r = M.wallet.nextReward(), tb = M.data.tut.basic === "done";
     var gift = M.wallet.gift ? M.wallet.gift() : null;
-    var acct = M.account && M.account.signedIn() ? M.esc(M.account.name()) : T("游客账号", "GUEST PLAYER");
+    var acct = M.account && M.account.signedIn() ? M.esc(M.account.name()) : T("未登录", "NOT SIGNED IN");
     var c = M.data.career || {}, matches = c.matches | 0, wins = c.wins | 0, kills = c.kills | 0, hs = c.headshots | 0;
     var winPct = matches ? Math.round((wins / matches) * 100) + "%" : "—";
     var hsPct = kills ? Math.round((hs / kills) * 100) + "%" : "—";
