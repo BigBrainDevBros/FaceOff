@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 // texture size in world units per surface family (one repeat)
-export const TEXEL = { stucco: 170, brick: 96, stone: 110, conc: 120, flag: 140, sett: 128, asphalt: 90, wood: 92, planks: 92, paint: 120, plate: 48, roof: 150, tile: 64, glass: 200, leaf: 1, fabric: 60, sign: 1, glow: 64 };
+export const TEXEL = { stucco: 170, brick: 96, stone: 110, conc: 120, flag: 140, sett: 128, asphalt: 90, wood: 92, planks: 92, paint: 120, plate: 48, roof: 150, tile: 64, glass: 200, leaf: 1, fabric: 60, sign: 1, glow: 64, dirt: 150, sand: 120, snow: 190, grate: 48 };
 const hexCache = new Map();
 export function gamma(hex) { // '#rrggbb' -> 0..255 triple; the shader squares it back to linear
   let c = hexCache.get(hex); if (!c) { const k = new THREE.Color(hex); c = [k.r, k.g, k.b].map((v) => Math.sqrt(v) * 255); hexCache.set(hex, c); } return c;
@@ -86,8 +86,25 @@ export class Geo {
     return this;
   }
 }
+// Corners that agree in place, normal, texture, colour and light sample become one vertex.
+export function weld(b) {
+  const seen = new Map(), to = [], out = { look: b.look, pos: [], nor: [], uv: [], col: [], smp: [], idx: [] }, n = b.pos.length / 3; let k = 0;
+  const F = [['pos', 3, 64], ['nor', 3, 127], ['uv', 2, 2048], ['col', 4, 1], ['smp', 3, 16]];
+  for (let i = 0; i < n; i++) { let key = ''; for (const [f, w, q] of F) for (let j = 0; j < w; j++) key += Math.round(b[f][i * w + j] * q) + ','; let v = seen.get(key); if (v === undefined) { seen.set(key, (v = k++)); for (const [f, w] of F) for (let j = 0; j < w; j++) out[f].push(b[f][i * w + j]); } to.push(v); }
+  for (let i = 0; i < b.idx.length; i += 3) { const p = to[b.idx[i]], q = to[b.idx[i + 1]], r = to[b.idx[i + 2]]; if (p !== q && q !== r && r !== p) out.idx.push(p, q, r); }
+  return out;
+}
+// Cuts a batch into squares of `size` seen from above, so what is behind the camera or behind a wall costs nothing.
+// Batches under `least` triangles stay whole: a draw call would cost more than it saves.
+export function tiles(b, size, least) {
+  if (b.idx.length / 3 < least) return [b];
+  const cells = new Map(); for (let i = 0; i < b.idx.length; i += 3) { const at = (a) => Math.floor((b.pos[b.idx[i] * 3 + a] + b.pos[b.idx[i + 1] * 3 + a] + b.pos[b.idx[i + 2] * 3 + a]) / 3 / size + 0.5), q = at(0) * 1000 + at(2); let c = cells.get(q); if (!c) cells.set(q, (c = [])); c.push(b.idx[i], b.idx[i + 1], b.idx[i + 2]); }
+  // crumbs join the fullest neighbour
+  for (const [q, c] of [...cells].sort((x, y) => x[1].length - y[1].length)) { if (c.length / 3 >= least / 6 || cells.size === 1) continue; let best = null; for (const d of [1, -1, 1000, -1000, 1001, -1001, 999, -999]) { const o = cells.get(q + d); if (o && (!best || o.length > best.length)) best = o; } if (best) { for (const v of c) best.push(v); cells.delete(q); } }
+  return [...cells.values()].map((idx) => { const o = { look: b.look, pos: [], nor: [], uv: [], col: [], smp: [], idx: [] }, to = new Map(); for (const v of idx) { let k = to.get(v); if (k === undefined) { to.set(v, (k = o.pos.length / 3)); for (let j = 0; j < 3; j++) { o.pos.push(b.pos[v * 3 + j]); o.nor.push(b.nor[v * 3 + j]); o.smp.push(b.smp[v * 3 + j]); } o.uv.push(b.uv[v * 2], b.uv[v * 2 + 1]); for (let j = 0; j < 4; j++) o.col.push(b.col[v * 4 + j]); } o.idx.push(k); } return o; });
+}
 export function toBuffer(b) {
-  const g = new THREE.BufferGeometry(), n = b.count, light = new Uint8Array(n * 4).fill(150);
+  const g = new THREE.BufferGeometry(), n = b.pos.length / 3, light = new Uint8Array(n * 4).fill(150);
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.pos), 3));
   const nr = new Int8Array(n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) nr[i * 4 + k] = Math.round(b.nor[i * 3 + k] * 127);
   g.setAttribute('normal', new THREE.BufferAttribute(nr, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(b.uv), 2));

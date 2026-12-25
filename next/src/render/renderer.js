@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { createSky } from './sky.js';
 import { createPost } from './post.js';
 import { buildMapView } from './mapview.js';
+import { lookOf } from './look.js';
 import { MAPS, DEFAULT_MAP } from '../maps/index.js';
 
 // one filmic curve for the world, characters, weapon and effects
@@ -20,7 +21,7 @@ export function createRenderer(canvas, settings) {
   const get = (k, d) => { const v = settings && settings.get && settings.get(k); return v === undefined || v === null ? d : v; };
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(59, 1, 1, 8192), vmScene = new THREE.Scene(), vmCamera = new THREE.PerspectiveCamera(45, 1, 0.01, 10);
   gl.toneMapping = THREE.CustomToneMapping; gl.autoClear = false; gl.info.autoReset = false; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.shadowMap.autoUpdate = false; camera.rotation.order = 'YXZ';
-  const def = MAPS[DEFAULT_MAP].sun, sunDir = new THREE.Vector3(...def.dir).normalize();
+  let shown = MAPS[DEFAULT_MAP], def = shown.sun, look = lookOf(shown); const sunDir = new THREE.Vector3(...def.dir).normalize();
   const gpu = (() => { try { const x = gl.getContext().getExtension('WEBGL_debug_renderer_info'); return x ? String(gl.getContext().getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; } catch { return ''; } })();
   const soft = /swiftshader|llvmpipe|software/i.test(gpu), weak = soft || /intel.*(hd|uhd) graphics|mali|adreno|powervr/i.test(gpu), strong = /nvidia|geforce|rtx|radeon (rx|pro)|apple m[1-9]/i.test(gpu);
   const pick = (q) => (LEVEL[q] ? q : weak ? 'low' : strong ? 'high' : 'medium');
@@ -31,11 +32,22 @@ export function createRenderer(canvas, settings) {
   const dynCam = new THREE.OrthographicCamera(-TILE / 2, TILE / 2, TILE / 2, -TILE / 2, 10, 700); dynCam.layers.set(1); const dynMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
 
   const sun = new THREE.DirectionalLight(def.color, def.intensity); sun.castShadow = true; sun.layers.enableAll(); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 1.1; sun.shadow.radius = 1.3; scene.add(sun, sun.target);
-  { const c = sun.shadow.camera; c.left = -1720; c.right = 1720; c.top = 1450; c.bottom = -1450; c.near = 100; c.far = 5200; sun.target.position.set(0, 60, 0); sun.position.copy(sunDir).multiplyScalar(2600).add(sun.target.position); }
-  scene.fog = new THREE.FogExp2('#b9c6cf', 0.00016); const flashes = [0, 1].map(() => { const l = new THREE.PointLight('#ffffff', 0, 400, 1.2); Object.assign(l.userData, { life: 0, dur: 1, power: 0 }); scene.add(l); return l; });
+  { const c = sun.shadow.camera; c.left = -1720; c.right = 1720; c.top = 1450; c.bottom = -1450; c.near = 100; c.far = 5200; sun.target.position.set(0, 60, 0); }
+  const placeSun = () => sun.position.copy(sunDir).multiplyScalar(2600).add(sun.target.position); placeSun();
+  scene.fog = new THREE.FogExp2(look.fog.color, look.fog.density); const flashes = [0, 1].map(() => { const l = new THREE.PointLight('#ffffff', 0, 400, 1.2); Object.assign(l.userData, { life: 0, dur: 1, power: 0 }); scene.add(l); return l; });
   const vmSun = new THREE.DirectionalLight(def.color, def.intensity), vmFlash = new THREE.PointLight('#ffcf8a', 0, 3, 1.5); vmFlash.position.set(0.05, 0, -0.9); vmScene.add(vmSun, vmSun.target, vmFlash); vmScene.add(new THREE.HemisphereLight('#000000', '#000000', 0));
-  const sky = createSky(gl, def.dir, soft); scene.add(sky.dome); scene.environment = vmScene.environment = sky.env; const env = { sun: 1, sky: 1, amb: 1 };
+  const sky = createSky(gl, look.sky, sunDir, soft); scene.add(sky.dome); scene.environment = vmScene.environment = sky.env; const env = { sun: 1, sky: 1, amb: 1 };
 
+  // sun, sky and fog follow the map that is on screen; the sky is painted again only when the map changes
+  function wear(map) {
+    if (map === shown) return; shown = map; def = map.sun; look = lookOf(map); sunDir.set(...def.dir).normalize(); placeSun();
+    for (const l of [sun, vmSun]) { l.color.set(def.color); l.intensity = def.intensity; } scene.fog.color.set(look.fog.color); scene.fog.density = look.fog.density;
+    sky.paint(look.sky); scene.environment = vmScene.environment = sky.env; menuT = 0;
+  }
+  // near things first: what they hide is then never shaded. three sorts by material and by centre, both poor guesses for big static pieces
+  const near = (item) => item.object.userData.reach || 0, reach = (b) => { const p = camera.position, d = (v, lo, hi) => (v < lo ? lo - v : v > hi ? v - hi : 0); return Math.hypot(d(p.x, b.min.x, b.max.x), d(p.y, b.min.y, b.max.y), d(p.z, b.min.z, b.max.z)); };
+  gl.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || near(a) - near(b) || a.material.id - b.material.id || a.z - b.z || a.id - b.id);
+  const order = (g) => { for (const m of g.children) m.userData.reach = reach(m.userData.box); };
   function shadowBake() { if (!view || !view.loaded || !scene.children.includes(view.group)) return; const s = LEVEL[quality].shadow; if (sun.shadow.mapSize.x !== s) { sun.shadow.mapSize.set(s, s); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } const cam = aux || (aux = new THREE.PerspectiveCamera(1, 1, 1, 2)); cam.layers.set(2); cam.position.set(0, -9000, 0); cam.updateMatrixWorld(); gl.shadowMap.needsUpdate = true; const rt = gl.getRenderTarget(); gl.setRenderTarget(shadowBake.rt || (shadowBake.rt = new THREE.WebGLRenderTarget(4, 4))); gl.render(scene, cam); gl.setRenderTarget(rt); needShadow = false; }
   // characters and other moving things: up to four tiles of one small depth map around the nearest players
   const flat = new THREE.Vector3(), tmp = new THREE.Matrix4(), BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1), up = new THREE.Vector3(0, 1, 0), envSeen = new WeakSet();
@@ -58,9 +70,8 @@ export function createRenderer(canvas, settings) {
     vmFlash.intensity = flashes[0].userData.own ? flashes[0].intensity * 0.00004 : 0;
   }
   // slow walk past a few good views while no match runs
-  const PATH = [[[-300, 92, 560], [60, 70, -40]], [[-60, 100, 330], [330, 96, -160]], [[190, 150, 420], [-300, 60, -120]], [[330, 128, 60], [-260, 70, 60]], [[40, 110, -480], [-60, 70, 80]], [[-330, 84, -420], [120, 90, 120]]];
   function menuCam(dt) {
-    menuT += Math.max(0, dt) / 16; const n = PATH.length, i = Math.floor(menuT) % n, t = menuT - Math.floor(menuT), s = t * t * (3 - 2 * t), cr = (a, b, c, d) => 0.5 * (2 * b + (c - a) * s + (2 * a - 5 * b + 4 * c - d) * s * s + (3 * b - a - 3 * c + d) * s * s * s), g = (k, q) => cr(PATH[(i + n - 1) % n][k][q], PATH[i][k][q], PATH[(i + 1) % n][k][q], PATH[(i + 2) % n][k][q]);
+    const PATH = look.menu; menuT += Math.max(0, dt) / 16; const n = PATH.length, i = Math.floor(menuT) % n, t = menuT - Math.floor(menuT), s = t * t * (3 - 2 * t), cr = (a, b, c, d) => 0.5 * (2 * b + (c - a) * s + (2 * a - 5 * b + 4 * c - d) * s * s + (3 * b - a - 3 * c + d) * s * s * s), g = (k, q) => cr(PATH[(i + n - 1) % n][k][q], PATH[i][k][q], PATH[(i + 1) % n][k][q], PATH[(i + 2) % n][k][q]);
     camera.position.set(g(0, 0), g(0, 1), g(0, 2)); camera.lookAt(g(1, 0), g(1, 1), g(1, 2)); R.setFov(78); camera.updateMatrixWorld();
   }
   // medium lowers the resolution when frames take too long; high and low keep what the player chose
@@ -73,7 +84,7 @@ export function createRenderer(canvas, settings) {
     // takes the horizontal field of view of a 4:3 picture (90 = default) as shooters quote it; wider screens see more at the sides
     setFov(h43) { const f = 2 * Math.atan(Math.tan((h43 * Math.PI) / 360) * 0.75) * 180 / Math.PI; if (Math.abs(f - camera.fov) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); } },
     setQuality(q) { const n = pick(q); if (n === quality) return; const was = quality; quality = n; scale = 1; dy.ups = dy.good = 0; if ((was === 'low') !== (n === 'low')) for (const v of R.views ? R.views.values() : []) v.setLow(n === 'low'); needShadow = true; if (post && n !== 'high') { post.dispose(); post = null; } R.resize(); },
-    showMenu(on) { menuMode = on === undefined ? null : on; }, mapShown(v) { view = v; needShadow = true; }, shadowsDirty() { needShadow = true; },
+    showMenu(on) { menuMode = on === undefined ? null : on; }, mapShown(v) { view = v; if (v) wear(v.map); needShadow = true; }, shadowsDirty() { needShadow = true; },
     flash(pos, color = '#ffd29a', intensity = 1, range = 420, life = 0.06, own = false) { const l = flashes.reduce((a, b) => (b.userData.life < a.userData.life ? b : a)); l.position.set(pos[0], pos[1], pos[2]); l.color.set(color); l.distance = range; l.userData.life = l.userData.dur = life; l.userData.power = intensity * 900; l.userData.own = own; },
     sampleLight(p) { const l = lightAt(p[0], p[1], p[2]); return { ...l, sun: env.sun }; },
     finishLoading() { while (view && view.loaded && !view.ready) view.prepare(60); if (needShadow) shadowBake(); return R.stats(); },
@@ -86,7 +97,7 @@ export function createRenderer(canvas, settings) {
       adapt(dt); moving(ctx); if (showVm) lightVm(dt, ctx); gl.toneMappingExposure = 1.0 * get('brightness', 1); gl.info.reset();
       canvas.style.filter = menu && quality !== 'high' ? 'blur(2px)' : '';
       const usePost = quality === 'high'; let rt = null; if (usePost) { if (!post) post = createPost(gl); const s = gl.getPixelRatio(); rt = post.target(Math.round(w * s), Math.round(h * s), 4); }
-      gl.setRenderTarget(rt); gl.clear(); gl.render(scene, camera); if (showVm) { gl.clearDepth(); gl.render(vmScene, vmCamera); } R.calls = gl.info.render.calls; R.tris = gl.info.render.triangles; if (usePost) { post.finish(camera, menu ? 0.85 : 0, 330); gl.setRenderTarget(null); }
+      if (view) order(view.group); gl.setRenderTarget(rt); gl.clear(); gl.render(scene, camera); if (showVm) { gl.clearDepth(); gl.render(vmScene, vmCamera); } R.calls = gl.info.render.calls; R.tris = gl.info.render.triangles; if (usePost) { post.finish(camera, menu ? 0.85 : 0, 330); gl.setRenderTarget(null); }
     },
   };
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; }); canvas.addEventListener('webglcontextrestored', () => { lost = false; gl.initRenderTarget(dyn); sky.paint(); scene.environment = vmScene.environment = sky.env; needShadow = true; });
