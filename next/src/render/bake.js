@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 const DIRS = 56, W = 512;
-export function createBake(gl, scene, map, meshes, lamps, blocked, sunRadiance) {
+export function createBake(gl, scene, map, meshes, lamps, blocked, sunRadiance, skyRadiance) {
   const lo = map.bounds.min, hi = map.bounds.max, cell = [64, 48, 64], dim = cell.map((c, i) => Math.ceil((Math.min(hi[i], i === 1 ? 340 : 1e9) - Math.max(lo[i], i === 1 ? -8 : -1e9)) / c) + 1), org = [lo[0], -8, lo[2]], np = dim[0] * dim[1] * dim[2];
   const nv = meshes.reduce((s, m) => s + m.batch.count, 0), n = nv + np, H = Math.ceil(n / W), pos = new Float32Array(n * 3), nor = new Int8Array(n * 4); let o = 0;
   for (const m of meshes) { pos.set(m.batch.smp, o * 3); nor.set(m.mesh.geometry.attributes.normal.array, o * 4); o += m.batch.count; }
@@ -29,7 +29,7 @@ export function createBake(gl, scene, map, meshes, lamps, blocked, sunRadiance) 
     for (let v = 0; v < n; v++) { const w = f(half[v * 4 + 1]); sky[v] = w > 0.004 ? f(half[v * 4]) / w : 0; lit[v] = f(half[v * 4 + 2]); }
     // outgoing light of every surface, collected in a coarse grid and blurred through open space
     const G = np, sum = new Float32Array(G * 3), wgt = new Float32Array(G), idx = (x, y, z) => { const a = Math.round((x - org[0]) / cell[0]), b = Math.round((y - org[1]) / cell[1]), c = Math.round((z - org[2]) / cell[2]); return a < 0 || b < 0 || c < 0 || a >= dim[0] || b >= dim[1] || c >= dim[2] ? -1 : (c * dim[1] + b) * dim[0] + a; };
-    const S = sunRadiance, K = [0.30, 0.40, 0.55]; o = 0;
+    const S = sunRadiance, K = skyRadiance; o = 0;
     for (const m of meshes) { const col = m.mesh.geometry.attributes.color.array, N = m.mesh.geometry.attributes.normal.array, P = m.batch.smp; if (m.look === 'glow') { o += m.batch.count; continue; }
       for (let v = 0; v < m.batch.count; v++, o++) { const nx = N[v * 4] / 127, ny = N[v * 4 + 1] / 127, nz = N[v * 4 + 2] / 127, g0 = idx(P[v * 3] + nx * 24, P[v * 3 + 1] + ny * 20, P[v * 3 + 2] + nz * 24); if (g0 < 0) continue; const nl = Math.max(0, nx * sun.x + ny * sun.y + nz * sun.z) * lit[o]; wgt[g0]++; for (let c = 0; c < 3; c++) { const a = col[v * 4 + c] / 255; sum[g0 * 3 + c] += a * a * 0.75 * (nl * S[c] + sky[o] * K[c]); } } }
     for (let q = 0; q < G; q++) if (wgt[q]) for (let c = 0; c < 3; c++) sum[q * 3 + c] /= wgt[q];

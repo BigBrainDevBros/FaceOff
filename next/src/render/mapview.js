@@ -5,6 +5,7 @@ import { Geo, toBuffer } from './geometry.js';
 import { PROPS, FITTED, setBase, hipRoof } from './models.js';
 import { createMaterials } from './materials.js';
 import { createBake } from './bake.js';
+import { lookOf } from './look.js';
 
 const FAR = new Set(['house', 'tower', 'crane', 'cypress', 'pylon', 'poplar', 'fir']);
 
@@ -76,7 +77,7 @@ function create(map, R) {
     setLow(low) { mats.setLow(low); },
     show() { users++; if (!dead && !group.parent) { R.scene.add(group); R.mapShown(view); } }, update() {}, onEvent() {},
     // called by the renderer once per frame until the light is ready
-    prepare(n) { if (view.ready || !view.loaded) return; const t = performance.now(); if (!bake) { bake = createBake(R.gl, R.scene, map, meshes, geo.lamps, geo.solid, [col.r * k, col.g * k, col.b * k]); view.stats.vertices = bake.vertices; } if (bake.step(n)) { view.ready = true; } view.stats.bakeMs = Math.round(view.stats.bakeMs + performance.now() - t); },
+    prepare(n) { if (view.ready || !view.loaded) return; const t = performance.now(); if (!bake) { bake = createBake(R.gl, R.scene, map, meshes, geo.lamps, geo.solid, [col.r * k, col.g * k, col.b * k], lookOf(map).env); view.stats.vertices = bake.vertices; } if (bake.step(n)) { view.ready = true; } view.stats.bakeMs = Math.round(view.stats.bakeMs + performance.now() - t); },
     dispose() { users = Math.max(0, users - 1); if (!users) { R.scene.remove(group); R.mapShown(null); } },
     destroy() { dead = true; R.scene.remove(group); for (const m of group.children) m.geometry.dispose(); mats.dispose(); } };
   group.visible = false; mats.ready.then(() => { view.loaded = true; group.visible = true; R.shadowsDirty(); });
