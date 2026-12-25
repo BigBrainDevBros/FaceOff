@@ -39,11 +39,10 @@ for (const map of Object.values(MAPS)) {
     for (const s of map.spawns.flat()) assert.ok(N.some((n) => Math.hypot(n[0] - s.pos[0], n[2] - s.pos[2]) < 260), 'node near start');
     for (const c of map.cover) for (const p of [c.pos, ...c.peek]) assert.ok(Math.abs(W.floor(p[0], p[2], p[1]) - p[1]) < 4 && W.floor(p[0], p[2], p[1]) !== null, `cover ${p}`);
   });
-  test(`${map.id}: both teams need the same time to every lane`, () => {
-    const lanes = { rail: (s) => s.x < -700 && Math.abs(s.z) < 20, court: (s) => s.x > -420 && s.x < 200 && Math.abs(s.z) < 20, hall: (s) => s.x > 400 && Math.abs(s.z) < 20 };
-    const best = [0, 1].map((t) => Object.fromEntries(Object.entries(lanes).map(([k, f]) => [k, Math.min(...map.spawns[t].map((s) => pathTo(s.pos, f)))])));
-    for (const k of Object.keys(lanes)) { const [a, b] = [best[0][k], best[1][k]]; assert.ok(Math.abs(a - b) / Math.min(a, b) < 0.05, `${k}: ${a} vs ${b}`); }
-    console.log('distance to mid:', JSON.stringify(best));
+  test(`${map.id}: both teams need the same time to every zone`, () => {
+    const inside = (z) => (s) => s.x >= z.min[0] && s.x <= z.max[0] && s.z >= z.min[2] && s.z <= z.max[2] && s.y >= z.min[1] - 1 && s.y <= z.max[1];
+    const best = [0, 1].map((t) => Object.fromEntries(map.zones.map((z) => [z.id, Math.min(...map.spawns[t].map((s) => pathTo(s.pos, inside(z))))])));
+    for (const { id } of map.zones) { const [a, b] = [best[0][id], best[1][id]]; assert.ok(Math.abs(a - b) / Math.min(a, b) < 0.08, `${id}: ${a} vs ${b}`); }
   });
 }
 

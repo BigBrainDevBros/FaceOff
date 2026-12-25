@@ -6,7 +6,7 @@
 //   x  -1100 ... -700 | -700 ... -420 | -420 ........ 380 | 400 ........ 1100
 //      rail lane      | block, tunnel | court    terrace  | warehouse / truck bays
 import { createKit, spread } from './kit.js';
-import { NAV_NODES, NAV_LINKS } from './yard.nav.js';
+import * as NAV from './yard.nav.js';
 
 const K = createKit(), { box, ramp, clip, ngon, stairs, prop, facade } = K;
 const OCHRE = '#d9b07a', SAND = '#dcc9a6', ROSE = '#cf9a80', WHITE = '#e4dccb', PALE = '#cfc6ae', TRIM = '#ddd2bb', BASE = '#a39a8a', TILE = '#bf6c48', BRICK = '#c08a72';
@@ -42,8 +42,15 @@ box(-624, -576, 0, 48, 152, 200, 'wood', WOOD, { model: 'crate' });
 box(-544, -496, 0, 40, -200, -168, 'wood', WOOD, { model: 'crate' });
 
 // ---- buildings between the starts and the court, each with one archway ------------------------------------------------
-box(-420, -100, 0, 300, 620, 940, 'stucco', OCHRE); box(60, 420, 0, 300, 620, 940, 'stucco', OCHRE); box(-100, 60, 140, 300, 620, 940, 'stucco', OCHRE);
-box(-420, -100, 0, 300, -940, -620, 'stucco', WHITE); box(60, 420, 0, 300, -940, -620, 'stucco', WHITE); box(-100, 60, 140, 300, -940, -620, 'stucco', WHITE);
+// The west half has a second way through: an alley with a double bend that comes out under the arcade.
+for (const [s, tint] of [[1, OCHRE], [-1, WHITE]]) {
+  mbox(s, -100, 60, 140, 300, 620, 940, 'stucco', tint); mbox(s, 60, 420, 0, 300, 620, 940, 'stucco', tint);
+  mbox(s, -420, -100, 132, 300, 620, 940, 'stucco', tint); mbox(s, -316, -100, 0, 132, 620, 710, 'stucco', tint);
+  mbox(s, -190, -100, 0, 132, 710, 940, 'stucco', tint); mbox(s, -420, -290, 0, 132, 810, 940, 'stucco', tint);
+  mbox(s, -420, -376, 0, 46, 764, 810, 'wood', '#94714c', { model: 'crate' });
+  prop('frame', -240, 0, s * 940, s > 0 ? '+z' : '-z', { w: 100, h: 132, t: 10, look: 'stone', tint: TRIM });
+  prop('walllamp', -290, 104, s * 850, '+x'); prop('walllamp', -318, 104, s * 709, s > 0 ? '+z' : '-z');
+}
 prop('archway', -20, 0, 620, '-z', { w: 160, h: 140, tint: TRIM }); prop('archway', -20, 0, 940, '+z', { w: 160, h: 140, tint: TRIM });
 prop('archway', -20, 0, -620, '+z', { w: 160, h: 140, tint: TRIM }); prop('archway', -20, 0, -940, '-z', { w: 160, h: 140, tint: TRIM });
 
@@ -122,12 +129,15 @@ clip(-420, -276, 158, 430, -490, 490);
 box(-1100, -996, 0, 48, -560, 560, 'conc', '#bdb5a5', { bevel: 2 }); ramp(-1100, -996, 0, 48, 560, 664, '-z', 'conc', '#b3ab9c'); ramp(-1100, -996, 0, 48, -664, -560, '+z', 'conc', '#b3ab9c');
 prop('rails', -925, 0, 0, 0, { len: 2472 });
 box(-980, -870, 0, 150, 130, 420, 'paint', '#7d4a3a', { model: 'wagon' });
-box(-822, -724, 0, 100, -530, -290, 'paint', TEAL, { model: 'container' });
-box(-764, -700, 0, 64, 660, 724, 'wood', WOOD, { model: 'crate' }); box(-748, -700, 0, 48, 612, 660, 'wood', '#94714c', { model: 'crate' });
+box(-798, -700, 0, 100, -530, -290, 'paint', TEAL, { model: 'container' });
+box(-884, -784, 0, 100, 640, 730, 'paint', RUST, { model: 'container' }); box(-748, -700, 0, 48, 592, 640, 'wood', '#94714c', { model: 'crate' });
 box(-940, -820, 0, 42, -800, -776, 'conc', '#c0bab0', { model: 'barrier' }); box(-900, -780, 0, 42, 890, 914, 'conc', '#c0bab0', { model: 'barrier' });
 box(-1100, -1036, 48, 112, -60, 4, 'wood', WOOD, { model: 'crate' }); box(-748, -700, 0, 56, 60, 124, 'wood', '#94714c', { model: 'crate' });
+box(-872, -804, 0, 92, -96, 0, 'planks', '#a9835a', { model: 'stack' }); // sawn timber: splits the lane in the middle
 box(-1100, -1052, 48, 96, 300, 364, 'wood', '#b08e60', { model: 'sacks' }); box(-1100, -1052, 48, 100, -420, -340, 'paint', BLUE, { model: 'barrels' });
-clip(-980, -870, 150, 430, 130, 420); clip(-822, -724, 164, 430, -530, -290);
+clip(-980, -870, 150, 430, 130, 420); clip(-798, -700, 164, 430, -530, -290);
+box(-1060, -996, 48, 166, -206, -136, 'planks', '#5f7f86', { model: 'booth' }); clip(-1064, -992, 166, 430, -210, -132); // ticket kiosk: breaks the view along the platform edge
+box(-976, -874, 0, 150, -760, -600, 'paint', '#5b6f52', { model: 'wagon' }); clip(-976, -874, 150, 430, -760, -600);
 // platform roof on posts against the wall
 box(-1100, -1010, 196, 206, -300, 300, 'paint', '#8b8f8c', { model: 'sheetroof' });
 for (const z of [-292, 0, 292]) prop('bracket', -1100, 196, z, '+x', { d: 86 });
@@ -140,18 +150,21 @@ box(1030, 1100, 0, 52, -1100, -1020, 'paint', BLUE, { model: 'barrels' });
 box(460, 508, 0, 48, 860, 940, 'wood', '#b08e60', { model: 'sacks' }); box(460, 524, 0, 48, -930, -866, 'wood', WOOD, { model: 'crate' });
 clip(660, 758, 136, 430, 766, 1020); clip(640, 738, 164, 430, -1010, -770);
 
+// a stall between each start and its arch, a bin store behind each side gate: nobody looks from one end of the map to the other
+for (const [s, tint] of [[1, '#b8563e'], [-1, '#4f7a86']]) { mbox(s, -76, 36, 0, 96, 1010, 1050, 'wood', tint, { model: 'stall' }); mbox(s, 236, 306, 0, 92, 1076, 1156, 'planks', '#a9835a', { model: 'stack' }); mbox(s, 540, 640, 0, 100, 1090, 1176, 'paint', s > 0 ? BLUE : GREEN, { model: 'container' }); }
+
 // ---- starts: a little cover, mostly dressing at the edges ----------------------------------------------------------------
-box(-420, -356, 0, 64, 960, 1024, 'wood', WOOD, { model: 'crate' }); box(330, 420, 0, 40, 1186, 1236, 'wood', '#b08e60', { model: 'sacks' });
+box(-420, -356, 0, 64, 944, 1008, 'wood', WOOD, { model: 'crate' }); box(330, 420, 0, 40, 1186, 1236, 'wood', '#b08e60', { model: 'sacks' });
 box(320, 420, 0, 88, 940, 976, 'wood', TEAL, { model: 'stall' });
 box(-420, -330, 0, 88, -976, -940, 'wood', '#a4583c', { model: 'stall' }); box(-60, 20, 0, 34, -1236, -1204, 'wood', '#8f7350', { model: 'bench' });
 box(-110, 70, 0, 34, 1204, 1236, 'wood', '#8f7350', { model: 'bench' }); box(356, 420, 0, 64, -1236, -1172, 'wood', WOOD, { model: 'crate' });
-for (const [x, z] of [[-240, 1216], [180, 1216], [-240, -1216], [160, -1216], [-160, 604], [124, -604], [-430 + 26, 604], [364, -604]]) { ngon(x, z, 13, 8, 0, 26, 'roof', '#b9714d', { model: 'pot' }); }
+for (const [x, z] of [[-240, 1216], [180, 1216], [-240, -1216], [160, -1216], [-160, 604], [124, -604], [84, 606], [364, -604]]) { ngon(x, z, 13, 8, 0, 26, 'roof', '#b9714d', { model: 'pot' }); }
 
 // ---- wall dressing ----------------------------------------------------------------------------------------------------------
 const W = (y, at, o = {}) => ({ y, at, ...o }), up = { shutter: GREEN }, ub = { shutter: BLUE }, ut = { shutter: '#8a5a44' };
 for (const [face, at, y0, sh, tint] of [['+z', -620, 0, ub, BLUE], ['-z', 620, 0, up, GREEN], ['+z', 940, 1, up, GREEN], ['-z', -940, 1, ub, BLUE]]) {
-  const low = y0 ? [W(0, [at > 0 ? 200 : -260], { kind: 'door', w: 60, h: 112, tint })] : [W(44, [-240, 240], { w: 40, h: 60, bars: true })];
-  facade(face, at, -420, -100, 0, 300, { floors: [W(176, [-360, -260, -160], sh), ...low.map((f) => ({ ...f, at: f.at.filter((x) => x < -100) }))], course: [150], pipe: [-394] });
+  const low = y0 ? [W(0, [200], { kind: 'door', w: 60, h: 112, tint })] : [W(44, [-240, 240], { w: 40, h: 60, bars: true })], alley = y0 ? [-290, -190] : [-420, -316];
+  facade(face, at, -420, -100, 0, 300, { gaps: [alley], floors: [W(176, [-360, -260, -160], sh), ...low.map((f) => ({ ...f, at: f.at.filter((x) => x < -100) }))], course: [150], pipe: [-120] });
   facade(face, at, 60, 420, 0, 300, { floors: [W(176, [120, 220, 320], sh), ...low.map((f) => ({ ...f, at: f.at.filter((x) => x > 60) }))], course: [150], pipe: [366] });
   facade(face, at, -100, 60, 0, 300, { base: 0, floors: [W(176, [-20], sh)], course: [150] });
 }
@@ -201,7 +214,20 @@ export default {
   id: 'yard', name: { zh: '旧港货场', en: 'Old Harbour Yard' },
   brushes: K.brushes, props: K.props, spawns: [S(1160, 0), S(-1160, Math.PI)],
   sky: 'day', sun: { dir: [0.60, 0.74, 0.30], color: '#ffe7c4', intensity: 4.2 }, lights: [],
-  nav: { nodes: NAV_NODES, links: NAV_LINKS },
+  nav: { nodes: NAV.NAV_NODES, links: NAV.NAV_LINKS }, modes: ['duel', 'duo'],
+  // one of these opens late in a round; both teams need the same time to each
+  zones: [
+    { id: 'court', name: { zh: '岗亭', en: 'Customs Booth' }, min: [-240, 0, -150], max: [200, 130, 150] },
+    { id: 'hall', name: { zh: '仓库中门', en: 'Warehouse Doors' }, min: [440, 60, -160], max: [860, 200, 160] },
+    { id: 'rail', name: { zh: '站台', en: 'Platform' }, min: [-1100, 0, -170], max: [-700, 180, 170] },
+  ],
+  // ways from start to start; `via` is placed by hand, `pts` is worked out by tools/navgen.mjs
+  routes: [
+    { id: 'rail', name: { zh: '铁路', en: 'Rail Lane' }, via: [[-80, 0, 1160], [-560, 0, 1160], [-740, 0, 780], [-750, 0, 0], [-840, 0, -780], [-560, 0, -1160], [-80, 0, -1160]] },
+    { id: 'arcade', name: { zh: '小巷和长廊', en: 'Alleys And Arcade' }, via: [[-80, 0, 1160], [-240, 0, 960], [-346, 0, 736], [-352, 0, 0], [-346, 0, -736], [-240, 0, -960], [-80, 0, -1160]] },
+    { id: 'court', name: { zh: '中庭', en: 'Court' }, via: [[-80, 0, 1160], [-20, 0, 780], [150, 0, 0], [-20, 0, -780], [-80, 0, -1160]] },
+    { id: 'hall', name: { zh: '仓库', en: 'Warehouse' }, via: [[40, 0, 1160], [440, 0, 1070], [824, 64, 630], [500, 64, 0], [824, 64, -630], [440, 0, -1070], [40, 0, -1160]] },
+  ].map((r) => ({ ...r, pts: (NAV.NAV_ROUTES || {})[r.id] || [] })),
   callouts: [
     area('南出生点', 'South Start', -420, 420, -10, 300, 940, 1236), area('北出生点', 'North Start', -420, 420, -10, 300, -1236, -940),
     area('南门洞', 'South Arch', -100, 60, -10, 200, 620, 940), area('北门洞', 'North Arch', -100, 60, -10, 200, -940, -620),
@@ -217,7 +243,7 @@ export default {
   // places worth holding: pos = feet when hidden, peek = where to step to look, yaw = towards the likely enemy, crouch = low cover
   cover: [
     { pos: [-1070, 48, 390], peek: [[-1020, 48, 390]], yaw: 0, crouch: true }, { pos: [-1070, 48, -450], peek: [[-1020, 48, -450]], yaw: Math.PI, crouch: true },
-    { pos: [-925, 0, 450], peek: [[-840, 0, 450]], yaw: 0 }, { pos: [-775, 0, -560], peek: [[-850, 0, -560]], yaw: Math.PI },
+    { pos: [-925, 0, 450], peek: [[-840, 0, 450]], yaw: 0 }, { pos: [-750, 0, -560], peek: [[-830, 0, -560]], yaw: Math.PI },
     { pos: [-840, 0, 940], peek: [[-750, 0, 940]], yaw: 0, crouch: true }, { pos: [-880, 0, -830], peek: [[-790, 0, -830]], yaw: Math.PI, crouch: true },
     { pos: [-660, 0, -140], peek: [[-725, 0, -140]], yaw: Math.PI / 2 }, { pos: [-460, 0, 140], peek: [[-395, 0, 140]], yaw: -Math.PI / 2 },
     { pos: [10, 0, 420], peek: [[125, 0, 420], [-100, 0, 420]], yaw: 0, crouch: true }, { pos: [-70, 0, -420], peek: [[40, 0, -420], [-180, 0, -420]], yaw: Math.PI, crouch: true },
@@ -227,5 +253,6 @@ export default {
     { pos: [620, 64, 40], peek: [[500, 64, 40]], yaw: 0 }, { pos: [850, 64, -40], peek: [[960, 64, -40]], yaw: Math.PI }, { pos: [740, 64, 34], peek: [[740, 64, 60]], yaw: 0 },
     { pos: [992, 64, 420], peek: [[930, 64, 420]], yaw: 0 }, { pos: [916, 64, -326], peek: [[850, 64, -326]], yaw: Math.PI },
     { pos: [709, 0, 1050], peek: [[790, 0, 1050]], yaw: 0 }, { pos: [672, 0, -1100], peek: [[770, 0, -1060]], yaw: Math.PI },
+    ...(NAV.NAV_COVER || []),
   ],
 };
