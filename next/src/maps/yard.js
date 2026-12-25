@@ -117,7 +117,7 @@ box(52, 116, 0, 64, -56, 8, 'wood', WOOD, { model: 'crate' }); box(52, 100, 0, 4
 // low walls, planter with the olive tree, well
 box(-70, 90, 0, 44, 372, 396, 'stone', '#c9bb9c', { bevel: 2 }); box(-150, 10, 0, 44, -396, -372, 'stone', '#c9bb9c', { bevel: 2 });
 ngon(150, 520, 48, 8, 0, 32, 'stone', TRIM, { bevel: 2 }); box(142, 158, 32, 150, 512, 528, 'wood', '#6f5a43', { hide: true }); prop('tree', 150, 32, 520, 0.4, { h: 210 });
-ngon(-190, -500, 46, 8, 0, 38, 'stone', TRIM, { model: 'well' });
+ngon(-190, -500, 46, 8, 0, 38, 'stone', TRIM, { model: 'well' }); box(-199, -181, 38, 62, -509, -491, 'stone', TRIM, { hide: true });
 // arcade along the west side
 for (const z of [-464, -278, -93, 93, 278, 464]) box(-316, -288, 0, 140, z - 14, z + 14, 'stone', '#d3c6a8', { model: 'column' });
 box(-420, -284, 140, 158, -482, 482, 'stone', '#cfc2a4'); ramp(-420, -276, 158, 206, -490, 490, '-x', 'roof', TILE);

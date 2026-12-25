@@ -1,7 +1,7 @@
 // Small building kit for maps. Pure data: runs in Node and in the browser.
 //
 // A map is brushes (collision AND the big visible shapes) plus props (visible dressing only, never collision).
-// Extra brush fields understood by src/render/mapview.js, ignored by the simulation:
+// Extra brush fields understood by src/render/mapgeo.js, ignored by the simulation:
 //   look   surface family (see SURFACE); decides the picture, while `mat` decides sound, penetration and decals
 //   tint   '#rrggbb' multiplied into the surface
 //   model  draw a fitted model instead of plain faces ('crate', 'container', 'truck', ...); same outer size as the brush

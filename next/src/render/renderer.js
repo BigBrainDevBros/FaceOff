@@ -44,6 +44,10 @@ export function createRenderer(canvas, settings) {
     for (const l of [sun, vmSun]) { l.color.set(def.color); l.intensity = def.intensity; } scene.fog.color.set(look.fog.color); scene.fog.density = look.fog.density;
     sky.paint(look.sky); scene.environment = vmScene.environment = sky.env; menuT = 0;
   }
+  // near things first: what they hide is then never shaded. three sorts by material and by centre, both poor guesses for big static pieces
+  const near = (item) => item.object.userData.reach || 0, reach = (b) => { const p = camera.position, d = (v, lo, hi) => (v < lo ? lo - v : v > hi ? v - hi : 0); return Math.hypot(d(p.x, b.min.x, b.max.x), d(p.y, b.min.y, b.max.y), d(p.z, b.min.z, b.max.z)); };
+  gl.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || near(a) - near(b) || a.material.id - b.material.id || a.z - b.z || a.id - b.id);
+  const order = (g) => { for (const m of g.children) m.userData.reach = reach(m.userData.box); };
   function shadowBake() { if (!view || !view.loaded || !scene.children.includes(view.group)) return; const s = LEVEL[quality].shadow; if (sun.shadow.mapSize.x !== s) { sun.shadow.mapSize.set(s, s); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } const cam = aux || (aux = new THREE.PerspectiveCamera(1, 1, 1, 2)); cam.layers.set(2); cam.position.set(0, -9000, 0); cam.updateMatrixWorld(); gl.shadowMap.needsUpdate = true; const rt = gl.getRenderTarget(); gl.setRenderTarget(shadowBake.rt || (shadowBake.rt = new THREE.WebGLRenderTarget(4, 4))); gl.render(scene, cam); gl.setRenderTarget(rt); needShadow = false; }
   // characters and other moving things: up to four tiles of one small depth map around the nearest players
   const flat = new THREE.Vector3(), tmp = new THREE.Matrix4(), BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1), up = new THREE.Vector3(0, 1, 0), envSeen = new WeakSet();
@@ -93,7 +97,7 @@ export function createRenderer(canvas, settings) {
       adapt(dt); moving(ctx); if (showVm) lightVm(dt, ctx); gl.toneMappingExposure = 1.0 * get('brightness', 1); gl.info.reset();
       canvas.style.filter = menu && quality !== 'high' ? 'blur(2px)' : '';
       const usePost = quality === 'high'; let rt = null; if (usePost) { if (!post) post = createPost(gl); const s = gl.getPixelRatio(); rt = post.target(Math.round(w * s), Math.round(h * s), 4); }
-      gl.setRenderTarget(rt); gl.clear(); gl.render(scene, camera); if (showVm) { gl.clearDepth(); gl.render(vmScene, vmCamera); } R.calls = gl.info.render.calls; R.tris = gl.info.render.triangles; if (usePost) { post.finish(camera, menu ? 0.85 : 0, 330); gl.setRenderTarget(null); }
+      if (view) order(view.group); gl.setRenderTarget(rt); gl.clear(); gl.render(scene, camera); if (showVm) { gl.clearDepth(); gl.render(vmScene, vmCamera); } R.calls = gl.info.render.calls; R.tris = gl.info.render.triangles; if (usePost) { post.finish(camera, menu ? 0.85 : 0, 330); gl.setRenderTarget(null); }
     },
   };
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; }); canvas.addEventListener('webglcontextrestored', () => { lost = false; gl.initRenderTarget(dyn); sky.paint(); scene.environment = vmScene.environment = sky.env; needShadow = true; });

@@ -89,8 +89,10 @@ for (const s of sides) {
 
 // ---- squares -----------------------------------------------------------------------------------------------------------------------------------
 for (const s of sides) {
-  pbox(s, 236, 372, 0, 104, 410, 560, 'paint', RED, { model: 'groomer', front: '-z' });
-  pbox(s, -330, -250, 0, 112, 520, 600, 'planks', MUSTARD, { model: 'booth', front: '-z' });
+  // drawn whole, solid in three pieces: a shot over the blade passes in front of the cab
+  pbox(s, 236, 372, 0, 104, 410, 560, 'paint', RED, { model: 'groomer', front: dir(s, '-z'), nohull: true, noshoot: true });
+  for (const [y0, y1, a, b, in_] of [[0, 38, 410, 424, 0], [0, 60, 424, 560, 0], [60, 104, 442, 554, 6]]) pbox(s, 236 + in_, 372 - in_, y0, y1, a, b, 'paint', RED, { hide: true });
+  pbox(s, -330, -250, 0, 112, 520, 600, 'planks', MUSTARD, { model: 'booth', front: dir(s, '-z') });
   pbox(s, -170, 30, 0, 46, 420, 458, 'snow', SNOW, { model: 'bank' }); pbox(s, -262, -206, 0, 46, 350, 440, 'snow', SNOW, { model: 'bank' });
   pbox(s, 60, 170, 0, 104, 290, 376, 'paint', BLUE, { model: 'gondola' }); pbox(s, -120, -40, 0, 34, 590, 616, 'wood', PINE, { model: 'bench' });
   pbox(s, 300, 392, 0, 46, 240, 284, 'snow', SNOW, { model: 'bank' });
@@ -133,7 +135,7 @@ for (const s of sides) {
 }
 
 // ---- wood ---------------------------------------------------------------------------------------------------------------------------------------------------------
-const tree = (s, x, z, r = 58, h = 210) => { ngon(s * x, s * z, 9, 7, 0, 96, 'wood', '#5b4637', { model: 'trunk' }); ngon(s * x, s * z, r, 9, 92, 92 + h, 'planks', '#3f5a48', { model: 'fircrown', mat: 'wood' }); };
+const tree = (s, x, z, r = 58, h = 210) => { ngon(s * x, s * z, 9, 7, 0, 96, 'wood', '#5b4637', { model: 'trunk' }); K.mound(s * x, s * z, r * 0.92, r * 0.14, 9, 96, 92 + h, 'planks', '#3f5a48', { model: 'fircrown', mat: 'wood', r }); };
 for (const s of sides) {
   for (const [x, z, r, h] of [[580, 560, 60, 230], [700, 760, 62, 240], [870, 820, 56, 210], [930, 620, 60, 220], [760, 520, 56, 200], [640, 370, 60, 230], [900, 420, 58, 220], [560, 820, 54, 200], [780, 290, 54, 200]]) tree(s, x, z, r, h);
   mound(s * 650, s * 650, 62, 26, 8, 0, 84, 'stone', GREY, { rough: 0.6, cap: true, turn: s > 0 ? 0 : Math.PI }); mound(s * 850, s * 700, 50, 22, 7, 0, 60, 'stone', GREY, { rough: 0.6, cap: true, turn: s > 0 ? 0 : Math.PI }); mound(s * 850, s * 530, 66, 28, 9, 0, 88, 'stone', '#9b9fa3', { rough: 0.6, cap: true, turn: s > 0 ? 0 : Math.PI });
