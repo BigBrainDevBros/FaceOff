@@ -159,9 +159,9 @@ test('a whole match keeps its shape: 60 s of random fire with every weapon and g
 });
 
 test('a shotgun: one shot, nine pellets, one wound per player, useless far away', (t) => {
-  const shoot = (dist) => { const A = arena({ weapon: 'nova', dist }); A.aim([0, 47, -dist]); A.go(1, { buttons: BTN.FIRE }); return A; }, near = shoot(80), mid = shoot(300), far = shoot(1200);
+  const shoot = (dist) => { const A = arena({ weapon: 'nova', dist }); A.aim([0, 47, -dist]); A.go(1, { buttons: BTN.FIRE }); return A; }, near = shoot(80), mid = shoot(500), far = shoot(1200);
   assert.equal(near.shots().length, 1); assert.equal(near.hurts().length, 1); assert.equal(near.hurts()[0].kill, true); assert.ok(near.hurts()[0].pellets >= 7); assert.equal(near.a.weapons[1]?.mag ?? near.a.weapons[near.S.slot].mag, near.S.mag - 1);
-  const d = (A) => A.hurts().reduce((s, e) => s + e.dmg, 0); t.diagnostic(`damage 80 u ${d(near)}, 300 u ${d(mid)}, 1200 u ${d(far)}`); assert.ok(d(mid) > 15 && d(mid) < 100 && d(far) < 20);
+  const d = (A) => A.hurts().reduce((s, e) => s + e.dmg, 0); t.diagnostic(`damage 80 u ${d(near)}, 500 u ${d(mid)}, 1200 u ${d(far)}`); assert.ok(d(mid) > 15 && d(mid) < 100 && d(far) < 20);
   const same = [shoot(200), shoot(200)].map((A) => JSON.stringify(A.shots())); assert.equal(same[0], same[1]);
 });
 test('shells go in one by one and a click stops the loading in both profiles', () => {

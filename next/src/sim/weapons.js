@@ -116,7 +116,7 @@ export const WEAPONS = {
   nova: gun({
     id: 'nova', name: n('Nova 霰弹枪', 'Nova'), role: n('转角一枪带走；隔一条街没有用', 'Ends a fight at a corner; useless across a street'), slot: 1, price: 1050, kill: 900, damage: 30, headMul: 2, armorPen: 0.55, rangeMod: 0.56, rpm: 68, mag: 8, reserve: 24, speed: 220, range: 3000, reload: 0.52, shells: true, pellets: { n: 9, cone: 40 }, draw: 1, wall: 0.6, shellSize: 1.6, recoil: R.nova,
     acc: { stand: 5, crouch: 4, move: 20, jump: 40, land: 8, fire: 10, spread: 0, rec: 0.45, recDuck: 0.38 },
-    casual: { pellets: { n: 9, cone: 34 }, acc: { stand: 0, crouch: 0, move: 10, jump: 28, land: 4, fire: 8, spread: 0, rec: 0.4, recDuck: 0.32 } },
+    casual: { pellets: { n: 9, cone: 42 }, acc: { stand: 0, crouch: 0, move: 10, jump: 28, land: 4, fire: 8, spread: 0, rec: 0.4, recDuck: 0.32 } },
   }),
   galil: gun({
     id: 'galil', name: n('加利尔 AR', 'Galil AR'), role: n('便宜的步枪，35 发；爆头打不死戴头盔的人', 'A cheap rifle with 35 rounds; a helmet survives the head shot'), slot: 1, side: 1, price: 1800, kill: 300, damage: 30, armorPen: 0.775, rangeMod: 0.98, rpm: 640, mag: 35, reserve: 90, speed: 215, auto: true, reload: 3.0, draw: 1.05, wall: 2, recoil: R.galil,
