@@ -4,19 +4,17 @@
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import zlib from 'node:zlib';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { MAPS } from '../src/maps/index.js'; import { createWorld } from '../src/sim/world.js'; import { createWalker, flood } from '../src/maps/navgen.js';
-import { createSim } from '../src/sim/sim.js'; import { createBot } from '../src/bot/bot.js';
+import { createSim } from '../src/sim/sim.js'; import { createCrew } from '../src/bot/crew.js';
 import { arg, flag } from './lib.mjs';
 
 const CELL = 50, cellOf = (x, z) => `${Math.round(x / CELL)},${Math.round(z / CELL)}`;
 
 /** One bot match. Returns wins per side, the time spent per cell, fight distances and round lengths. */
 export function playMatch(map, { seed, level = 2, duo = false, profile = 'casual' }) {
-  const sim = createSim({ map, profile, seed, mode: duo ? 'duo' : 'duel' }), bots = new Map(), size = duo ? 2 : 1;
-  for (let k = 0; k < size; k++) for (const team of [0, 1]) { const p = sim.addPlayer({ team, name: 'bot', bot: true }); bots.set(p.id, createBot(sim, p.id, level)); }
+  const sim = createSim({ map, profile, seed, mode: duo ? 'duo' : 'duel' }), crew = createCrew(sim, { level }); crew.fill();
   const out = { wins: [0, 0, 0], heat: {}, fights: [], rounds: [], reasons: {}, meets: [], finished: false }; let live = 0, met = true;
   for (let i = 0; i < 64 * 60 * 25 && !out.finished; i++) {
-    const cmds = {}; for (const [id, b] of bots) cmds[id] = b.think();
-    for (const e of sim.step(cmds)) {
+    for (const e of sim.step(crew.cmds())) {
       if (e.t === 'phase' && e.phase === 'live') { live = sim.time; met = false; }
       else if (e.t === 'roundend') { out.wins[e.winner === 0 || e.winner === 1 ? e.winner : 2]++; out.rounds.push(sim.time - live); out.reasons[e.reason] = (out.reasons[e.reason] || 0) + 1; }
       else if (e.t === 'death' && e.by) { const a = sim.players.get(e.by), b = sim.players.get(e.id); if (a && b) out.fights.push([Math.round(Math.hypot(a.pos[0] - b.pos[0], a.pos[2] - b.pos[2])), ...a.pos.map(Math.round), ...b.pos.map(Math.round), a.team]); }
