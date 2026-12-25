@@ -40,7 +40,8 @@ export function createMenu(root, app) {
   const top = () => stack[stack.length - 1] || '';
   const sound = (name) => { try { app.audio.ui(name); } catch {} };
   const settingsView = createSettingsView(app, { rerender: () => render(), toast });
-  const applyScale = () => document.documentElement.style.setProperty('--fx-ui', String(S.get('uiScale') || 1));
+  // pages are drawn for 1440 x 810 and grow with a larger window
+  const applyScale = () => document.documentElement.style.setProperty('--fx-ui', ((S.get('uiScale') || 1) * Math.min(1.6, Math.max(1, Math.min(innerWidth / 1440, innerHeight / 810)))).toFixed(3));
   applyScale();
   S.on((k) => { if (k === 'uiScale') applyScale(); if (k === 'lang') setLang(S.get('lang')); });
 
@@ -259,7 +260,7 @@ export function createMenu(root, app) {
   });
   // pointer lock can be refused (for example right after Esc): a click on the game brings it back
   document.getElementById('view')?.addEventListener('click', () => { if (!stack.length && app.sim && !app.input?.locked && !app.buyMenu?.open) app.resume(); });
-  addEventListener('resize', () => render());
+  addEventListener('resize', () => { applyScale(); render(); });
   app.account.on?.(() => render());
   app.progress?.on?.(() => render());
 
