@@ -9,7 +9,7 @@ export function createQuiet(B, { goTo, dropGoal }, { enemySpawn, pickRoam, cover
   /** Something more important than chasing him: the zone, or a post that he has to come past anyway. */
   function stays(p, task, contactPos, now) {
     if (!task || lv === 0) return false; const d = dist2d(p.pos, contactPos), heard = now - B.mem.seenAt > 2.5; if (task.urgent) return d > 260;
-    if (heard && (task.kind === 'help' || d > 800)) return true; // a noise far away is no reason to leave the plan
+    if (heard && (task.kind === 'help' || task.kind === 'mark' || d > 800)) return true; // a noise is no reason to leave a mate, or the place he pointed at
     return (task.kind === 'cover' || task.kind === 'setup') && B.st.hold && B.st.hold.phase !== 'go' && d > 350;
   }
   /** One tick of a team task: the way there, then the post or the spot in the zone. Returns { target, lookAt }. */

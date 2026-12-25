@@ -29,7 +29,7 @@ export function createBot(sim, id, level = 1, teamOf = null) {
   function newLife(p) {
     B.see = { id: 0, vis: false, point: null, partHead: false };
     B.mem = { seenAt: -99, seenPos: null, heardAt: -99, heardPos: null, alarmAt: -99, reactAt: Infinity, acqAt: 0, blindUntil: 0, contactNo: 0 };
-    const nav = B.nav = { path: [], k: 0, goalPos: null, goalNode: -1, weight: null, blocked: new Set(), blockedUntil: 0, wpAt: 0, lastPos: p.pos.slice(), anchor: null, anchorAt: 0, far: null, farAt: 0, planAt: -9, stuck: 0, stuckAt: null, backDir: null, backUntil: 0, hopUntil: 0, dither: 0, groundY: p.pos[1], arrived: false };
+    const nav = B.nav = { path: [], k: 0, cut: -1, exact: -1, retried: -1, via: null, goalPos: null, goalNode: -1, weight: null, blocked: new Set(), blockedUntil: 0, wpAt: 0, lastPos: p.pos.slice(), anchor: null, anchorAt: 0, far: null, farAt: 0, planAt: -9, stuck: 0, stuckAt: null, backDir: null, backUntil: 0, hopUntil: 0, dither: 0, groundY: p.pos[1], arrived: false };
     const g = graphOf(sim.map);
     nav.weight = g.nodes.map(() => 1 + rng.next() * 0.9); // different routes every round
     const old = B.st;

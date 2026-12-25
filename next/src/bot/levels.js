@@ -17,7 +17,7 @@ export const LEVELS = [
     nades: 0.45, retreatHp: 28, hold: 0.35, preaim: 0.8, lead: 0.7, team: 0.8, call: 0.7,
   },
   { // 3: strong player, still human: reaction never below 0.18 s
-    reaction: 0.215, fov: 1.3, omega: 18, zeta: 0.8, maxTurn: 14, err: 13, errMin: 3.6, tau: 0.28, headP: 0.58, tol: 1.05,
+    reaction: 0.215, fov: 1.3, omega: 18, zeta: 0.8, maxTurn: 14, err: 14, errMin: 4.3, tau: 0.3, headP: 0.58, tol: 1.05,
     stopFrac: 0.3, counter: true, recoil: 0.9, tapDelay: 0.18, burstPause: 0.24, strafe: 0.85, crouch: 0.28, walk: 0.7, hearing: 1, hearErr: 45,
     nades: 0.8, retreatHp: 32, hold: 0.4, preaim: 0.95, lead: 1, team: 1, call: 0.45,
   },

@@ -24,9 +24,9 @@ export function floorAt(world, x, y, z, down = 60) {
   return !!world.ray([x, y + 24, z], [0, -1, 0], 24 + down);
 }
 // can a player walk straight from a to b? Only answers yes for level ground, so it never cuts across pits.
-export function clearWalk(world, a, b) {
+export function clearWalk(world, a, b, r = 16) {
   if (Math.abs(a[1] - b[1]) > 18) return false;
-  const h = world.hull([a[0], a[1] + 19, a[2]], [b[0], Math.max(a[1], b[1]) + 19, b[2]], 16, 52);
+  const h = world.hull([a[0], a[1] + 19, a[2]], [b[0], Math.max(a[1], b[1]) + 19, b[2]], r, 52);
   if (h.startSolid || h.frac < 0.999) return false;
   const n = Math.min(12, Math.ceil(dist2d(a, b) / 64));
   for (let i = 1; i < n; i++) { const k = i / n; if (!floorAt(world, a[0] + (b[0] - a[0]) * k, a[1], a[2] + (b[2] - a[2]) * k, 30)) return false; }
@@ -43,6 +43,17 @@ export function nearestNode(g, world, pos, exit) {
   }
   if (world) for (const [, i] of best) if (clearWalk(world, pos, g.nodes[i])) return i;
   return best.length ? best[0][1] : -1;
+}
+
+// for a nook that no node can be walked to from: the closest spot around that a node can be walked to from
+export function wayOut(g, world, pos) {
+  for (const r of [48, 80, 128, 180]) for (let a = 0; a < 16; a++) {
+    const q = [pos[0] + Math.cos(a * Math.PI / 8) * r, pos[1], pos[2] + Math.sin(a * Math.PI / 8) * r];
+    if (!clearWalk(world, pos, q) || !floorAt(world, q[0], q[1], q[2], 30)) continue;
+    const i = g.nodes.findIndex((n, k) => g.adj[k].length && dist2d(n, q) < 360 && clearWalk(world, q, n));
+    if (i >= 0) return { i, at: q };
+  }
+  return null;
 }
 
 // A*: returns [{ i, type }] from start (excluded unless it is the goal) to goal. `weight` = per node cost factor, `blocked` = Set of "a>b".

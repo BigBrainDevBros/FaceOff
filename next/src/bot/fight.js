@@ -2,7 +2,7 @@
 import { BTN, clamp, TICK } from '../shared.js';
 import { dist3d } from './nav.js';
 import { wrap, yawTo, pitchTo } from './aim.js';
-import { SNIPER, preferred } from './hands.js';
+import { SHOTGUN, SHOT_RANGE, SNIPER, preferred } from './hands.js';
 
 export function createFight(B, { clearSight, headPoint, chestPoint }, { dropGoal, roomTo }) {
   const { lv, L, rng, aim, rand, chance } = B;
@@ -10,7 +10,7 @@ export function createFight(B, { clearSight, headPoint, chestPoint }, { dropGoal
   return function fight(A, { p, q, eye, now, w, S, speed, maxSpeed }) {
     const { see, mem, st } = B;
     st.mode = 'fight'; st.roam = null; st.hold = null; dropGoal(); st.lookOff = 0;
-    const d = dist3d(eye, q.pos), knife = p.slot === 3, sniper = !!(w && SNIPER.test(w.id)), auto = !!(S && S.auto);
+    const d = dist3d(eye, q.pos), knife = p.slot === 3, sniper = !!(w && SNIPER.test(w.id)), auto = !!(S && S.auto), tooFar = !!(w && SHOTGUN.test(w.id)) && d > SHOT_RANGE;
     if (now >= st.headAt) { st.head = chance(L.headP); st.headAt = now + rand(0.8, 1.6); }
     A.omega = L.omega; const mate = B.team && !knife && B.team.mateInLine(p, eye, q.pos);
     const chest = chestPoint(q), head = headPoint(q);
@@ -27,7 +27,7 @@ export function createFight(B, { clearSight, headPoint, chestPoint }, { dropGoal
     const tx = (q.pos[0] - p.pos[0]) / d, tz = (q.pos[2] - p.pos[2]) / d; // towards the enemy
     const strafeLeft = [-tz * st.strafeDir, tx * st.strafeDir];
     const wantsStop = !knife && !(lv === 0 && d < 250);
-    if (knife) { A.wish = [tx, tz]; if (d < 80) A.fire = true; }
+    if (knife || tooFar) { A.wish = [tx, tz]; if (knife && d < 80) A.fire = true; }
     else {
       if (now >= st.moveUntil) { // between shots: strafe or stand
         if (st.move === 'stop' && !st.fire && chance(L.strafe)) { st.move = 'strafe'; st.moveUntil = now + rand(0.18, 0.42); st.strafeDir = -st.strafeDir; }
@@ -42,7 +42,8 @@ export function createFight(B, { clearSight, headPoint, chestPoint }, { dropGoal
 
     if (mate) { st.fire = false; st.onFor = 0; if (roomTo(p, strafeLeft[0], strafeLeft[1])) A.wish = strafeLeft; else st.strafeDir = -st.strafeDir; return; } // never through a mate: step out from behind him
     if (!knife && w && S) {
-      if (w.mag === 0) { st.fire = false; const other = preferred(p, lv, true, d); if (other !== p.slot) A.slot = other; else A.reload = true; }
+      if (tooFar && w.mag > 0) { st.fire = false; const other = preferred(p, lv, true, d); if (other !== p.slot) A.slot = other; }
+      else if (w.mag === 0) { st.fire = false; const other = preferred(p, lv, true, d); if (other !== p.slot) A.slot = other; else A.reload = true; }
       else {
         if (sniper && p.scope === 0 && d > 220) { if (!st.scopeAt || now - st.scopeAt > 0.5) { A.alt = !(B.last & BTN.ALT); if (A.alt && !st.scopeAt) st.scopeAt = now; } }
         const scoped = !sniper || p.scope > 0 || d <= 220 || (st.scopeAt && now - st.scopeAt > 0.8);

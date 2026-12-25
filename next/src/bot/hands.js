@@ -3,6 +3,7 @@ import { clamp } from '../shared.js';
 import { dist2d } from './nav.js';
 
 export const SNIPER = /^(awp|ssg08|scout|scar20|g3sg1)$/;
+export const SHOTGUN = /^nova$/, SHOT_RANGE = 520; // farther away a shotgun only makes noise: get closer first
 export const gun = (p, s) => (s === 1 || s === 2 || s === 3 ? p.weapons[s] : null);
 export const hasAmmo = (w) => !!w && (w.mag > 0 || w.reserve > 0);
 export const nadeList = (p) => (Array.isArray(p.weapons[4]) ? p.weapons[4] : []);
@@ -12,6 +13,7 @@ export function preferred(p, lv, fighting, d) {
   if (hasAmmo(a)) {
     if (fighting && a.mag === 0 && b && b.mag > 0 && d < 900) return 2;
     if (fighting && lv >= 2 && SNIPER.test(a.id) && d < 220 && b && b.mag > 0) return 2;
+    if (fighting && lv >= 1 && SHOTGUN.test(a.id) && d > 800 && b && b.mag > 0) return 2;
     return 1;
   }
   if (hasAmmo(b)) return 2;
