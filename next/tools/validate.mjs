@@ -22,7 +22,8 @@ export const EVENTS = {
   step: { id, pos: vec3, mat: str, loud: (v) => v !== undefined }, jump: { id }, land: { id, speed: num },
   throw: { id, kind: str, gid: id }, bounce: { gid: id, pos: vec3, mat: str },
   detonate: { gid: id, kind: KIND, pos: vec3, n: vec3 }, expire: { gid: id }, blind: { id, by: id, dur: num, amount: num },
-  phase: { phase: oneOf(...PHASES), round: int, dur: num }, roundend: { winner: int, reason: oneOf('elim', 'time', 'bomb', 'defuse'), score }, matchend: { winner: int, score },
+  phase: { phase: oneOf(...PHASES), round: int, dur: num }, roundend: { winner: int, reason: oneOf('elim', 'time', 'zone'), score }, matchend: { winner: int, score },
+  zone: { state: oneOf('set', 'open', 'taken', 'contested', 'lost'), team: int, i: id }, spot: { id, by: id, team: oneOf(0, 1), pos: vec3 }, mark: { id, team: oneOf(0, 1), pos: vec3 },
   buy: { id, item: str, cost: num }, chat: { id, text: str },
 };
 
@@ -52,7 +53,7 @@ export function eventProblems(e) {
 }
 
 const PLAYER = {
-  id, team: oneOf(0, 1), name: str, bot: bool, pos: vec3, vel: vec3, yaw: num, pitch: num, onGround: bool, duck: (v) => num(v) && v >= 0 && v <= 1,
+  id, team: oneOf(0, 1), seat: id, name: str, bot: bool, pos: vec3, vel: vec3, yaw: num, pitch: num, onGround: bool, duck: (v) => num(v) && v >= 0 && v <= 1,
   hp: (v) => num(v) && v >= 0 && v <= 100, armor: (v) => num(v) && v >= 0, helmet: bool, alive: bool, money: (v) => num(v) && v >= 0,
   weapons: (w) => !!w && [1, 2, 3].every((s) => w[s] === null || (str(w[s]?.id) && num(w[s].mag) && w[s].mag >= 0 && num(w[s].reserve) && w[s].reserve >= 0)) && Array.isArray(w[4]) && w[4].every(str),
   slot: int, lastSlot: int, punch: nvec(2), scope: oneOf(0, 1, 2), lastCmdSeq: int,
