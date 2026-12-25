@@ -9,7 +9,7 @@ export const DISCLAIMER = ['玩法灵感来自 CS2，非官方作品，与 Valve
 export const mapsFor = (app, rules) => { const all = Object.values(app.MAPS || {}), fit = all.filter((m) => !m.modes || m.modes.includes(rules)); return fit.length ? fit : all; };
 export const mapOf = (app, state) => { const l = mapsFor(app, state.rules); return l.find((m) => m.id === state.map) || l[0]; };
 
-export const logo = () => `<h1 class="fxm-brand" aria-label="${esc(t('对枪', 'FaceOff'))}">${esc(t('对枪', 'FaceOff'))}</h1><span class="fxm-under" aria-hidden="true">${esc(t('FACEOFF', '对枪'))}</span>`;
+export const logo = () => `<h1 class="fxm-brand" aria-label="${esc(t('对枪', 'FaceOff'))}">${esc(t('对枪', 'FaceOff'))}</h1><span class="fxm-under" aria-hidden="true">${esc(t('FACEOFF', '对枪'))}</span>`; // i18n-ok: the other name of the game, on purpose
 // act is an action, or "go:page"
 export const iconBtn = (act, icon, label) => `<button type="button" class="fxm-ib" data-act="${act.split(':')[0]}" data-id="${act.split(':')[1] || ''}" data-f="${act}" title="${esc(label)}" aria-label="${esc(label)}">${ico(icon)}</button>`;
 // the one filled button of a page
