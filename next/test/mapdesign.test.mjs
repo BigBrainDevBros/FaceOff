@@ -27,6 +27,15 @@ for (const map of Object.values(MAPS)) {
       for (const side of [0, 1]) { const list = map.cover.filter((c) => c.zone === z.id && c.side === side); assert.ok(list.length >= 3, `${z.id}: ${list.length} cover spots for team ${side}`); for (const c of list) assert.ok(inside.some((q) => world.visible([c.peek[0][0], c.peek[0][1] + 64, c.peek[0][2]], eye(q, 44))), `${z.id}: cover ${c.pos} does not look into it`); }
     }
   });
+  test(`${map.id}: bots know the same ways on both sides`, () => { // each node and link has its counterpart on the other half, wherever a player can walk there
+    const twin = (p) => (map.twin === 'turn' ? [-p[0], p[1], -p[2]] : [p[0], p[1], -p[2]]), next = N.map(() => []); for (const [i, j, kind] of map.nav.links) { next[i].push(j); if (kind === 'walk') next[j].push(i); }
+    const across = N.map((n) => { const q = twin(n), y = W.floor(q[0], q[2], q[1]); if (y === null || Math.abs(y - q[1]) > 1) return -1; let best = -1; for (const [k, m] of N.entries()) if (Math.abs(m[1] - q[1]) < 1 && flat(m, q) < 24 && (best < 0 || flat(m, q) < flat(N[best], q))) best = k; assert.ok(best >= 0, `no node across from ${n}`); return best; });
+    const way = (a, b, most) => { const cost = new Map([[a, 0]]), open = [a]; while (open.length) { open.sort((x, y) => cost.get(y) - cost.get(x)); const c = open.pop(); if (c === b) return true; for (const t of next[c]) { const l = cost.get(c) + flat(N[c], N[t]); if (l < most && l < (cost.get(t) ?? Infinity)) { cost.set(t, l); open.push(t); } } } return false; };
+    for (const [i, j, kind] of map.nav.links) {
+      const a = across[i], b = across[j]; if (kind !== 'walk' || a < 0 || b < 0 || a === b) continue; const y = W.walk(N[a], N[b]), back = W.walk(N[b], N[a]);
+      if (y !== null && back !== null) assert.ok(way(a, b, flat(N[i], N[j]) * 1.25 + 60), `no link across from ${N[i]} - ${N[j]}`);
+    }
+  });
   test(`${map.id}: at least three ways from start to start`, () => {
     assert.ok(map.routes.length >= 3); const lens = [];
     for (const r of map.routes) {
