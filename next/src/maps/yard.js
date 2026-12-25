@@ -124,6 +124,9 @@ box(-420, -284, 140, 158, -482, 482, 'stone', '#cfc2a4'); ramp(-420, -276, 158, 
 for (const z of [-371, -185.5, 0, 185.5, 371]) prop('arch', -302, 0, z, '+x', { w: 158, h: 140, d: 24, tint: '#d3c6a8' });
 box(-420, -372, 0, 48, 380, 444, 'wood', WOOD, { model: 'crate' }); box(-420, -380, 0, 44, -400, -300, 'wood', '#8f7350', { model: 'bench' });
 clip(-420, -276, 158, 430, -490, 490);
+for (const s of [1, -1]) { // goods set down across the arcade: nobody looks through it, everybody steps out into the court
+  mbox(s, -420, -316, 0, 96, 66, 120, 'wood', WOOD, { model: 'crate' }); mbox(s, -288, -232, 0, 92, 108, 164, 'planks', '#a9835a', { model: 'stack' }); mbox(s, -288, -204, 0, 92, 250, 306, 'wood', '#94714c', { model: 'crate' });
+}
 
 // ---- rail lane --------------------------------------------------------------------------------------------------------
 box(-1100, -996, 0, 48, -560, 560, 'conc', '#bdb5a5', { bevel: 2 }); ramp(-1100, -996, 0, 48, 560, 664, '-z', 'conc', '#b3ab9c'); ramp(-1100, -996, 0, 48, -664, -560, '+z', 'conc', '#b3ab9c');
@@ -133,7 +136,7 @@ box(-798, -700, 0, 100, -530, -290, 'paint', TEAL, { model: 'container' });
 box(-884, -784, 0, 100, 640, 730, 'paint', RUST, { model: 'container' }); box(-748, -700, 0, 48, 592, 640, 'wood', '#94714c', { model: 'crate' });
 box(-940, -820, 0, 42, -800, -776, 'conc', '#c0bab0', { model: 'barrier' }); box(-900, -780, 0, 42, 890, 914, 'conc', '#c0bab0', { model: 'barrier' });
 box(-1100, -1036, 48, 112, -60, 4, 'wood', WOOD, { model: 'crate' }); box(-748, -700, 0, 56, 60, 124, 'wood', '#94714c', { model: 'crate' });
-box(-872, -804, 0, 92, -96, 0, 'planks', '#a9835a', { model: 'stack' }); // sawn timber: splits the lane in the middle
+box(-872, -780, 0, 92, -96, 0, 'planks', '#a9835a', { model: 'stack' }); // sawn timber: splits the lane in the middle
 box(-1100, -1052, 48, 96, 300, 364, 'wood', '#b08e60', { model: 'sacks' }); box(-1100, -1052, 48, 100, -420, -340, 'paint', BLUE, { model: 'barrels' });
 clip(-980, -870, 150, 430, 130, 420); clip(-798, -700, 164, 430, -530, -290);
 box(-1040, -996, 48, 166, -206, -136, 'planks', '#5f7f86', { model: 'booth' }); clip(-1044, -992, 166, 430, -210, -132); // ticket kiosk: breaks the view along the platform edge
@@ -214,7 +217,7 @@ export default {
   id: 'yard', name: { zh: '旧港货场', en: 'Old Harbour Yard' },
   brushes: K.brushes, props: K.props, spawns: [S(1160, 0), S(-1160, Math.PI)],
   sky: 'day', sun: { dir: [0.60, 0.74, 0.30], color: '#ffe7c4', intensity: 4.2 }, lights: [],
-  nav: { nodes: NAV.NAV_NODES, links: NAV.NAV_LINKS }, modes: ['duel', 'duo'],
+  nav: { nodes: NAV.NAV_NODES, links: NAV.NAV_LINKS }, modes: ['duel', 'duo'], twin: 'mirror',
   // one of these opens late in a round; both teams need the same time to each
   zones: [
     { id: 'court', name: { zh: '岗亭', en: 'Customs Booth' }, min: [-240, 0, -150], max: [200, 130, 150] },
@@ -226,7 +229,7 @@ export default {
     { id: 'rail', name: { zh: '铁路', en: 'Rail Lane' }, via: [[-80, 0, 1160], [-560, 0, 1160], [-740, 0, 780], [-750, 0, 0], [-840, 0, -780], [-560, 0, -1160], [-80, 0, -1160]] },
     { id: 'arcade', name: { zh: '小巷和长廊', en: 'Alleys And Arcade' }, via: [[-80, 0, 1160], [-240, 0, 960], [-346, 0, 736], [-352, 0, 0], [-346, 0, -736], [-240, 0, -960], [-80, 0, -1160]] },
     { id: 'court', name: { zh: '中庭', en: 'Court' }, via: [[-80, 0, 1160], [-20, 0, 780], [150, 0, 0], [-20, 0, -780], [-80, 0, -1160]] },
-    { id: 'hall', name: { zh: '仓库', en: 'Warehouse' }, via: [[40, 0, 1160], [440, 0, 1070], [824, 64, 630], [500, 64, 0], [824, 64, -630], [440, 0, -1070], [40, 0, -1160]] },
+    { id: 'hall', name: { zh: '仓库', en: 'Warehouse' }, via: [[40, 0, 1160], [440, 0, 1070], [480, 0, 704], [608, 64, 704], [824, 64, 630], [500, 64, 0], [824, 64, -630], [608, 64, -704], [480, 0, -704], [440, 0, -1070], [40, 0, -1160]] },
   ].map((r) => ({ ...r, pts: (NAV.NAV_ROUTES || {})[r.id] || [] })),
   callouts: [
     area('南出生点', 'South Start', -420, 420, -10, 300, 940, 1236), area('北出生点', 'North Start', -420, 420, -10, 300, -1236, -940),

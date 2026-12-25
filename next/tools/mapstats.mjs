@@ -13,20 +13,27 @@ const CELL = 50, cellOf = (x, z) => `${Math.round(x / CELL)},${Math.round(z / CE
 export function playMatch(map, { seed, level = 2, duo = false, profile = 'casual' }) {
   const sim = createSim({ map, profile, seed, mode: duo ? 'duo' : 'duel' }), bots = new Map(), size = duo ? 2 : 1;
   for (let k = 0; k < size; k++) for (const team of [0, 1]) { const p = sim.addPlayer({ team, name: 'bot', bot: true }); bots.set(p.id, createBot(sim, p.id, level)); }
-  const out = { wins: [0, 0, 0], heat: {}, fights: [], rounds: [], reasons: {}, finished: false }; let live = 0;
+  const out = { wins: [0, 0, 0], heat: {}, fights: [], rounds: [], reasons: {}, meets: [], finished: false }; let live = 0, met = true;
   for (let i = 0; i < 64 * 60 * 25 && !out.finished; i++) {
     const cmds = {}; for (const [id, b] of bots) cmds[id] = b.think();
     for (const e of sim.step(cmds)) {
-      if (e.t === 'phase' && e.phase === 'live') live = sim.time;
+      if (e.t === 'phase' && e.phase === 'live') { live = sim.time; met = false; }
       else if (e.t === 'roundend') { out.wins[e.winner === 0 || e.winner === 1 ? e.winner : 2]++; out.rounds.push(sim.time - live); out.reasons[e.reason] = (out.reasons[e.reason] || 0) + 1; }
       else if (e.t === 'death' && e.by) { const a = sim.players.get(e.by), b = sim.players.get(e.id); if (a && b) out.fights.push([Math.round(Math.hypot(a.pos[0] - b.pos[0], a.pos[2] - b.pos[2])), ...a.pos.map(Math.round), ...b.pos.map(Math.round), a.team]); }
       else if (e.t === 'matchend') out.finished = true;
     }
+    if (i % 8 === 0 && !met) { const alive = [...sim.players.values()].filter((p) => p.alive); if (alive.some((a) => a.team === 0 && alive.some((b) => b.team === 1 && sim.world.visible([a.pos[0], a.pos[1] + 64, a.pos[2]], [b.pos[0], b.pos[1] + 52, b.pos[2]])))) { met = true; out.meets.push(sim.time - live); } }
     if (i % 8 === 0 && sim.rules.state.phase === 'live') for (const p of sim.players.values()) if (p.alive) { const k = cellOf(p.pos[0], p.pos[2]) + ',' + (p.pos[1] > map.upper ? 1 : 0); out.heat[k] = (out.heat[k] || 0) + 1; }
   }
   return out;
 }
 
+/** The earliest moment two players running straight for it can see each other, in seconds, and where. */
+export function firstSight(map, speed = 250) {
+  const world = createWorld(map), pick = (t) => [...flood(map, map.spawns[t][0].pos).values()].filter((s, i) => i % 3 === 0 && s.dist < 2200).sort((a, b) => a.dist - b.dist), A = pick(0), B = pick(1); let best = { t: Infinity };
+  for (const a of A) { if (a.dist / speed >= best.t) break; for (const b of B) { const t = Math.max(a.dist, b.dist) / speed; if (t >= best.t) break; if (world.visible([a.x, a.y + 64, a.z], [b.x, b.y + 52, b.z])) best = { t, from: [a.x, a.y, a.z], to: [b.x, b.y, b.z] }; } }
+  return best;
+}
 /** Sight lines and cover, from every place a player can stand. */
 export function sightStats(map) {
   const world = createWorld(map), spots = [...flood(map, map.spawns[0][0].pos).values()], eye = [], bare = [], DIRS = 48; let longest = { d: 0 }, long = 0, seen = 0, n = 0;
@@ -73,12 +80,13 @@ else if (process.argv[1] && process.argv[1].endsWith('mapstats.mjs')) {
     console.log(`\n${id}: ${map.brushes.length} brushes, ${s.spots.length} spots, ${s.area} million square units`);
     console.log(`  sight: median ${s.median}, 90 % ${s.p90}, 99 % ${s.p99}, longest ${s.longest.d} (${s.longest.from} to ${s.longest.to}); spots with a line over 1500: ${pct(s.long)}; two random spots see each other: ${pct(s.seen)}`);
     console.log(`  no cover within 170: ${pct(s.bare)}, worst [x, z, distance]: ${JSON.stringify(s.holes)}`);
+    const f = firstSight(map); console.log(`  two players running for it see each other after ${f.t.toFixed(1)} s at the earliest (${f.from} to ${f.to})`);
     if (!matches) continue;
     const results = (await Promise.all(Array.from({ length: cores }, (_, k) => new Promise((ok, no) => { const got = [], w = new Worker(new URL(import.meta.url), { workerData: { mapstats: true, id, jobs: jobs.filter((_, i) => i % cores === k) } }); w.on('message', (m) => got.push(m)); w.on('error', no); w.on('exit', () => ok(got)); })))).flat();
-    const wins = [0, 0, 0], heat = {}, fights = results.flatMap((r) => r.fights), rounds = results.flatMap((r) => r.rounds).sort((a, b) => a - b), reasons = {};
+    const wins = [0, 0, 0], heat = {}, fights = results.flatMap((r) => r.fights), meets = results.flatMap((r) => r.meets).sort((a, b) => a - b), rounds = results.flatMap((r) => r.rounds).sort((a, b) => a - b), reasons = {};
     for (const r of results) { r.wins.forEach((v, i) => { wins[i] += v; }); for (const k in r.heat) heat[k] = (heat[k] || 0) + r.heat[k]; for (const k in r.reasons) reasons[k] = (reasons[k] || 0) + r.reasons[k]; }
     const n = wins[0] + wins[1], p = wins[0] / n, total = Object.values(heat).reduce((a, b) => a + b, 0), d = fights.map((f) => f[0]).sort((a, b) => a - b), at = (l, q) => l[Math.min(l.length - 1, Math.floor(l.length * q))];
-    console.log(`  bots ${duo ? '2 v 2' : '1 v 1'} level ${level}: ${matches} matches, ${rounds.length} rounds, side 0 wins ${pct(p)} (+-${(196 * Math.sqrt(p * (1 - p) / n)).toFixed(1)}), undecided ${wins[2]}, round ${at(rounds, 0.5).toFixed(0)} s, ${JSON.stringify(reasons)}`);
+    console.log(`  bots ${duo ? '2 v 2' : '1 v 1'} level ${level}: ${matches} matches, ${rounds.length} rounds, side 0 wins ${pct(p)} (+-${(196 * Math.sqrt(p * (1 - p) / n)).toFixed(1)}), undecided ${wins[2]}, round ${at(rounds, 0.5).toFixed(0)} s, first sight ${at(meets, 0.5).toFixed(1)} s (10 % under ${at(meets, 0.1).toFixed(1)}), ${JSON.stringify(reasons)}`);
     console.log(`  fights: median ${at(d, 0.5)}, 10 % under ${at(d, 0.1)}, 10 % over ${at(d, 0.9)}`);
     const use = (map.callouts || []).map((c) => { let t = 0; for (const k in heat) { const [i, j] = k.split(',').map(Number), x = i * CELL, z = j * CELL; if (x >= c.min[0] && x < c.max[0] && z >= c.min[2] && z < c.max[2]) t += heat[k]; } return [c.name.en, t / total]; });
     console.log(`  time per area: ${use.map(([k, v]) => `${k} ${pct(v)}`).join(', ')}`);
