@@ -1,7 +1,7 @@
 // What makes a map worth playing: fair starts and zones, several ways round, cover for both sides, no line across it all.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { MAPS } from '../src/maps/index.js'; import { createWorld } from '../src/sim/world.js';
-import { createWalker, flood, zonePoints } from '../src/maps/navgen.js';
+import { createWalker, flood, zonePoints } from '../src/maps/navgen.js'; import { initMove, moveStep } from '../src/sim/movement.js'; import { BTN } from '../src/shared.js';
 
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), named = (n) => assert.ok(n && n.zh && n.en, JSON.stringify(n));
 for (const map of Object.values(MAPS)) {
@@ -37,6 +37,18 @@ for (const map of Object.values(MAPS)) {
     // different ground: most of each route lies away from every other one
     for (const a of map.routes) for (const b of map.routes) if (a !== b) { const mid = a.pts.filter((p) => Math.abs(p[2]) < 700 && Math.abs(p[0]) < 5000), far = mid.filter((p) => !b.pts.some((q, i) => i && seg(p, b.pts[i - 1], q) < 90)).length; assert.ok(far / mid.length > 0.4, `${a.id} and ${b.id} share the same ground`); }
     assert.ok(Math.max(...lens) / Math.min(...lens) < 1.7, `route lengths ${lens}`);
+  });
+  test(`${map.id}: time to choose a place before the first shot`, () => { // two players who run straight for it
+    const [A, B] = floods.map((f, t) => [...flood(map, map.spawns[t][0].pos).values()].filter((s, i) => i % 2 === 0 && s.dist < 250 * 2.9)); let open = 0;
+    for (const a of A) for (const b of B) if (world.visible(eye(a), eye(b, 52))) open++;
+    assert.equal(open, 0, `${open} pairs of places see each other within 2.9 s`);
+  });
+  test(`${map.id}: a player can run every route both ways`, () => {
+    for (const r of map.routes) for (const pts of [r.pts, [...r.pts].reverse()]) {
+      const p = { id: 1, pos: [pts[0][0], pts[0][1] + 0.05, pts[0][2]], vel: [0, 0, 0], yaw: 0, pitch: 0, duck: 0, onGround: true }; let k = 1; initMove(p);
+      for (let i = 0; i < 64 * 40 && k < pts.length; i++) { const dx = pts[k][0] - p.pos[0], dz = pts[k][2] - p.pos[2]; if (Math.hypot(dx, dz) < 14) { k++; continue; } p.yaw = Math.atan2(-dx, -dz); moveStep(world, p, { buttons: BTN.FWD, yaw: p.yaw, pitch: 0 }, 250, 1 / 64, []); }
+      assert.equal(k, pts.length, `${r.id}: stuck at ${p.pos.map(Math.round)} on the way to ${pts[k]}`);
+    }
   });
   test(`${map.id}: nobody watches the whole map from one spot`, () => {
     const eyes = cells.filter((_, i) => i % 3 === 0), far = 0.86 * Math.max(...map.spawns[0].flatMap((a) => map.spawns[1].map((b) => flat(a.pos, b.pos)))); let long = 0;
