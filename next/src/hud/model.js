@@ -67,10 +67,24 @@ export function createLedger() {
   };
 }
 
+// why a round ended: [words when it was won, words when it was lost, icon]
 export const REASON = {
-  elim: ['对手被击倒', 'Opponent eliminated', 'elim'], time: ['时间到，剩余血量更多的一方获胜', 'Time ran out, more health left wins', 'time'],
-  bomb: ['目标已摧毁', 'Target destroyed', 'elim'], defuse: ['目标已保住', 'Target secured', 'check'],
+  elim: [['全部击倒', 'All opponents down'], ['全员倒下', 'Nobody left standing'], 'elim'], zone: [['占满据点', 'Point captured'], ['据点被占满', 'Point lost'], 'zoneheld'], time: [['时间到，我们占优', 'Time up, we were ahead'], ['时间到，对面占优', 'Time up, they were ahead'], 'time'],
 };
+// one entry per finished round, seen from `team`: { won: 1 | 0 (drawn) | -1, icon }
+export const roundsFor = (history, team) => history.map((h) => ({ won: h.team < 0 ? 0 : h.team === team ? 1 : -1, icon: (REASON[h.reason] || REASON.elim)[2] }));
+
+// Where a point of the world lies on a picture W x H, measured from its centre; view = { pos, yaw, pitch, fov (horizontal 4:3) }
+export function project(view, W, H, p) {
+  const sy = Math.sin(view.yaw), cy = Math.cos(view.yaw), sp = Math.sin(view.pitch), cp = Math.cos(view.pitch), dx = p[0] - view.pos[0], dy = p[1] - view.pos[1], dz = p[2] - view.pos[2];
+  const flat = -sy * dx - cy * dz, depth = flat * cp + dy * sp, right = cy * dx - sy * dz, up = dy * cp - flat * sp, f = pxPerTan(H, view.fov), front = depth > 1, d = front ? depth : 1;
+  return { x: right / d * f, y: -up / d * f, front, dist: Math.hypot(dx, dy, dz) };
+}
+// The same point pulled onto an ellipse when it is off the picture, so that an arrow can lead there. rx, ry = half axes
+export function keepIn(q, rx, ry) {
+  const x = q.front ? q.x : q.x || 1, y = q.front ? q.y : ry * 2, k = Math.hypot(x / rx, y / ry); // behind the back: along the lower edge
+  return k <= 1 ? { x, y, out: false } : { x: x / k, y: y / k, out: true };
+}
 
 export function calloutAt(map, pos) {
   let best = null, size = Infinity;

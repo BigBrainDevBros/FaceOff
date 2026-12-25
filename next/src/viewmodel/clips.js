@@ -39,9 +39,36 @@ export const RELOAD = {
     rh: [[0, 'right'], [0.6, 'right'], [0.67, 'bolt', 0.01, 0.01, 0.01], [0.7, 'bolt'], [0.895, 'bolt'], [0.96, 'right'], [1, 'right']], bolt: [[0, 0], [0.76, 0], [0.8, 1], [0.815, 1], [0.86, 0], [1, 0]], turn: [[0, 0], [0.71, 0], [0.76, 1], [0.86, 1], [0.89, 0], [1, 0]],
     held: [[0.145, 0.365], [0.365, 0.56]], hits: [[0.16, 'magout', 0.5], [0.535, 'magin', 0.8], [0.8, 'boltback', 0.6], [0.86, 'bolt', 0.7]] } },
 };
-RELOAD.m4a4 = RELOAD.m4a1s = RELOAD.ar; RELOAD.glock = RELOAD.usp = RELOAD.deagle = RELOAD.pistol; RELOAD.awp.empty = RELOAD.awp.full;
-// bolt action after a shot; seconds / 1.3
-export const CYCLE = { gun: [[0, 0, 0, 0, 0, 0, 0], [0.2, 0, 0, 0.004, 0.01, 0, 0], [0.38, -0.045, -0.012, -0.085, 0.03, 0.03, -0.1], [0.52, -0.05, -0.014, -0.1, 0.035, 0.03, -0.13], [0.64, -0.045, -0.012, -0.09, 0.02, 0.03, -0.1], [0.88, -0.003, 0, -0.004, 0, 0, -0.005], [1, 0, 0, 0, 0, 0, 0]], rh: [[0, 'right'], [0.14, 'right'], [0.27, 'bolt', 0.008, 0.008, 0.008], [0.31, 'bolt'], [0.72, 'bolt'], [0.88, 'right'], [1, 'right']], bolt: [[0, 0], [0.42, 0], [0.5, 1], [0.53, 1], [0.62, 0], [1, 0]], turn: [[0, 0], [0.33, 0], [0.42, 1], [0.62, 1], [0.7, 0], [1, 0]], hits: [[0.5, 'boltback', 0.6], [0.62, 'bolt', 0.7]] };
+// a magazine change written from its shape. show: pose that turns the magazine to the eye; out / away: how the magazine leaves the gun and then the view;
+// cock + pull: pose and travel for the charging handle when the gun was empty
+const mul = (a, k) => a.map((v) => v * k), Z6 = [0, 0, 0, 0, 0, 0];
+function swap({ show, out, away, near = [-0.012, -0.01, 0], cock, pull }) {
+  const gun = (ts, tail) => [[0, ...Z6], [ts[0], ...mul(show, 0.5)], [ts[1], ...show], [ts[2], ...mul(show, 0.84)], [ts[3], ...mul(show, 1.07)], ...tail, [1, ...Z6]];
+  const full = { gun: gun([0.11, 0.25, 0.43, 0.61], [[0.8, ...mul(show, 0.36)]]),
+    lh: [[0, 'left'], [0.03, 'left'], [0.14, 'mag', ...near], [0.18, 'mag'], [0.21, 'mag'], [0.27, 'mag', ...out], [0.35, 'mag', ...away], [0.45, 'belt'], [0.48, 'belt'], [0.575, 'mag', ...away.slice(0, 3).map((v) => v * 0.75), ...away.slice(3)], [0.64, 'mag', ...out], [0.7, 'mag'], [0.75, 'mag'], [0.92, 'left'], [1, 'left']],
+    held: [[0.19, 0.465], [0.465, 0.73]], hits: [[0.215, 'magout', 0.55], [0.695, 'magin', 0.95], [0.92, 'grab', 0.3]] };
+  const empty = { gun: gun([0.09, 0.21, 0.36, 0.51], [[0.66, ...cock], [0.8, ...mul(cock, 0.92)], [0.92, ...mul(cock, 0.1)]]),
+    lh: [[0, 'left'], [0.02, 'left'], [0.12, 'mag', ...near], [0.15, 'mag'], [0.175, 'mag'], [0.225, 'mag', ...out], [0.29, 'mag', ...away], [0.375, 'belt'], [0.4, 'belt'], [0.48, 'mag', ...away.slice(0, 3).map((v) => v * 0.75), ...away.slice(3)], [0.535, 'mag', ...out], [0.585, 'mag'], [0.615, 'mag'], [0.7, 'over', -0.03, 0.02, -0.01], [0.74, 'over'], [0.76, 'over'], [0.81, 'over', 0, 0, pull], [0.85, 'over', -0.03, 0.02, pull * 0.6], [0.96, 'left'], [1, 'left']],
+    bolt: [[0, 0], [0.76, 0], [0.81, 1], [0.822, 0], [1, 0]], held: [[0.16, 0.39], [0.39, 0.605]], hits: [[0.18, 'magout', 0.55], [0.58, 'magin', 0.95], [0.808, 'boltback', 0.4], [0.822, 'bolt', 0.8], [0.96, 'grab', 0.3]] };
+  return { full, empty };
+}
+RELOAD.mac10 = swap({ show: [-0.05, 0.102, -0.02, 0.34, 0.2, -0.5], out: [0, -0.13, 0.008], away: [-0.05, -0.23, 0.03, 0.2, 0.2, 0.2], cock: [-0.03, -0.01, -0.04, -0.02, 0.1, -0.06], pull: 0.05 });
+RELOAD.ump45 = swap({ show: [-0.045, 0.078, -0.01, 0.28, 0.18, -0.5], out: [0, -0.12, 0], away: [-0.05, -0.23, 0.02, 0.2, 0.2, 0.2], cock: [-0.02, 0.012, 0.01, 0.06, 0.16, 0.12], pull: 0.055 });
+RELOAD.famas = swap({ show: [-0.05, 0.112, -0.11, 0.42, 0.26, -0.56], out: [0, -0.09, 0], away: [-0.06, -0.2, 0.0, 0.2, 0.2, 0.2], cock: [-0.02, 0.0, -0.02, 0.05, 0.14, 0.08], pull: 0.06 });
+RELOAD.p90 = swap({ show: [-0.03, -0.012, -0.03, -0.06, 0.16, -0.24], out: [-0.012, 0.045, 0.03, 0.22, 0, 0.1], away: [-0.13, 0.03, 0.05, 0.3, 0.3, 0.5], near: [-0.01, 0.03, 0], cock: [-0.02, 0.012, 0.01, 0.05, 0.16, 0.1], pull: 0.045 });
+RELOAD.m4a4 = RELOAD.m4a1s = RELOAD.ar; RELOAD.glock = RELOAD.usp = RELOAD.deagle = RELOAD.p250 = RELOAD.pistol; RELOAD.awp.empty = RELOAD.awp.full; RELOAD.ssg08 = RELOAD.awp; RELOAD.galil = RELOAD.ak47;
+// one shell per clip: from the holder on the side, under the receiver, into the tube. `hold` is a pose kept between shells.
+const shell = { hold: [-0.022, 0.034, 0.0, 0.16, 0.1, 0.42], soft: true, gun: [[0, ...Z6], [0.3, 0.003, -0.003, 0.0, -0.02, 0, 0.05], [0.62, 0, 0.006, 0, 0.03, 0, -0.02], [0.78, 0, 0.002, -0.006, 0.012, 0, 0], [1, ...Z6]],
+  lh: [[0, 'side', -0.03, -0.045, 0], [0.17, 'side'], [0.24, 'side'], [0.42, 'mag', -0.03, -0.075, 0.035], [0.56, 'mag', 0, -0.045, 0.02], [0.72, 'mag', 0, -0.022, 0], [0.78, 'mag', 0, -0.022, -0.008], [1, 'side', -0.03, -0.045, 0]], held: [[0.24, 0.76]], hits: [[0.72, 'shell', 0.7]] };
+RELOAD.nova = { full: shell, empty: shell };
+// bolt action after a shot
+const TURNBOLT = { gun: [[0, 0, 0, 0, 0, 0, 0], [0.2, 0, 0, 0.004, 0.01, 0, 0], [0.38, -0.045, -0.012, -0.085, 0.03, 0.03, -0.1], [0.52, -0.05, -0.014, -0.1, 0.035, 0.03, -0.13], [0.64, -0.045, -0.012, -0.09, 0.02, 0.03, -0.1], [0.88, -0.003, 0, -0.004, 0, 0, -0.005], [1, 0, 0, 0, 0, 0, 0]], rh: [[0, 'right'], [0.14, 'right'], [0.27, 'bolt', 0.008, 0.008, 0.008], [0.31, 'bolt'], [0.72, 'bolt'], [0.88, 'right'], [1, 'right']], bolt: [[0, 0], [0.42, 0], [0.5, 1], [0.53, 1], [0.62, 0], [1, 0]], turn: [[0, 0], [0.33, 0], [0.42, 1], [0.62, 1], [0.7, 0], [1, 0]], hits: [[0.5, 'boltback', 0.6], [0.62, 'bolt', 0.7]] };
+// pump: the support hand rides the fore-end back and forth
+const P = 0.082, PUMP = { gun: [[0, ...Z6], [0.24, 0, 0, 0.004, 0.02, 0, 0], [0.42, -0.006, -0.01, 0.022, 0.05, 0.02, -0.07], [0.6, -0.004, -0.006, -0.008, -0.03, 0.01, -0.04], [0.8, 0, 0.001, 0, 0.004, 0, 0], [1, ...Z6]], lh: [[0, 'left'], [0.26, 'left'], [0.42, 'left', 0, 0, P], [0.47, 'left', 0, 0, P], [0.62, 'left'], [1, 'left']], bolt: [[0, 0], [0.26, 0], [0.42, 1], [0.47, 1], [0.62, 0], [1, 0]], hits: [[0.42, 'boltback', 0.7], [0.62, 'bolt', 0.8]] };
+// what the hands do between two shots, per gun
+export const CYCLE = { awp: { ...TURNBOLT, dur: 1.3 }, ssg08: { ...TURNBOLT, dur: 1.12 }, nova: { ...PUMP, dur: 0.82 } };
+// guns whose charging handle stays still while they fire
+export const STILL = new Set(['m4a4', 'm4a1s', 'ump45', 'p90', 'famas', 'awp', 'ssg08', 'nova']);
 // draws: the weapon swings up from below, the support hand arrives late; `hits` settle it
 export const DRAW = {
   rifle: { gun: [[0, 0.03, -0.24, 0.1, -0.75, 0.25, 0.5], [0.3, 0.008, -0.055, 0.03, -0.12, 0.08, 0.16], [0.52, -0.002, 0.007, 0, 0.05, 0.0, -0.03], [0.75, 0, -0.001, 0, -0.005, 0, 0.004], [1, 0, 0, 0, 0, 0, 0]], lh: [[0, 'belt'], [0.12, 'belt'], [0.42, 'left', -0.03, -0.04, 0.03], [0.56, 'left'], [1, 'left']], hits: [[0.54, 'grab', 0.5]] },
@@ -66,8 +93,10 @@ export const POSE = {
   ak47: { ...base, kick: [0.03, 0.046, 0.022, 0.03] }, m4a4: { ...base, p: [0.121, -0.148, -0.36], kick: [0.023, 0.034, 0.016, 0.02], freq: 5.8 }, m4a1s: { ...base, p: [0.121, -0.148, -0.36], kick: [0.018, 0.028, 0.012, 0.014], freq: 5.6 },
   awp: { ...base, p: [0.122, -0.158, -0.36], kick: [0.075, 0.14, 0.02, 0.05], freq: 2.8, damp: 0.7 }, mp9: { ...base, p: [0.115, -0.136, -0.4], kick: [0.016, 0.024, 0.016, 0.02], freq: 6.6 },
   deagle: { ...base, p: [0.094, -0.116, -0.45], r: [0.02, 0.125, -0.03], kick: [0.05, 0.3, 0.03, 0.06], freq: 3.2, damp: 0.6 }, glock: { ...base, p: [0.094, -0.113, -0.45], r: [0.02, 0.125, -0.03], kick: [0.03, 0.13, 0.02, 0.03], freq: 4.6 }, usp: { ...base, p: [0.094, -0.115, -0.445], r: [0.02, 0.125, -0.03], kick: [0.028, 0.12, 0.018, 0.03], freq: 4.6 },
+  p250: { ...base, p: [0.094, -0.115, -0.45], r: [0.02, 0.125, -0.03], kick: [0.032, 0.15, 0.022, 0.035], freq: 4.4 }, mac10: { ...base, p: [0.112, -0.142, -0.39], kick: [0.019, 0.03, 0.026, 0.034], freq: 6.8 }, ump45: { ...base, p: [0.118, -0.142, -0.37], kick: [0.024, 0.03, 0.014, 0.018], freq: 5.2 }, p90: { ...base, p: [0.116, -0.15, -0.34], kick: [0.013, 0.018, 0.01, 0.014], freq: 6.8 },
+  nova: { ...base, p: [0.122, -0.15, -0.36], kick: [0.07, 0.16, 0.024, 0.05], freq: 3.2, damp: 0.66 }, galil: { ...base, kick: [0.026, 0.038, 0.02, 0.026] }, famas: { ...base, p: [0.12, -0.156, -0.36], kick: [0.021, 0.034, 0.014, 0.018], freq: 6 }, ssg08: { ...base, p: [0.122, -0.158, -0.36], kick: [0.055, 0.1, 0.018, 0.04], freq: 3.4, damp: 0.7 },
   knife: { ...base, p: [0.125, -0.13, -0.36], q: 'knife' }, he: { ...base, p: [0.125, -0.115, -0.4], r: [0.1, 0.15, -0.12] }, flash: { ...base, p: [0.125, -0.125, -0.4], r: [0.1, 0.15, -0.12] }, smoke: { ...base, p: [0.125, -0.125, -0.4], r: [0.1, 0.15, -0.12] }, fire: { ...base, p: [0.13, -0.125, -0.42], r: [0.05, 0.15, -0.16] },
 };
-export const familyOf = (id) => (id === 'knife' ? 'knife' : POSE[id] && ['he', 'flash', 'smoke', 'fire'].includes(id) ? 'grenade' : ['glock', 'usp', 'deagle'].includes(id) ? 'pistol' : 'rifle');
+export const familyOf = (id) => (id === 'knife' ? 'knife' : POSE[id] && ['he', 'flash', 'smoke', 'fire'].includes(id) ? 'grenade' : ['glock', 'usp', 'deagle', 'p250'].includes(id) ? 'pistol' : 'rifle');
 // moments for sound: marks(weapon, empty) -> [[fraction of ev.dur, 'magout'|'magin'|'boltback'|'bolt'|'tap'|'grab']...]
 export const marks = (id, empty) => { const r = RELOAD[id]; return r ? r[empty ? 'empty' : 'full'].hits.map((h) => [h[0], h[1]]) : []; };

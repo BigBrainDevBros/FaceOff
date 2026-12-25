@@ -60,6 +60,26 @@ export const ICONS = {
   edit: S(P('M4 20l1-4.500L16.500 4 20 7.500 8.500 19zM14 6.500 17.500 10')), search: S('<circle cx="10.500" cy="10.500" r="6.500"/>' + P('M15.500 15.500 20.500 20.500')),
   chat: S(P('M4 5h16v11H10l-4.500 4v-4H4z')), map: S(P('M3.500 6 9 4l6 2 5.500-2v14L15 20l-6-2-5.500 2zM9 4v14M15 6v14')),
   chart: S(P('M4 4v16h16M8 16v-4M12 16V8M16 16v-6')), home: S(P('M4 11 12 4l8 7v9h-5.500v-5.500h-5V20H4z')), globe: S('<circle cx="12" cy="12" r="8.500"/>' + P('M3.500 12h17M12 3.500c2.500 2.300 3.700 5.200 3.700 8.500s-1.200 6.200-3.700 8.500c-2.500-2.300-3.700-5.200-3.700-8.500S9.500 5.800 12 3.500z')),
+  // match and lobby
+  duel: F('<circle cx="6.500" cy="7" r="2.800"/><circle cx="17.500" cy="7" r="2.800"/>' + P('M1.800 20v-4.500c0-2.500 1.700-4 4.700-4 1.700 0 3 .5 3.800 1.400L8.300 20zM22.200 20v-4.500c0-2.500-1.700-4-4.700-4-1.700 0-3 .5-3.800 1.400l2 7.100z')) + S(P('M12.600 9.500l-1.200 5'), 1.500),
+  duo: F('<circle cx="4.300" cy="8.700" r="2.100"/><circle cx="8.700" cy="6.300" r="2.400"/><circle cx="15.300" cy="6.300" r="2.400"/><circle cx="19.700" cy="8.700" r="2.100"/>' + P('M6.200 20v-7.200c0-1.900 1-2.900 2.800-2.900 1.200 0 1.900.4 2.400 1.200L10.400 20zM17.800 20v-7.200c0-1.900-1-2.900-2.800-2.900-1.200 0-1.900.4-2.400 1.200l1 8.900zM1 20v-5c0-1.800 1.200-2.900 3.200-2.900.4 0 .7 0 1 .1V20zM23 20v-5c0-1.800-1.200-2.900-3.200-2.900-.4 0-.7 0-1 .1V20z')),
+  sliders: S(P('M3.500 7h9M17.500 7h3M3.500 17h3M11.500 17h9') + '<circle cx="15" cy="7" r="2.500"/><circle cx="9" cy="17" r="2.500"/>'),
+  door: S(P('M5.500 20.500V3.500h10v17M3 20.500h18M15.500 6.500h3v14')) + F('<circle cx="12.700" cy="12.500" r="1.100"/>'),
+  enter: S(P('M10 4h8.500v16H10M3 12h10.500M10 8.500l3.500 3.500-3.500 3.500')),
+  crown: F(P('M3 7.500l4.700 3.700L12 4.500l4.300 6.700L21 7.500 19.300 17H4.700zM4.700 18.500h14.600v2H4.700z')),
+  cutoff: S(P('M9.500 14.500l-1 1a3.500 3.500 0 0 1-5-5l1.700-1.700M14.500 9.500l1-1a3.500 3.500 0 0 1 5 5l-1.700 1.700M9 4v2.500M4 9h.01M15 20v-2.500M20 15h.01')),
+  gift: S('<rect x="4" y="11" width="16" height="9.500" rx="1"/>' + P('M3 7.500h18V11H3zM12 7.500v13M12 7.500C9.500 7.500 7 6.700 7 4.900 7 3.700 7.900 3 9 3c2 0 3 2.500 3 4.500zM12 7.500c2.500 0 5-.8 5-2.600C17 3.700 16.100 3 15 3c-2 0-3 2.500-3 4.500z')),
+  mark: F(P('M12 21.500 6.200 13a7 7 0 1 1 11.600 0zM12 6.300 9.200 9.100l2.800 2.800 2.800-2.800z').replace('<path', '<path fill-rule="evenodd"')),
+  eye: S(P('M3 12s3.300-5.500 9-5.500S21 12 21 12s-3.300 5.500-9 5.500S3 12 3 12z') + '<circle cx="12" cy="12" r="2.600"/>'),
+  cart: S(P('M2 3.500h3l2.600 11.500h10.900l2.500-8.500H6')) + F('<circle cx="9" cy="19.300" r="1.700"/><circle cx="16.800" cy="19.300" r="1.700"/>'),
+  classic: S(P('M8 7h8a5.500 5.500 0 0 1 5.400 6.500l-.6 3a2.300 2.300 0 0 1-4.200.8L15 15H9l-1.600 2.300a2.300 2.300 0 0 1-4.200-.8l-.6-3A5.500 5.500 0 0 1 8 7zM8 9.500v3M6.500 11h3')) + F('<circle cx="15.500" cy="12" r="1"/><circle cx="17.700" cy="10" r="1"/>'),
+  undo: S(P('M8.500 5 4 9.500 8.500 14M4.500 9.500H14a5 5 0 0 1 0 10h-4')),
+  back: S(P('M10.500 5 3.500 12l7 7M4 12h16.500'), 2),
+  // the hold zone of 2v2
+  zoneclosed: `<g opacity=".7">${S('<circle cx="12" cy="12" r="8.500" stroke-dasharray="2.200 3.100"/>')}</g>` + S('<rect x="8.500" y="11.300" width="7" height="5.200" rx=".8"/>' + P('M10 11.300V9.800a2 2 0 0 1 4 0v1.500'), 1.500),
+  zone: S('<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="3.600"/>') + F('<circle cx="12" cy="12" r="1.300"/>'),
+  zoneheld: S('<circle cx="12" cy="12" r="9"/>') + F(P('M12 5.500a6.500 6.500 0 1 1 0 13 6.500 6.500 0 0 1 0-13z')),
+  zonefight: S(P('M12 3.500a8.500 8.500 0 0 0 0 17M12 3.500a8.500 8.500 0 0 1 0 17') + P('M12.800 7.500 9.500 12.500h5l-3.300 4.500'), 1.800),
   // fallback weapon silhouettes for the feed and the weapon list while the model icons are not available
   rifle: F(P('M1 10.500h5l1.500-1.300h7V10H23v1.500h-8.500v1.300h-2.300l1 4.200h-2.600l-1.300-4.200H7.500L6 16.500H3.500l.6-3.500L1 14.500z')),
   sniper: F(P('M1 11.500h5L7.500 10h3V8.700H9V7h7v1.700h-1.700V10H23v1.300H13l-.5 1.500H9L7.500 16H5l1-3-5 1.500z')),
@@ -68,7 +88,7 @@ export const ICONS = {
   pistol: F(P('M4 7.500h16v4h-7.500l-.6 2H9.700L8.500 18.500H4.700l1.400-6L4 11.500z')),
   knife: F(P('M2.500 15.800 15 7.500c2.300-1.500 4.500-2 6.500-1.700-.8 2.500-2.800 4.700-6 6.200l-5.700 2.700-.8-1L4 17.700c-.8.5-2.300-1.400-1.500-1.900z')),
 };
-const ALIAS = { head: 'headshot', hs: 'headshot', wall: 'wallbang', gear: 'settings', heal: 'health', hegrenade: 'he', flashbang: 'flash', smokegrenade: 'smoke', molotov: 'fire', incgrenade: 'fire', incendiary: 'fire', ping: 'signal', arrow: 'right', x: 'close', armour: 'armor', headshotkill: 'headshot' };
+const ALIAS = { lang: 'globe', host: 'crown', lost: 'cutoff', watch: 'eye', head: 'headshot', hs: 'headshot', wall: 'wallbang', gear: 'settings', heal: 'health', hegrenade: 'he', flashbang: 'flash', smokegrenade: 'smoke', molotov: 'fire', incgrenade: 'fire', incendiary: 'fire', ping: 'signal', arrow: 'right', x: 'close', armour: 'armor', headshotkill: 'headshot' };
 export function icon(name, cls = '') {
   const b = ICONS[name] || ICONS[ALIAS[name]] || ICONS.info;
   return `<svg viewBox="0 0 24 24" aria-hidden="true"${cls ? ` class="${cls}"` : ''}>${b}</svg>`;

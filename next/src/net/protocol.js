@@ -3,11 +3,16 @@ import { TICK, clamp } from '../shared.js';
 import { WEAPONS } from '../sim/weapons.js';
 import { Writer, dictionary, hash } from './codec.js';
 
-export const VERSION = 1;
+export const VERSION = 2;
 /** Same build and same map on both sides, otherwise prediction cannot work. */
 export const buildTag = (map) => hash([VERSION, dictionary, JSON.stringify(WEAPONS), JSON.stringify(map.brushes), JSON.stringify(map.spawns)].join('|'));
 export const PKT = { CMD: 1, SNAP: 2 };
-export const LIMIT = { late: 12, ahead: 128, perTick: 4, resend: 10, tail: 8, silent: 2000, grace: 15000 }; // ticks, ticks, commands, commands, ticks, ms, ms
+export const LIMIT = {
+  late: 16, ahead: 128, tail: 8, // ticks: a command is waited for, may come early, still counts after its player died
+  perTick: 4, resend: 5, // commands: run per tick when catching up; repeated in every packet at the least
+  silent: 2000, grace: 15000, away: 12000, drive: 1200, // ms: silence before a duel stops, time to come back, the same after the page was closed or reloaded, silence before a bot takes over in 2v2
+  pauses: 3, pauseTime: 45000, // a duel waits for one guest this often and this long in all, then it goes on without waiting
+};
 const f32 = Math.fround, PITCH = 89 * Math.PI / 180, wrap = (a) => (Math.abs(a) > 64 ? Math.atan2(Math.sin(a), Math.cos(a)) : a), num = (v, d) => (Number.isFinite(v) ? v : d);
 
 /** The command exactly as it arrives on the other side. The guest predicts with this form, so nothing is lost by sending it. */

@@ -23,13 +23,14 @@ const toHtml = (r) => {
   if (r.toDataURL) return `<img alt="" src="${r.toDataURL()}">`;
   return toHtml(r.svg || r.url || r.src || r.canvas);
 };
-export function weaponIcon(id) {
-  if (cache.has(id)) return cache.get(id);
+/** big = for a picture several hundred pixels wide */
+export function weaponIcon(id, big = false) {
+  const key = big ? `${id}+` : id; if (cache.has(key)) return cache.get(key);
   let h = '';
   if (renderIcon && !isNade(id)) try {
-    const r = renderIcon(id);
-    if (r && r.then) r.then((x) => { const v = toHtml(x); if (v) { cache.set(id, v); changed(); } }).catch(() => {}); else h = toHtml(r);
+    const r = renderIcon(id, big ? { w: 768, h: 288 } : undefined);
+    if (r && r.then) r.then((x) => { const v = toHtml(x); if (v) { cache.set(key, v); changed(); } }).catch(() => {}); else h = toHtml(r);
   } catch (e) { console.warn('weapon icon', id, e); }
-  h = h || fallback(id); cache.set(id, h); return h;
+  h = h || fallback(id); cache.set(key, h); return h;
 }
 export function weaponName(id) { const w = WEAPONS[id] || (GRENADES && GRENADES[id]); return w && w.name ? tt(w.name) : id || ''; }

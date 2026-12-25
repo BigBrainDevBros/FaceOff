@@ -5,6 +5,7 @@ import { SR, SOUNDS, variants, render, gunSpec, gunshot, gunTail, fireLoop } fro
 import { MATERIALS, U, clamp, dirFrom, eyeHeight } from '../shared.js';
 import { statsFor } from '../sim/weapons.js';
 import { kindOfWeapon } from '../hud/weaponicon.js';
+import { marks, CYCLE } from '../viewmodel/clips.js';
 
 const MAX_VOICES = 44, STEP_RANGE = 1300, SPEED = 13500; // units per second: sound travels, a far shot arrives late
 export const stepGain = (d) => Math.pow(clamp(1 - d / STEP_RANGE, 0, 1), 1.2);
@@ -14,11 +15,14 @@ export function passBy(from, end, ear) {
   const v = [end[0] - from[0], end[1] - from[1], end[2] - from[2]], l2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2] || 1, k = ((ear[0] - from[0]) * v[0] + (ear[1] - from[1]) * v[1] + (ear[2] - from[2]) * v[2]) / l2, c = clamp(k, 0, 1), pos = [from[0] + v[0] * c, from[1] + v[1] * c, from[2] + v[2] * c];
   return { d: Math.hypot(pos[0] - ear[0], pos[1] - ear[1], pos[2] - ear[2]), k, pos };
 }
-// what a reload sounds like: [sound, when 0..1 of its duration, level]
-const RELOAD = {
-  rifle: [['cloth', 0.02, 0.8], ['magout', 0.2, 1], ['magin', 0.56, 1], ['bolt', 0.8, 1]], smg: [['cloth', 0.02, 0.8], ['magout', 0.2, 0.9], ['magin', 0.55, 1], ['bolt', 0.79, 0.9]],
-  pistol: [['magout', 0.18, 0.8], ['magin', 0.55, 0.95], ['slide', 0.8, 1]], sniper: [['cloth', 0.02, 0.9], ['magout', 0.2, 1], ['magin', 0.52, 1], ['boltback', 0.7, 1], ['boltfwd', 0.83, 1]], shotgun: [['shell', 0.35, 1]], knife: [],
-};
+// What a reload sounds like: the moments come from the hand clips, so sound and picture agree. [sound, how long it runs before its loudest click, level]
+const FOLEY = { magout: ['magout', 0.01, 0.95], magin: ['magin', 0.036, 1], tap: ['magin', 0.036, 0.45], grab: ['cloth', 0.03, 0.6], shell: ['shell', 0.02, 1], bolt: ['bolt', 0.105, 1], boltback: ['boltback', 0.1, 1] };
+/** -> [[sound, seconds from the start, level]...] for a reload of `dur` seconds; `empty`: the gun has to be cocked as well. */
+export function reloadSounds(id, kind, empty, dur) {
+  const out = kind === 'shotgun' || kind === 'knife' ? [] : [['cloth', 0.02 * dur, 0.8]];
+  for (const [k, m] of marks(id, empty)) { if (m === 'boltback' && kind !== 'sniper') continue; let [n, lead, level] = FOLEY[m] || []; if (!n) continue; if (m === 'bolt') { if (kind === 'pistol') n = 'slide', lead = 0.07; else if (kind === 'sniper') n = 'boltfwd', lead = 0.075; } out.push([n, Math.max(0, k * dur - lead), level]); }
+  return out;
+}
 
 export function createAudio(settings, makeCtx) {
   let C = null, master, fx, muffle, uiBus, musicBus, ear = { pos: [0, 0, 0], yaw: 0 }, seenAt = -1e9, auto = true;
@@ -109,7 +113,7 @@ export function createAudio(settings, makeCtx) {
       if (!hitMe && m.d < 90 && m.k > 0.05 && ctx.me.alive) play(pick('whizz'), { pos: m.d < 6 ? undefined : m.pos, gain: 0.85 * (1 - m.d / 100), prio: 2, rate: 0.9 + Math.random() * 0.2, group: 'whizz', max: 3 });
     }
     let n = 0; for (const i of e.impacts || []) { if (i.player || i.exit || n > 2) continue; n++; const m = MATERIALS[i.mat] || {}; world(ctx, 'hit-' + (SOUNDS['hit-' + m.decal] ? m.decal : 'stone'), i.pos, near(1500, 2), { level: 0.7, group: 'impact', max: 8, prio: 0, late: true }); }
-    if (kind === 'sniper' && e.weapon !== 'g3sg1' && e.weapon !== 'scar20') { const o = { level: 0.8, prio: 1, up: 50 }; later(e.id, [by(ctx, e.id, 'boltback', near(700), { ...o, delay: 0.42 }), by(ctx, e.id, 'boltfwd', near(700), { ...o, delay: 0.76 })]); }
+    if (kind === 'sniper' && e.weapon !== 'g3sg1' && e.weapon !== 'scar20') { const o = { level: 0.8, prio: 1, up: 50 }, k = CYCLE[e.weapon] ? CYCLE[e.weapon].dur / CYCLE.awp.dur : 1; later(e.id, [by(ctx, e.id, 'boltback', near(700), { ...o, delay: 0.42 * k }), by(ctx, e.id, 'boltfwd', near(700), { ...o, delay: 0.76 * k })]); }
     if (kind === 'shotgun' && !/xm/.test(e.weapon)) later(e.id, [by(ctx, e.id, 'pump', near(700), { level: 0.9, delay: 0.32 })]);
   }
 
@@ -126,7 +130,7 @@ export function createAudio(settings, makeCtx) {
     switch (e.t) {
       case 'shot': return void shot(e, ctx);
       case 'dryfire': return void by(ctx, e.id, 'dry', near(500), { own: 1, level: 0.9 });
-      case 'reload': { const w = statsFor(e.weapon, ctx.profile), kind = kindOfWeapon(e.weapon), steps = RELOAD[kind] || RELOAD.rifle, d = e.dur || (w && w.reload) || 2; return void later(e.id, steps.map(([n, k, l]) => by(ctx, e.id, n, near(900, 1.3), { delay: k * d, level: l, own: 0.55, prio: own ? 1 : 2, up: 48 }))); }
+      case 'reload': { const w = statsFor(e.weapon, ctx.profile), held = own && ctx.me.weapons && ctx.me.weapons[ctx.me.slot], d = e.dur || (w && w.reload) || 2; return void later(e.id, reloadSounds(e.weapon, kindOfWeapon(e.weapon), !!held && held.mag === 0, d).map(([n, t, l]) => by(ctx, e.id, n, near(900, 1.3), { delay: t, level: l, own: 0.55, prio: own ? 1 : 2, up: 48 }))); }
       case 'reloadcancel': return void cancel(e.id);
       case 'draw': cancel(e.id); prepareGun(e.weapon); return void by(ctx, e.id, kindOfWeapon(e.weapon) === 'knife' ? 'knifedraw' : 'draw', near(600), { level: 0.9 });
       case 'scope': return void by(ctx, e.id, 'scope', near(350), { level: e.level ? 1 : 0.7 });

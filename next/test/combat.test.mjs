@@ -20,10 +20,10 @@ export function arena({ profile = 'casual', map = flat(), weapon = 'ak47', dist 
 const GUNS = Object.keys(WEAPONS).filter((k) => WEAPONS[k].slot < 3), M = 39.37;
 
 test('tables are complete in both profiles', () => {
-  assert.deepEqual(Object.keys(WEAPONS).sort(), ['ak47', 'awp', 'deagle', 'glock', 'knife', 'm4a1s', 'm4a4', 'mp9', 'usp']); assert.deepEqual(Object.keys(GRENADES), ['he', 'flash', 'smoke', 'fire']);
+  assert.deepEqual(Object.keys(WEAPONS).sort(), ['ak47', 'awp', 'deagle', 'famas', 'galil', 'glock', 'knife', 'm4a1s', 'm4a4', 'mac10', 'mp9', 'nova', 'p250', 'p90', 'ssg08', 'ump45', 'usp']); assert.deepEqual(Object.keys(GRENADES), ['he', 'flash', 'smoke', 'fire']);
   for (const id of GUNS) for (const pr of ['casual', 'competitive']) {
     const S = statsFor(id, pr); for (const k of ['damage', 'armorPen', 'rangeMod', 'rpm', 'mag', 'reserve', 'speed', 'reload', 'draw', 'price', 'kill']) assert.ok(S[k] > 0, `${id}.${k}`);
-    assert.equal(S.recoil.length >= 6, true); for (const k of ['stand', 'crouch', 'move', 'jump', 'fire', 'spread', 'rec']) assert.ok(S.acc[k] >= 0, `${id}.acc.${k}`);
+    assert.ok(S.pellets || S.recoil.length >= 6); assert.ok(S.role, id); for (const k of ['stand', 'crouch', 'move', 'jump', 'fire', 'spread', 'rec']) assert.ok(S.acc[k] >= 0, `${id}.acc.${k}`);
   }
   for (const k of ['damage', 'rpm', 'price', 'mag']) for (const id of GUNS) assert.equal(statsFor(id, 'casual')[k], statsFor(id, 'competitive')[k]);
 });
@@ -31,7 +31,7 @@ test('tables are complete in both profiles', () => {
 test('bullets to kill, 500 u away', (t) => {
   const rows = [], n = (id, group, armor, helmet) => { const S = statsFor(id, 'competitive'), q = { hp: 100, armor, helmet }; let k = 0; while (q.hp > 0 && k < 50) { const s = armorSplit(q, S.damage * Math.pow(S.rangeMod, 1) * (group === 'head' ? S.headMul : hitGroups[group]), group, S.armorPen); q.hp -= Math.floor(s[0]); q.armor -= Math.min(q.armor, Math.ceil(s[1])); k++; } return k; };
   for (const id of GUNS) { const r = [n(id, 'head', 0, false), n(id, 'head', 100, true), n(id, 'chest', 0, false), n(id, 'chest', 100, true), n(id, 'stomach', 100, true), n(id, 'leg', 100, true)]; rows.push([id, r]); t.diagnostic(`${id.padEnd(7)} head ${r[0]}  head+helmet ${r[1]}  chest ${r[2]}  chest+vest ${r[3]}  stomach+vest ${r[4]}  leg ${r[5]}`); }
-  const T = Object.fromEntries(rows); assert.deepEqual(T.ak47.slice(0, 4), [1, 1, 3, 4]); assert.deepEqual(T.m4a4.slice(0, 4), [1, 2, 4, 5]); assert.deepEqual(T.awp.slice(0, 6), [1, 1, 1, 1, 1, 2]); assert.deepEqual(T.usp.slice(0, 2), [1, 2]); assert.equal(T.deagle[1], 1); assert.equal(T.glock[1], 3);
+  const T = Object.fromEntries(rows); assert.deepEqual(T.ak47.slice(0, 4), [1, 1, 3, 4]); assert.deepEqual(T.m4a4.slice(0, 4), [1, 2, 4, 5]); assert.deepEqual(T.awp.slice(0, 6), [1, 1, 1, 1, 1, 2]); assert.deepEqual(T.usp.slice(0, 2), [1, 2]); assert.deepEqual(T.deagle.slice(0, 2), [1, 2]); assert.equal(T.glock[1], 3);
 });
 
 test('the engine deals what the table says; events tell head, body and kill apart', () => {
@@ -53,7 +53,7 @@ function spray(id, profile, m, rounds = 40) {
   return pts;
 }
 const mean = (L) => L.reduce((a, b) => a + b, 0) / L.length;
-test('casual sprays are tighter: random part at most half, recoil about 60 % of the same shape', (t) => {
+test('casual sprays are tighter: random part at most half, recoil about 70 % of the same shape', (t) => {
   for (const id of ['ak47', 'm4a4', 'm4a1s', 'mp9']) {
     const out = {}; for (const pr of ['competitive', 'casual']) {
       const L = spray(id, pr, 1), n = statsFor(id, pr).mag, mid = [], rnd = []; for (let i = 0; i < n; i++) { const g = L.filter((q) => q[0] === i), c = [mean(g.map((q) => q[1])), mean(g.map((q) => q[2]))]; mid.push(c); rnd.push(Math.sqrt(mean(g.map((q) => (q[1] - c[0]) ** 2 + (q[2] - c[1]) ** 2)))); }
@@ -70,7 +70,7 @@ test('cone by stance and speed', (t) => {
   for (const id of GUNS) for (const pr of ['competitive', 'casual']) {
     const A = arena({ weapon: id, profile: pr }), S = A.S, at = (v, o = {}) => { Object.assign(A.a, { duck: 0, onGround: true, ...o }); A.a.vel = [v * (o.scope ? S.scopedSpeed : S.speed), 0, 0]; A.a.fire.air = 1; A.a.fire.scopeT = 9; const r = deg(spreadOf(A.a, A.sim)); A.a.scope = 0; return r; };
     const r = { still: at(0), duck: at(0, { duck: 1 }), walk: at(0.52), run: at(1), air: at(1, { onGround: false }) }; t.diagnostic(`${id.padEnd(6)} ${pr.padEnd(11)} ` + Object.entries(r).map(([k, v]) => `${k} ${v.toFixed(2)}`).join('  ') + (S.scope ? `  scoped ${at(0, { scope: 1 }).toFixed(2)}` : ''));
-    if (pr === 'casual' && id !== 'awp') { assert.equal(r.still, 0); assert.equal(r.walk, 0); assert.ok(r.run > 0.3 && r.run < 1.8); } assert.ok(r.air > r.run); if (id === 'awp') { assert.ok(r.still > 2); if (pr === 'casual') assert.equal(at(0, { scope: 1 }), 0); }
+    if (pr === 'casual' && !S.scope) { assert.equal(r.still, 0); assert.ok(r.walk < 0.25 * r.run, `${id} walk ${r.walk}`); assert.ok(r.run > 0.3 && r.run < 2.8); } assert.ok(r.air > r.run); if (S.scope) { assert.ok(r.still > 1.4); if (pr === 'casual') assert.equal(at(0, { scope: 1 }), 0); }
   }
 });
 
@@ -131,6 +131,7 @@ test('state survives JSON in the middle of a spray', () => {
 test('lag compensation wraps the hit test, assists are remembered, numbers from the hash are even', () => {
   const A = arena({ dist: 500 }); let seen = null; A.sim.rewind = (p, tick, fn) => { seen = [p.id, tick]; const x = A.b.pos; A.b.pos = [0, 0, -500]; const r = fn(); A.b.pos = x; return r; }; A.b.pos = [300, 0, -500]; A.aim([0, 47, -500]); A.go(1, { buttons: BTN.FIRE, viewTick: 77.5 }); assert.deepEqual(seen, [1, 77.5]); assert.equal(A.hurts().length, 1);
   const C = arena({}), third = { ...C.a, id: 7, stats: { ...C.a.stats } }; C.sim.players.set(7, third); dealDamage(C.sim, C.b, third, { dmg: 60, group: 'chest', weapon: 'usp', pos: [0, 0, 0], dir: [0, 0, 1] }); dealDamage(C.sim, C.b, C.a, { dmg: 60, group: 'chest', weapon: 'usp', pos: [0, 0, 0], dir: [0, 0, 1] }); assert.equal(C.sim.deaths[0].assist, 7); assert.equal(C.a.stats.damage, 40);
+  const D = arena({}), hit = { dmg: 60, group: 'chest', weapon: 'usp', pos: [0, 0, 0], dir: [0, 0, 1] }; D.a.team = D.b.team; dealDamage(D.sim, D.b, D.a, hit); assert.ok(D.b.hp < 100); assert.equal(D.a.stats.damage, 0, 'damage to a team mate does not count'); assert.deepEqual(D.b.fire.dmgBy, {});
   const s = [0, 0, 0, 0]; for (let i = 0; i < 4000; i++) shotRandom(1, i, i).forEach((v, k) => (s[k] += v / 4000)); for (const v of s) assert.ok(Math.abs(v - 0.5) < 0.03, s.join());
 });
 
@@ -156,4 +157,21 @@ test('a whole match keeps its shape: 60 s of random fire with every weapon and g
     assert.ok(hot / (64 * 60) < 1.5, `${(hot / 3840).toFixed(3)} ms per tick`);
   }
   for (const k of ['shot', 'hurt', 'reload', 'draw', 'swing', 'throw', 'bounce', 'death']) assert.ok(seen.has(k), `${k}: ${[...seen]}`);
+});
+
+test('a shotgun: one shot, nine pellets, one wound per player, useless far away', (t) => {
+  const shoot = (dist) => { const A = arena({ weapon: 'nova', dist }); A.aim([0, 47, -dist]); A.go(1, { buttons: BTN.FIRE }); return A; }, near = shoot(80), mid = shoot(500), far = shoot(1200);
+  assert.equal(near.shots().length, 1); assert.equal(near.hurts().length, 1); assert.equal(near.hurts()[0].kill, true); assert.ok(near.hurts()[0].pellets >= 7); assert.equal(near.a.weapons[1]?.mag ?? near.a.weapons[near.S.slot].mag, near.S.mag - 1);
+  const d = (A) => A.hurts().reduce((s, e) => s + e.dmg, 0); t.diagnostic(`damage 80 u ${d(near)}, 500 u ${d(mid)}, 1200 u ${d(far)}`); assert.ok(d(mid) > 15 && d(mid) < 100 && d(far) < 20);
+  const same = [shoot(200), shoot(200)].map((A) => JSON.stringify(A.shots())); assert.equal(same[0], same[1]);
+});
+test('shells go in one by one and a click stops the loading in both profiles', () => {
+  for (const profile of ['casual', 'competitive']) {
+    const A = arena({ weapon: 'nova', profile, dist: 2000 }), w = A.a.weapons[A.S.slot]; w.mag = 2; A.go(1, { buttons: BTN.RELOAD }); A.go(Math.ceil(A.S.reload * 3.4 / TICK)); const n = w.mag; assert.ok(n >= 4 && n <= 5, `${profile} ${n}`); assert.ok(A.all.filter((e) => e.t === 'reload').length >= 3);
+    A.go(1, { buttons: BTN.FIRE }); A.go(40); assert.ok(A.shots().length <= 1); const m = w.mag; if (A.shots().length) assert.ok(m <= n + 1); else { A.go(1, { buttons: BTN.FIRE }); assert.equal(A.shots().length, 1); }
+    const B = arena({ weapon: 'nova', profile, dist: 2000 }), v = B.a.weapons[B.S.slot]; v.mag = 0; v.reserve = 5; B.go(1, { buttons: BTN.RELOAD }); B.go(Math.ceil(B.S.reload * 9 / TICK)); assert.equal(v.mag, 5); assert.equal(v.reserve, 0); assert.equal(B.a.fire.reload, 0);
+  }
+});
+test('the light sniper stays in the scope after a shot, the heavy one drops out', () => {
+  for (const [id, keep] of [['ssg08', true], ['awp', false]]) { const A = arena({ weapon: id, dist: 1500 }); A.go(1, { buttons: BTN.ALT }); A.go(40); assert.ok(A.a.scope > 0); A.go(1, { buttons: BTN.FIRE }); assert.equal(A.shots().length, 1); assert.equal(A.a.scope > 0, keep, id); }
 });

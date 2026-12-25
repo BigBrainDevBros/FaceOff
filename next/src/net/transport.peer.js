@@ -2,6 +2,7 @@
 // between the two browsers.
 import { FAST, SURE } from './transport.js';
 import { NetError } from './errors.js';
+import { probe } from './nat.js';
 
 const PREFIX = 'fonext1-'; // the older version of the game uses "faceoff-": codes of the two can never meet
 const STUN = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478', 'stun:stun.miwifi.com:3478', 'stun:stun.chat.bilibili.com:3478'];
@@ -11,7 +12,7 @@ const fail = (code) => (code === 'taken' ? Object.assign(new Error('taken'), { c
 
 /** opt.broker: PeerJS server options; opt.ice: additional RTCIceServer entries (for example a TURN server). */
 export function createPeerTransport(opt = {}) {
-  const options = { ...BROKER, ...opt.broker, debug: 0, config: { iceServers: [{ urls: STUN }, ...(opt.ice || [])] } };
+  const iceServers = [{ urls: STUN }, ...(opt.ice || [])], options = { ...BROKER, ...opt.broker, debug: 0, config: { iceServers } }; let mine = null; // our own introduction to the broker, kept for the next line
 
   async function open(id) {
     if (typeof RTCPeerConnection === 'undefined') throw fail('unsupported'); const { Peer } = await import('peerjs'), peer = id ? new Peer(id, options) : new Peer(options);
@@ -42,14 +43,21 @@ export function createPeerTransport(opt = {}) {
       return D;
     },
     async join(code) {
-      const peer = await open(null); let found = false;
-      return new Promise((ok, no) => {
-        const timer = setTimeout(() => bad(found ? 'blocked' : 'timeout'), 15000), bad = (c) => { clearTimeout(timer); peer.destroy(); no(fail(c)); };
-        const onError = (e) => bad(e.type === 'webrtc' ? 'blocked' : REASON[e.type] || 'timeout'); peer.on('error', onError);
-        const conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'raw', label: 'sure' }); if (!conn) { bad('broker'); return; }
-        conn.on('iceStateChanged', (s) => { if (s === 'checking') found = true; if (s === 'failed') bad('blocked'); });
-        linkOf(conn, (l) => { clearTimeout(timer); peer.off('error', onError); peer.on('error', () => {}); const shut = l.close; l.close = () => { shut(); setTimeout(() => peer.destroy(), 300); }; ok(l); });
-      });
+      // The broker connection is kept: a second line after a break then needs no new introduction and is up about a second sooner.
+      const kept = mine && !mine.destroyed && !mine.disconnected, peer = kept ? mine : (mine = await open(null)); let found = false, conn = null;
+      try {
+        return await new Promise((ok, no) => {
+          const timer = setTimeout(() => bad(found ? 'blocked' : 'timeout'), 15000), end = () => { clearTimeout(timer); peer.off('error', onError); }, bad = (c) => { end(); if (conn) try { conn.close(); } catch { /* never opened */ } no(fail(c)); };
+          const onError = (e) => bad(e.type === 'webrtc' ? 'blocked' : REASON[e.type] || 'timeout'); peer.on('error', onError);
+          conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'raw', label: 'sure' }); if (!conn) { bad('broker'); return; }
+          conn.on('iceStateChanged', (s) => { if (s === 'checking') found = true; if (s === 'failed') bad('blocked'); });
+          linkOf(conn, (l) => { end(); peer.on('error', () => {}); ok(l); });
+        });
+      } catch (e) {
+        if (e.code !== 'no-room') { peer.destroy(); if (mine === peer) mine = null; } if (e.code === 'blocked' && (await probe(iceServers)) === 'shut') throw fail('blocked-here'); throw e;
+      }
     },
+    /** The guest is done with this room. */
+    close() { if (mine) mine.destroy(); mine = null; },
   };
 }

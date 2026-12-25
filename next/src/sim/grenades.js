@@ -6,40 +6,48 @@
 //   fire:  t = seconds burning; time = life; pts = [[x, y, z, delay]] flames on the ground
 import { TICK, clamp, dirFrom, eyeHeight, lerp } from '../shared.js';
 import { GRENADES, PROFILES } from './weapons.js';
-import { dealDamage } from './combat.js';
-import { headPos, nodeAt } from './hitboxes.js';
+import { damageScale, dealDamage } from './combat.js';
+import { headPos, nodeAt, rayPlayer } from './hitboxes.js';
 
-const GRAVITY = 320, BOUNCE = 0.45, RADIUS = 2.2, THROW = 680, DEG = Math.PI / 180;
+const GRAVITY = 320, BOUNCE = 0.45, SOFT = 0.22, RADIUS = 2.2, THROW = 680, DEG = Math.PI / 180;
 const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** strength 1 = far, 0.5 = medium, 0 = near. With predict only the event is raised (gid 0). */
 export function throwGrenade(sim, p, { kind, strength = 1, from, yaw, pitch, predict = false }) {
   if (!GRENADES[kind]) return null;
   const up = Math.min(1.5, pitch + 10 * DEG * (1 - Math.abs(pitch) / (Math.PI / 2))), dir = dirFrom(yaw, up), v = THROW * (0.32 + 0.68 * strength);
-  const start = [from[0], from[1] - 10 * (1 - strength), from[2]], hit = sim.world.ray(start, dir, 18), k = hit ? Math.max(0, hit.dist - RADIUS - 0.5) : 16;
+  const start = [from[0], from[1] - 10 * (1 - strength), from[2]], k = 16 * roll(sim.world, start, dir.map((x) => x * 16)).frac;
   const g = { gid: predict ? 0 : sim.nextId++, kind, by: p.id, team: p.team, pos: start.map((x, i) => x + dir[i] * k), vel: dir.map((x, i) => x * v + p.vel[i] * 1.1), t: 0, state: 'fly', rest: false };
   sim.events.push({ t: 'throw', id: p.id, kind, gid: g.gid, strength, pos: g.pos.slice(), vel: g.vel.slice() });
   if (!predict) sim.grenades.push(g);
   return g;
 }
 
+// sweeps the grenade's own body, a small cube around `pos`, so it goes through gaps that it fits through and never hangs in an edge
+function roll(world, pos, move) { const at = [pos[0], pos[1] - RADIUS, pos[2]]; return world.hull(at, at.map((x, i) => x + move[i]), RADIUS, RADIUS * 2, { shot: true }); }
+// first player in the way: a soft bounce off the body
+function body(sim, g, d, len) {
+  let best = null; for (const q of sim.players.values()) {
+    if (!q.alive || q.hidden || (q.id === g.by && g.t < 0.3)) continue; const k = rayPlayer(g.pos, d, best ? best.dist : len, q, RADIUS); if (!k) continue;
+    const x = g.pos[0] + d[0] * k.dist - q.pos[0], z = g.pos[2] + d[2] * k.dist - q.pos[2], l = Math.hypot(x, z); if (l > 1e-3 && x * d[0] + z * d[2] < 0) best = { dist: k.dist, n: [x / l, 0, z / l] };
+  }
+  return best;
+}
 function fly(sim, g) {
   g.t += TICK; if (g.rest) return null;
   g.vel[1] -= GRAVITY * TICK; let left = TICK, floor = null;
-  for (let i = 0; i < 3 && left > 1e-5; i++) {
+  for (let i = 0; i < 4 && left > 1e-5; i++) {
     const sp = Math.hypot(g.vel[0], g.vel[1], g.vel[2]); if (sp < 1e-3) break;
-    const d = [g.vel[0] / sp, g.vel[1] / sp, g.vel[2] / sp], len = sp * left, h = sim.world.ray(g.pos, d, len + RADIUS);
-    if (!h) { for (let k = 0; k < 3; k++) g.pos[k] += d[k] * len; break; }
-    const go = Math.max(0, h.dist - RADIUS); for (let k = 0; k < 3; k++) g.pos[k] += d[k] * go; left -= go / sp;
-    const vn = g.vel[0] * h.n[0] + g.vel[1] * h.n[1] + g.vel[2] * h.n[2], ground = h.n[1] > 0.7; if (vn >= 0) break;
+    const step = g.vel.map((v) => v * left), len = sp * left, h = roll(sim.world, g.pos, step), q = body(sim, g, g.vel.map((v) => v / sp), len * h.frac), f = q ? q.dist / len : h.frac;
+    for (let k = 0; k < 3; k++) g.pos[k] += step[k] * f; left *= 1 - f; if (!q && !h.n) break;
+    const n = q ? q.n : h.n, vn = g.vel[0] * n[0] + g.vel[1] * n[1] + g.vel[2] * n[2], ground = n[1] > 0.7; if (vn >= 0) break;
     if (ground) floor = h;
     if (ground && vn > -70) { // too slow to jump again: slide and stop
-      for (let k = 0; k < 3; k++) g.vel[k] = (g.vel[k] - vn * h.n[k]) * 0.86; if (Math.hypot(...g.vel) < 24) { g.vel = [0, 0, 0]; g.rest = true; break; }
+      for (let k = 0; k < 3; k++) g.vel[k] = (g.vel[k] - vn * n[k]) * 0.86; if (Math.hypot(...g.vel) < 24) { g.vel = [0, 0, 0]; g.rest = true; break; }
     } else {
-      for (let k = 0; k < 3; k++) g.vel[k] = (g.vel[k] - 2 * vn * h.n[k]) * BOUNCE;
-      sim.events.push({ t: 'bounce', gid: g.gid, pos: g.pos.slice(), mat: h.mat, kind: g.kind, speed: Math.round(-vn) });
+      for (let k = 0; k < 3; k++) g.vel[k] = (g.vel[k] - 2 * vn * n[k]) * (q ? SOFT : BOUNCE);
+      sim.events.push({ t: 'bounce', gid: g.gid, pos: g.pos.slice(), mat: q ? 'dirt' : h.mat, kind: g.kind, speed: Math.round(-vn * (q ? 0.5 : 1)) });
     }
-    for (let k = 0; k < 3; k++) g.pos[k] += h.n[k] * 0.05;
   }
   return floor;
 }
@@ -53,10 +61,10 @@ function explode(sim, g) {
   const G = GRENADES.he, at = [g.pos[0], g.pos[1] + 4, g.pos[2]], by = thrower(sim, g);
   detonate(sim, g);
   for (const q of [...sim.players.values()]) {
-    if (!q.alive || (q.team === g.team && q.id !== g.by)) continue;
+    const scale = damageScale(sim, by || { id: g.by, team: g.team }, q); if (!q.alive || !scale) continue;
     const mid = nodeAt(q, 'ribL'), d = dist3(at, [q.pos[0], clamp(at[1], q.pos[1], mid[1]), q.pos[2]]); if (d > G.radius) continue;
     const seen = exposure(sim, at, q); if (!seen) continue;
-    const s = G.radius / 3, dmg = G.damage * Math.exp(-d * d / (2 * s * s)) * (0.55 + 0.45 * seen), l = dist3(mid, at) || 1;
+    const s = G.radius / 3, dmg = G.damage * Math.exp(-d * d / (2 * s * s)) * (0.55 + 0.45 * seen) * scale, l = dist3(mid, at) || 1;
     if (dmg >= 1) dealDamage(sim, q, by, { dmg, group: 'chest', weapon: 'he', armorPen: G.armorPen, pos: mid, dir: mid.map((v, i) => (v - at[i]) / l), tag: dmg / 60 });
   }
   for (const s of sim.grenades) if (s.state === 'smoke' && dist3(s.pos, at) < 260) (s.holes ||= []).push({ pos: at.slice(), r: 125, t: 0 });
@@ -90,9 +98,9 @@ function burn(sim, g) {
   g.t += TICK; g.tick += TICK; if (g.tick < 0.2) return; g.tick -= 0.2;
   const by = thrower(sim, g);
   for (const q of sim.players.values()) {
-    if (!q.alive || (q.team === g.team && q.id !== g.by)) continue;
+    const scale = damageScale(sim, by || { id: g.by, team: g.team }, q); if (!q.alive || !scale) continue;
     const on = g.pts.some((f) => f[3] < g.t && Math.hypot(f[0] - q.pos[0], f[2] - q.pos[2]) < 38 && q.pos[1] - f[1] > -20 && q.pos[1] - f[1] < 50); if (!on) continue;
-    dealDamage(sim, q, by, { dmg: GRENADES.fire.damage * Math.min(1, 0.4 + g.t * 0.6), group: 'leg', weapon: 'fire', pos: [q.pos[0], q.pos[1] + 12, q.pos[2]], dir: [0, 1, 0], tag: 0.35 });
+    dealDamage(sim, q, by, { dmg: scale * GRENADES.fire.damage * Math.min(1, 0.4 + g.t * 0.6), group: 'leg', weapon: 'fire', pos: [q.pos[0], q.pos[1] + 12, q.pos[2]], dir: [0, 1, 0], tag: 0.35 });
   }
 }
 

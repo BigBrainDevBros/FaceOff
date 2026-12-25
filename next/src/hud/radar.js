@@ -1,11 +1,10 @@
-// Radar: the map from above, the player, his own grenades and what he knows about the enemy. Owner: ui+audio.
+// Radar: the map from above, the player, his team, the zone and what the team knows about the enemy. Owner: ui.
 //
-// The picture is computed once from map.brushes. An enemy is drawn only from positions confirmed by a sight test (on screen, no wall,
-// no smoke, not blinded); between two tests the dot glides to the last confirmed place and never uses a newer, unconfirmed one.
-import { clamp, eyeHeight } from '../shared.js';
-import { smokeBlocks } from '../sim/grenades.js';
+// The picture is computed once from map.brushes. An enemy is drawn only where a 'spot' event of the match put him (src/sim/spot.js: somebody
+// of the team sees him); between two events the dot glides to the last reported place and never uses a newer, unreported one.
+import { clamp } from '../shared.js';
 
-export const RADAR = { size: 156, range: 950, cell: 6, testEvery: 1 / 8, seenFade: 4, heardFade: 3, hear: 3000 };
+export const RADAR = { size: 156, range: 950, cell: 6, seen: 1.5, heardFade: 3, hear: 3000 };
 
 // Solid span [low, high] of a brush above the point (x, z), or null
 export function spanAt(b, x, z) {
@@ -43,80 +42,76 @@ function paintMap(R) {
   const at = (i, j) => (i < 0 || j < 0 || i >= w || j >= h ? NaN : y[j * w + i]);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const v = at(i, j), o = (j * w + i) * 4, n = [at(i - 1, j), at(i + 1, j), at(i, j - 1), at(i, j + 1)]; let r, a;
-    if (v !== v) { if (!n.some((q) => q === q)) continue; r = 214; a = 235; } // wall next to open ground: light outline
+    if (v !== v) { if (!n.some((q) => q === q)) continue; r = 196; a = 200; } // wall next to open ground: light outline
     else { r = clamp(88 + v * 0.62, 66, 190); a = 215; if (n.some((q) => q < v - 20)) r += 34; else if (n.some((q) => q > v + 20)) r *= 0.62; } // edges of crates and platforms
-    D[o] = r; D[o + 1] = r * 1.01; D[o + 2] = r * 1.03; D[o + 3] = a;
+    D[o] = r * 0.9; D[o + 1] = r * 0.96; D[o + 2] = Math.min(255, r * 1.12); D[o + 3] = a;
   }
   g.putImageData(I, 0, 0); return c;
 }
 
-// Is any part of `foe` on the player's screen right now? view = { pos, yaw, pitch, fov (horizontal 4:3) }
-export function seesNow(sim, me, view, foe, aspect = 16 / 9) {
-  if (!me.alive || (me.blind || 0) > 0.35 || !foe || !foe.alive || foe.hidden) return false;
-  const tv = Math.tan(view.fov * Math.PI / 360) * 0.75, th = tv * aspect, sy = Math.sin(view.yaw), cy = Math.cos(view.yaw), sp = Math.sin(view.pitch), cp = Math.cos(view.pitch), e = view.pos, eh = eyeHeight(foe);
-  for (const up of [eh, eh * 0.65, 12]) {
-    const p = [foe.pos[0], foe.pos[1] + up, foe.pos[2]], dx = p[0] - e[0], dy = p[1] - e[1], dz = p[2] - e[2], flat = -sy * dx - cy * dz, fwd = flat * cp + dy * sp;
-    if (fwd <= 1 || Math.abs(cy * dx - sy * dz) > fwd * th || Math.abs(dy * cp - flat * sp) > fwd * tv) continue;
-    if (sim.world.visible(e, p) && !smokeBlocks(sim, e, p)) return true;
-  }
-  return false;
-}
-
-// What the player knows: tracked enemies and fading marks. No DOM, tested on its own.
+// What the player knows: enemies somebody sees (seen) and places where shots were heard (heard). No DOM, tested on its own.
 export function createIntel() {
-  let tracks = new Map(), marks = new Map(), next = 0;
+  const seen = new Map(), heard = new Map(), clear = () => { seen.clear(); heard.clear(); };
   return {
-    tracks: () => tracks, marks: () => marks, reset() { tracks.clear(); marks.clear(); },
+    seen, heard, reset: clear,
     onEvent(e, ctx) {
-      if (e.t === 'phase' && e.phase === 'freeze') { tracks.clear(); marks.clear(); }
-      else if (e.t === 'death') { tracks.delete(e.id); marks.delete(e.id); if (e.id === ctx.meId) tracks.clear(); }
-      else if (e.t === 'shot' && !e.silenced && e.id !== ctx.meId && ctx.me.alive && !tracks.has(e.id)) {
+      if (e.t === 'phase' && e.phase === 'freeze') clear();
+      else if (e.t === 'death') { seen.delete(e.id); heard.delete(e.id); }
+      else if (e.t === 'spot') {
+        if (e.team !== ctx.me.team) return; const s = seen.get(e.id); heard.delete(e.id);
+        if (s) { s.tx = e.pos[0]; s.tz = e.pos[2]; s.at = ctx.now; } else seen.set(e.id, { x: e.pos[0], z: e.pos[2], tx: e.pos[0], tz: e.pos[2], at: ctx.now });
+      } else if (e.t === 'shot' && !e.silenced && e.id !== ctx.meId && ctx.me.alive && !seen.has(e.id)) {
         const q = ctx.sim.players.get(e.id), p = ctx.me.pos; if (q && q.team === ctx.me.team) return;
-        if (Math.hypot(e.from[0] - p[0], e.from[1] - p[1], e.from[2] - p[2]) < RADAR.hear) marks.set(e.id, { x: e.from[0], z: e.from[2], from: ctx.now, life: RADAR.heardFade });
+        if (Math.hypot(e.from[0] - p[0], e.from[1] - p[1], e.from[2] - p[2]) < RADAR.hear) heard.set(e.id, { x: e.from[0], z: e.from[2], at: ctx.now });
       }
     },
-    update(dt, ctx, aspect) {
-      if (ctx.now >= next || next - ctx.now > 1) {
-        next = ctx.now + RADAR.testEvery;
-        for (const [id, r] of ctx.remotes || []) {
-          if (r.team === ctx.me.team) continue; const t = tracks.get(id);
-          if (seesNow(ctx.sim, ctx.me, ctx.view, r, aspect)) { if (t) { t.tx = r.pos[0]; t.tz = r.pos[2]; } else tracks.set(id, { x: r.pos[0], z: r.pos[2], tx: r.pos[0], tz: r.pos[2] }); marks.delete(id); }
-          else if (t) { tracks.delete(id); if (r.alive) marks.set(id, { x: t.tx, z: t.tz, from: ctx.now, life: RADAR.seenFade }); }
-        }
-        for (const id of tracks.keys()) if (!ctx.remotes || !ctx.remotes.has(id)) tracks.delete(id);
-      }
-      const k = 1 - Math.exp(-dt * 16); for (const t of tracks.values()) { t.x += (t.tx - t.x) * k; t.z += (t.tz - t.z) * k; }
-      for (const [id, m] of marks) if (ctx.now - m.from >= m.life) marks.delete(id);
+    update(dt, now) {
+      const k = 1 - Math.exp(-dt * 10);
+      for (const [id, s] of seen) if (now - s.at >= RADAR.seen) seen.delete(id); else { s.x += (s.tx - s.x) * k; s.z += (s.tz - s.z) * k; }
+      for (const [id, m] of heard) if (now - m.at >= RADAR.heardFade) heard.delete(id);
     },
   };
 }
+const left = (at, now, life) => clamp(1.6 * (1 - (now - at) / life), 0, 1); // full at first, then a fade
 
+const ARROW = [[0, -6.2], [4.6, 4.6], [0, 2.4], [-4.6, 4.6]];
 export function createRadar(canvas) {
-  const g = canvas.getContext('2d'), intel = createIntel(), css = getComputedStyle(document.documentElement), col = (n, d) => css.getPropertyValue(n).trim() || d, A = col('--fx-a', '#7fa8d6'), B = col('--fx-b', '#d9a441');
+  const g = canvas.getContext('2d'), intel = createIntel(), css = getComputedStyle(document.documentElement), col = (n, d) => css.getPropertyValue(n).trim() || d, TEAM = [col('--fx-a', '#5aaaff'), col('--fx-b', '#ffb03a')], INK = '#070a12', CREAM = '#f2ebdc';
   let map = null, pic = null, R = null, px = 0, key = '', cone = null;
   return {
     onEvent: intel.onEvent, reset() { intel.reset(); key = ''; },
-    resize(n) { if (n === px) return; px = n; canvas.width = canvas.height = n; key = ''; const s = n / RADAR.size; cone = g.createRadialGradient(0, 0, 0, 0, 0, 58 * s); cone.addColorStop(0, 'rgba(255,255,255,.34)'); cone.addColorStop(1, 'rgba(255,255,255,0)'); },
-    update(dt, ctx, aspect, rotate) {
+    resize(n) { if (n === px) return; px = n; canvas.width = canvas.height = n; key = ''; const s = n / RADAR.size; cone = g.createRadialGradient(0, 0, 0, 0, 0, 58 * s); cone.addColorStop(0, 'rgba(242,235,220,.36)'); cone.addColorStop(1, 'rgba(242,235,220,0)'); },
+    /** marks = [{ id, pos, at, life }] set by the team; zone = state.zone */
+    update(dt, ctx, aspect, rotate, marks = []) {
       if (ctx.sim.map !== map) { map = ctx.sim.map; R = map.bounds && map.brushes ? rasterMap(map) : null; pic = R && paintMap(R); key = ''; intel.reset(); }
-      intel.update(dt, ctx, aspect); if (!px) return;
-      const me = ctx.me, yaw = ctx.view.yaw, ox = me.alive ? ctx.view.pos[0] : me.pos[0], oz = me.alive ? ctx.view.pos[2] : me.pos[2], s = px / RADAR.size, k = px / 2 / RADAR.range, turn = rotate ? yaw : 0, c = Math.cos(turn), n = Math.sin(turn), half = px / 2, rim = half - 7 * s;
-      const own = (ctx.sim.grenades || []).filter((q) => q.by === ctx.meId && q.pos);
-      let id = `${Math.round(ox * k * 4)},${Math.round(oz * k * 4)},${Math.round(yaw * 300)},${turn ? 1 : 0},${me.team},${me.alive}`;
-      for (const t of intel.tracks().values()) id += `|${Math.round(t.x * k * 4)},${Math.round(t.z * k * 4)}`; for (const m of intel.marks().values()) id += `?${m.from},${Math.round((ctx.now - m.from) * 15)}`; for (const q of own) id += `g${q.state}${Math.round(q.pos[0] * k * 2)},${Math.round(q.pos[2] * k * 2)}`;
+      intel.update(dt, ctx.now); if (!px) return;
+      const me = ctx.me, now = ctx.now, eye = me.alive || ctx.spectating, yaw = ctx.view.yaw, ox = eye ? ctx.view.pos[0] : me.pos[0], oz = eye ? ctx.view.pos[2] : me.pos[2], s = px / RADAR.size, k = px / 2 / RADAR.range, turn = rotate ? yaw : 0, c = Math.cos(turn), n = Math.sin(turn), half = px / 2;
+      const own = (ctx.sim.grenades || []).filter((q) => q.by === ctx.meId && q.pos), mates = []; for (const r of ctx.remotes ? ctx.remotes.values() : []) if (r.team === me.team && r.alive && !r.hidden && r.id !== ctx.spectating) mates.push(r);
+      const zone = ctx.sim.rules && ctx.sim.rules.state.zone, zd = zone && (map.zones || [])[zone.i];
+      // drawn only when something moved by a quarter of a pixel
+      const q4 = (v) => Math.round(v * k * 4); let id = `${q4(ox)},${q4(oz)},${Math.round(yaw * 300)},${turn ? 1 : 0},${me.team},${me.alive},${ctx.spectating || 0}`;
+      for (const r of mates) id += `m${q4(r.pos[0])},${q4(r.pos[2])},${Math.round((r.yaw || 0) * 30)}`; for (const t of intel.seen.values()) id += `|${q4(t.x)},${q4(t.z)},${Math.round((now - t.at) * 10)}`; for (const m of intel.heard.values()) id += `?${m.at},${Math.round((now - m.at) * 15)}`;
+      for (const m of marks) id += `!${m.id},${m.at}`; for (const q of own) id += `g${q.state}${q4(q.pos[0])},${q4(q.pos[2])}`; if (zone) id += `z${zone.i},${zone.open},${zone.owner},${zone.contested}`;
       if (id === key) return; key = id;
-      const put = (x, z) => { const dx = (x - ox) * k, dz = (z - oz) * k; let X = dx * c - dz * n, Y = dx * n + dz * c; const l = Math.hypot(X, Y); if (l > rim) { X *= rim / l; Y *= rim / l; } return [half + X, half + Y]; };
-      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, px, px); g.save(); g.beginPath(); g.arc(half, half, half - s, 0, 7); g.clip(); g.fillStyle = 'rgba(12,15,18,.74)'; g.fillRect(0, 0, px, px);
-      if (pic) { g.translate(half, half); g.rotate(turn); g.scale(k * R.cell, k * R.cell); g.drawImage(pic, (R.x0 - ox) / R.cell, (R.z0 - oz) / R.cell); g.setTransform(1, 0, 0, 1, 0, 0); }
+      const put = (x, z, rim = half - 7 * s) => { const dx = (x - ox) * k, dz = (z - oz) * k; let X = dx * c - dz * n, Y = dx * n + dz * c; const l = Math.hypot(X, Y); if (l > rim) { X *= rim / l; Y *= rim / l; } return [half + X, half + Y, l > rim]; };
+      const arrow = (x, y, a, size, color) => { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); ARROW.forEach(([u, v], i) => (i ? g.lineTo(u * size * s, v * size * s) : g.moveTo(u * size * s, v * size * s))); g.closePath(); g.fillStyle = color; g.strokeStyle = INK; g.lineWidth = 2.2 * s; g.lineJoin = 'round'; g.stroke(); g.fill(); g.restore(); };
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, px, px); g.save(); g.beginPath(); g.arc(half, half, half - s, 0, 7); g.clip(); g.fillStyle = 'rgba(7,10,18,.72)'; g.fillRect(0, 0, px, px);
+      const world = () => { g.translate(half, half); g.rotate(turn); g.scale(k, k); g.translate(-ox, -oz); }; // canvas x, y = world x, z
+      if (pic) { g.save(); world(); g.translate(R.x0, R.z0); g.scale(R.cell, R.cell); g.drawImage(pic, 0, 0); g.restore(); }
+      const zc = zone && (zone.contested ? '#fff' : zone.owner >= 0 ? TEAM[zone.owner] : CREAM);
+      if (zd) { g.save(); world(); g.beginPath(); g.rect(zd.min[0], zd.min[2], zd.max[0] - zd.min[0], zd.max[2] - zd.min[2]); g.restore(); g.globalAlpha = zone.open ? 0.3 : 0.12; g.fillStyle = zc; g.fill(); g.globalAlpha = 0.95; g.strokeStyle = zc; g.lineWidth = 1.6 * s; if (!zone.open) g.setLineDash([3 * s, 3 * s]); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
       for (const q of own) { const [x, y] = put(q.pos[0], q.pos[2]), area = q.state === 'smoke' ? 144 : q.state === 'fire' ? 110 : 0; g.fillStyle = q.state === 'fire' ? 'rgba(236,120,46,.6)' : area ? 'rgba(222,227,231,.62)' : '#fff'; g.beginPath(); g.arc(x, y, area ? area * k : 2.4 * s, 0, 7); g.fill(); }
+      if (zd) { const [x, y, off] = put((zd.min[0] + zd.max[0]) / 2, (zd.min[2] + zd.max[2]) / 2); if (off) { g.strokeStyle = INK; g.lineWidth = 4 * s; g.beginPath(); g.arc(x, y, 4 * s, 0, 7); g.stroke(); g.strokeStyle = zc; g.lineWidth = 2 * s; g.stroke(); } }
       // the player: arrow with the horizontal field of view
-      const a = rotate ? 0 : -yaw, wide = Math.atan(Math.tan(ctx.view.fov * Math.PI / 360) * 0.75 * aspect); g.translate(half, half); g.rotate(a);
-      if (me.alive) { g.fillStyle = cone; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 58 * s, -Math.PI / 2 - wide, -Math.PI / 2 + wide); g.fill(); }
-      g.globalAlpha = me.alive ? 1 : 0.5; g.fillStyle = me.team === 1 ? B : A; g.strokeStyle = '#fff'; g.lineWidth = 1.1 * s; g.lineJoin = 'round'; g.beginPath(); g.moveTo(0, -6.2 * s); g.lineTo(4.6 * s, 4.6 * s); g.lineTo(0, 2.4 * s); g.lineTo(-4.6 * s, 4.6 * s); g.closePath(); g.fill(); g.stroke(); g.setTransform(1, 0, 0, 1, 0, 0);
-      g.font = `700 ${Math.round(13 * s)}px Inter,"Segoe UI",system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 2.6 * s;
-      for (const m of intel.marks().values()) { const [x, y] = put(m.x, m.z); g.globalAlpha = clamp(1.4 * (1 - (ctx.now - m.from) / m.life), 0, 1); g.strokeStyle = 'rgba(20,8,6,.85)'; g.strokeText('?', x, y); g.fillStyle = '#ff8371'; g.fillText('?', x, y); }
-      g.globalAlpha = 1; for (const t of intel.tracks().values()) { const [x, y] = put(t.x, t.z); g.beginPath(); g.arc(x, y, 4 * s, 0, 7); g.fillStyle = '#ee4b38'; g.fill(); g.strokeStyle = 'rgba(20,8,6,.8)'; g.lineWidth = 1.2 * s; g.stroke(); }
-      g.restore(); g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = s; g.beginPath(); g.arc(half, half, half - s, 0, 7); g.stroke();
+      const wide = Math.atan(Math.tan(ctx.view.fov * Math.PI / 360) * 0.75 * aspect), a = rotate ? 0 : -yaw;
+      if (eye) { g.save(); g.translate(half, half); g.rotate(a); g.fillStyle = cone; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 58 * s, -Math.PI / 2 - wide, -Math.PI / 2 + wide); g.fill(); g.restore(); }
+      for (const r of mates) { const [x, y] = put(r.pos[0], r.pos[2]); arrow(x, y, turn - (r.yaw || 0), 0.9, TEAM[me.team === 1 ? 1 : 0]); }
+      arrow(half, half, a, 1.05, me.alive ? '#fff' : 'rgba(255,255,255,.55)');
+      for (const m of marks) { const [x, y] = put(m.pos[0], m.pos[2]); g.beginPath(); for (const [u, v] of [[0, -5], [5, 0], [0, 5], [-5, 0]]) g.lineTo(x + u * s, y + v * s); g.closePath(); g.fillStyle = '#ffd166'; g.strokeStyle = INK; g.lineWidth = 2 * s; g.stroke(); g.fill(); }
+      g.font = `800 ${Math.round(14 * s)}px Inter,"Segoe UI",system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3 * s;
+      for (const m of intel.heard.values()) { const [x, y] = put(m.x, m.z); g.globalAlpha = left(m.at, now, RADAR.heardFade); g.strokeStyle = INK; g.strokeText('?', x, y); g.fillStyle = '#ff6450'; g.fillText('?', x, y); }
+      for (const t of intel.seen.values()) { const [x, y] = put(t.x, t.z); g.globalAlpha = left(t.at, now, RADAR.seen); g.beginPath(); g.arc(x, y, 4.2 * s, 0, 7); g.strokeStyle = INK; g.lineWidth = 2.4 * s; g.stroke(); g.fillStyle = '#ff6450'; g.fill(); }
+      g.globalAlpha = 1; g.restore(); g.strokeStyle = 'rgba(242,235,220,.3)'; g.lineWidth = 1.2 * s; g.beginPath(); g.arc(half, half, half - s, 0, 7); g.stroke();
     },
   };
 }

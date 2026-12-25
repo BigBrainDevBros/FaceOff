@@ -12,3 +12,19 @@ export function createTicker(fn, ms) {
   } catch { timer = setInterval(fn, ms); }
   return { stop() { if (worker) worker.terminate(); worker = null; clearInterval(timer); } };
 }
+
+/**
+ * Round-trip time from noisy samples: the best sample of every 100 ms, and of the last 16 of those the middle one. A page that hung for a moment
+ * handles all waiting packets at once; those samples say nothing about the line and must not move the value.
+ */
+export function createRtt(start = 0) {
+  const slots = []; let slot = -1, low = 0;
+  const R = {
+    value: start, floor: start,
+    add(ms, now) {
+      if (!(ms >= 0 && ms < 5000)) return; const k = Math.floor(now / 100); if (k !== slot) { slot = k; slots.push(ms); if (slots.length > 16) slots.shift(); } else if (ms < slots[slots.length - 1]) slots[slots.length - 1] = ms;
+      const s = slots.slice().sort((a, b) => a - b); R.value = s[s.length >> 1]; low = low ? Math.min(low * 1.002, s[0]) : s[0]; R.floor = low; // the floor forgets slowly, so a change of route is noticed
+    },
+  };
+  return R;
+}
