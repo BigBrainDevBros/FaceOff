@@ -114,7 +114,6 @@ export function lathe(col, prof, seg = 16, { x = 0, y = 0, b = 0.0006, wear = 1,
   }
   return S;
 }
-export const cyl = (col, r, z0, z1, seg = 14, o = {}) => lathe(col, [[z0, 0], [z0, r], [z1, r], [z1, 0]], seg, o);
 export const tube = (col, r, ri, z0, z1, seg = 14, o = {}) => lathe(col, [[z0 + 0.012, 0], [z0 + 0.012, ri], [z0, ri], [z0, r], [z1, r], [z1, 0]], seg, o); // open towards -z (a barrel)
 export const mat4 = ({ pos = [0, 0, 0], rot = [0, 0, 0], scale = 1 } = {}) => new THREE.Matrix4().compose(new THREE.Vector3(...pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), Array.isArray(scale) ? new THREE.Vector3(...scale) : new THREE.Vector3(scale, scale, scale));
 export const place = (s, pos, rot, scale) => s.xf(mat4({ pos, rot, scale }));

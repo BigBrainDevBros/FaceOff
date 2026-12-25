@@ -15,7 +15,6 @@ import { createAccount, createProgress } from './account/account.js';
 import { createSettings } from './settings.js';
 import { createLocalSession, createHostSession, createGuestSession } from './net/session.js';
 import { createMatch } from './match/match.js';
-import { createCover } from './match/cover.js';
 import { MAPS, DEFAULT_MAP } from './maps/index.js';
 import { clamp, lerp } from './shared.js';
 import { setLang, t } from './i18n.js';
@@ -27,7 +26,7 @@ const OPEN = { bots: createLocalSession, host: createHostSession, join: createGu
 function storage() { try { return localStorage; } catch { return { getItem: () => null, setItem() {} }; } }
 const settings = createSettings(storage()); setLang(settings.get('lang'));
 const renderer = createRenderer(canvas, settings), input = createInput(canvas, settings), audio = createAudio(settings);
-const account = createAccount(settings), progress = createProgress(account), cover = createCover(root);
+const account = createAccount(settings), progress = createProgress(account);
 let match = null, paused = false, warmed = false;
 
 const app = {
@@ -38,8 +37,8 @@ const app = {
 
   /** opt: { mode: 'bots'|'host'|'join', rules: 'duel'|'duo', level, code, team, profile, map }. Resolves with the session. */
   async start(opt) {
-    app.leave(true); await cover.show();
-    try { return await open(opt); } finally { cover.hide(); }
+    app.leave(true); menu.loading(true); // the menu has it up already when the match was started there
+    return open(opt);
   },
   leave(quiet) {
     if (!match) return;
@@ -82,7 +81,7 @@ addEventListener('keydown', (e) => {
 let last = performance.now(), fps = 60;
 function step(dt, now) {
   input.enabled = app.layer === 'play' && (input.locked || auto);
-  if (match) match.frame(dt, now, fps); else { menu.update(dt); renderer.render(dt, null, false); }
+  if (match) match.frame(dt, now, fps); else menu.update(dt); // the pages out of a match cover the whole window: nothing to draw behind them
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -93,6 +92,6 @@ function frame(now) {
 
 // test hook: only on a local address
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) globalThis.__next = { app, renderer, input, hud, vm: viewmodel, get game() { return match; }, step };
-if (auto) app.start({ mode: 'bots', rules: query.get('rules') || 'duel', map: query.get('map') || undefined, level: +query.get('auto') || 1 });
+if (auto) app.start({ mode: 'bots', rules: query.get('rules') || 'duel', map: query.get('map') || undefined, level: +query.get('auto') || 1 }).catch((e) => { console.error(e); menu.show(); });
 requestAnimationFrame(frame);
 document.documentElement.dataset.ready = '1';

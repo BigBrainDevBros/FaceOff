@@ -91,8 +91,6 @@ function clean(f, v) {
   return v;
 }
 
-export const defaultOf = (key) => clean(SCHEMA[key], undefined);
-
 export function createSettings(store) {
   let raw = {};
   try { const p = JSON.parse(store.getItem(KEY) || '{}'); if (isObj(p)) raw = p; } catch {}

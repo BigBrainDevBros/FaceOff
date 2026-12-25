@@ -34,7 +34,7 @@ export function createMatch(session, parts) {
       if (e.t === 'phase' && e.phase === 'freeze') { input.yaw = ctx.view.yaw = ctx.me.yaw; input.pitch = ctx.view.pitch = 0; } // a new round: look the way the spawn points
       for (const m of listeners) m.onEvent(e, ctx);
       if (progress.onEvent) progress.onEvent(e, ctx);
-      if (e.t === 'matchend') progress.onMatchEnd({ ...ctx, spectating: 0 }, e); // whoever watches a mate at the end has still played the match
+      if (e.t === 'matchend') progress.onMatchEnd({ ...ctx, spectating: 0, invalid: session.fair?.level === 2 }, e); // whoever watches a mate at the end has still played; a match with broken rules does not count
     }
   }
 
