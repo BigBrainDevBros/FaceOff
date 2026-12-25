@@ -608,3 +608,245 @@ R=(U,q=1)=>{let me=h.next()*Math.PI*2,ge=(r.smokes.some(S=>(U[0]-S.pos[0])**2+(U
 
 Why: A step or shot heard from inside a smoke is placed with three times the bot's usual hearing error (at least 2.5 m), so a sharp-eared pro bot no longer knows exactly where in the smoke you are.
 
+
+## Online Command Validation
+
+### P35. Host-side command sanitizer
+
+Before:
+
+```js
+function vT({data:n,map:e,seed:t=1,players:i,options:vO={}}){
+```
+
+After:
+
+```js
+function _foAC(sim,c,id){...}function _foACReport(sim){...}function vT({data:n,map:e,seed:t=1,players:i,options:vO={}}){
+```
+
+Why: Network input is untrusted. `_foAC` clamps remote yaw/pitch to finite values and at most 3 rad of turn per tick, clamps `fwd`/`strafe` to `[-1, 1]`, masks `buttons` to the 8 defined bits and bounds `select`/`buy`. Violations are counted in `sim._ac` (readable with `_foACReport`); `sim.state` is untouched, so state hashes and deterministic replays do not change.
+
+### P36. Sanitize the remote player command
+
+Before:
+
+```js
+se&&(se.fillCommands?se.fillCommands(A):A[se.remoteId]=se.nextCommand()),J.step(A)
+```
+
+After:
+
+```js
+se&&(se.fillCommands?se.fillCommands(A):A[se.remoteId]=_foAC(J,se.nextCommand(),se.remoteId)),J.step(A)
+```
+
+Why: Only the remote (guest) command goes through the sanitizer. The host local command and bot commands are produced by this client's own code, and with no net object the expression is unchanged.
+
+### P37. Wall-track telemetry
+
+Before:
+
+```js
+if(bad){s.bad++;ac.flags++;...}return c}
+```
+
+After:
+
+```js
+if(bad){s.bad++;ac.flags++;...}if((ac.tick&3)===0&&sim.canSee&&st.players.length===2){...}return c}
+```
+
+Why: Every fourth tick the host checks whether the guest aim ray points within about 3 degrees of an enemy it cannot see. 45 consecutive samples (3 s) record a `wallTrack` event and a counter. Detection only; the simulation is not changed.
+
+### P38. Cap commands per message
+
+Before:
+
+```js
+l.onMessage=(M,_)=>{if(!(_.t!=="c"||!Array.isArray(_.c))){for(let g of _.c){
+```
+
+After:
+
+```js
+l.onMessage=(M,_)=>{if(!(_.t!=="c"||!Array.isArray(_.c))){if(_.c.length>16)_.c=_.c.slice(-16);for(let g of _.c){
+```
+
+Why: A guest controls the array length. Keeping the newest 16 entries is far above a normal batch (one command per tick, at most six catch-up ticks per frame).
+
+### P39. Cap the pending command queue
+
+Before:
+
+```js
+l.queue.length>l.stats.maxQueue&&(l.stats.maxQueue=l.queue.length)
+```
+
+After:
+
+```js
+l.queue.length>l.stats.maxQueue&&(l.stats.maxQueue=l.queue.length),l.queue.length>240&&(l.stats.dropped=(l.stats.dropped||0)+l.queue.length-240,l.queue.splice(0,l.queue.length-240))
+```
+
+Why: 240 entries is four seconds at 60 Hz. Older inputs beyond the cap are stale and are dropped (and counted) instead of growing without bound; the host still plays every kept command in order.
+
+### P40. Bound lag compensation by measured RTT
+
+Before:
+
+```js
+let g=Math.max(a.tick-r,Math.min(a.tick,l.curVt)),R=Math.floor(g)
+```
+
+After:
+
+```js
+let _r=l.session&&typeof l.session.rtt=="number"&&isFinite(l.session.rtt)?Math.min(r,Math.max(3,Math.ceil(l.session.rtt*.03)+3)):r,g=Math.max(a.tick-_r,Math.min(a.tick,l.curVt)),R=Math.floor(g)
+```
+
+Why: The guest used to choose any rewind up to 15 ticks (250 ms), which allowed a modified client to resolve shots against a past host pose. The cap is now one-way RTT plus three ticks of jitter, never above `maxRewind`; without a session or RTT the old cap is kept.
+
+### P41. Knife motion hook in the first-person rig
+
+Before:
+
+```js
+if(this.slashT>=0)if(this.slashT+=e,this.heavy){let ie=ft.heavy
+```
+
+After:
+
+```js
+if(this._foKn){let _o=this._foKn(e);_o&&(N+=_o[0],H+=_o[1],j+=_o[2],W+=_o[3],ee+=_o[4],re+=_o[5])}if(this.slashT>=0)if(this.slashT+=e,this.heavy){let ie=ft.heavy
+```
+
+Why: The first-person rig adds up its pose offsets (fist x / y / z, pitch, yaw, roll) inside one function, so nothing outside could move the arm. If the rig carries a `_foKn` function it is now called once a frame with the frame time and its six numbers are added to the pose, just before the old slash code. src/meta/knife.js sets it and plays the knife draw, slashes, stab, hit reactions and inspect through it (and keeps slashT at -1, so the old slash motion never runs for the knife). Without the hook the rig behaves exactly as before. View only: the sim is not touched.
+
+### P42. Result card text for a match voided by the anti-cheat
+
+Before:
+
+```js
+same:()=>"
+```
+
+After:
+
+```js
+cheat:()=>"\u68C0\u6D4B\u5230\u4F5C\u5F0A \xB7 \u8FD9\u5C40\u80DC\u5229\u4E0D\u8BA1\u6BB5\u4F4D\u5206",same:()=>"
+```
+
+Why: The account keeps an "unscored" reason on a match and the result card looks the reason up in a table of texts; an unknown reason only says "this match is not scored". src/meta/anticheat.js enters a tainted win with the reason "cheat" (no rank points), and this adds its text: cheating was detected, a win in this match gives no rank points. View only.
+
+### P43. Mode hooks are taken off the global object
+
+Before:
+
+```js
+function _foH(){return typeof globalThis!="undefined"&&globalThis._foHooks||null}
+```
+
+After:
+
+```js
+var _foDv,_foHk;function _foDev(){if(_foDv===void 0)_foDv=typeof window=="undefined"||typeof location=="undefined"||/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)&&!/[?&]seal\b/.test(location.search);return _foDv}function _foPub(o){return _foDev()?o:{ready:!1}}function _foH(){if(typeof globalThis=="undefined")return null;if(_foDev())return globalThis._foHooks||null;if(!_foHk&&globalThis._foHooks){_foHk=globalThis._foHooks;try{delete globalThis._foHooks}catch(e){}}return _foHk||null}
+```
+
+Why: Almost every cheat seen in reports was one line in the browser console: the game kept its whole client context on window. _foDev() is true in Node (tests) and on localhost without ?seal, where everything stays reachable for debugging. On the public site the hooks object of src/zombie/entry.js is read once, right after that script ran, kept in a module variable and removed from the global object.
+
+### P44. window.__game is an empty stub on the public site
+
+Before:
+
+```js
+window.__game={ctx:n.ctx,
+```
+
+After:
+
+```js
+window.__game=_foPub({ctx:n.ctx,
+```
+
+Why: window.__game.ctx gave a console user the simulation, the weapon table and the input state. The loader (boot.js) only needs `ready`, which the stub keeps.
+
+### P45. window.__game stub, closing half
+
+Before:
+
+```js
+ready:!1},rc.has("auto")
+```
+
+After:
+
+```js
+ready:!1}),rc.has("auto")
+```
+
+Why: Closes the call opened by P44.
+
+### P46. window.__net only in development
+
+Before:
+
+```js
+window.__net={get phase()
+```
+
+After:
+
+```js
+(_foDev()?window:{}).__net={get phase()
+```
+
+Why: The online session (link, engine, room) was reachable from the console: messages could be forged with one line.
+
+### P47. window.__account only in development
+
+Before:
+
+```js
+Ee.probe(e),window.__account=t}
+```
+
+After:
+
+```js
+Ee.probe(e),(_foDev()?window:{}).__account=t}
+```
+
+Why: The rank account could be edited from the console.
+
+### P48. window.__ranked only in development
+
+Before:
+
+```js
+window.__ranked=Re}
+```
+
+After:
+
+```js
+(_foDev()?window:{}).__ranked=Re}
+```
+
+Why: Same for the matchmaking module, which also holds the client context.
+
+### P49. Result card text for a match ended because the other player cheated
+
+Before:
+
+```js
+cheat:()=>"
+```
+
+After:
+
+```js
+peercheat:()=>"\u5BF9\u624B\u4F5C\u5F0A \xB7 \u5BF9\u5C40\u4F5C\u5E9F\uFF0C\u4E0D\u6263\u6BB5\u4F4D\u5206",cheat:()=>"
+```
+
+Why: src/meta/anticheat.js ends a match on hard evidence against the other side and enters it with the reason "peercheat": no points lost. View only.

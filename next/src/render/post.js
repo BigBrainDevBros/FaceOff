@@ -1,0 +1,21 @@
+// Optional full-screen passes. High: HDR target with bloom. Menu: the same with a soft depth blur. Low and medium never use it.
+import * as THREE from 'three';
+const V = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
+const pass = (fs, u, o = {}) => new THREE.ShaderMaterial({ vertexShader: V, fragmentShader: fs, uniforms: u, depthTest: false, depthWrite: false, toneMapped: false, ...o });
+export function createPost(gl) {
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), qs = new THREE.Scene(), cam = new THREE.Camera(); quad.frustumCulled = false; qs.add(quad);
+  const down = pass(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float cut; void main(){ vec3 c=vec3(0.); c+=min(texture2D(t,vUv+px*vec2(-1.,-1.)).rgb,8.); c+=min(texture2D(t,vUv+px*vec2(1.,-1.)).rgb,8.); c+=min(texture2D(t,vUv+px*vec2(-1.,1.)).rgb,8.); c+=min(texture2D(t,vUv+px*vec2(1.,1.)).rgb,8.); c*=.25; float l=max(c.r,max(c.g,c.b)); c*=cut>0.?smoothstep(cut,cut*2.4,l):1.; gl_FragColor=vec4(c,1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() }, cut: { value: 0 } });
+  const up = pass(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; void main(){ vec3 c=texture2D(t,vUv).rgb*4.; for(int i=0;i<4;i++){ vec2 a=vec2(i<2?1.:-1.,i==0||i==2?1.:-1.); c+=texture2D(t,vUv+a*px).rgb*2.; } for(int i=0;i<4;i++){ vec2 a=i<2?vec2(i==0?1.8:-1.8,0.):vec2(0.,i==2?1.8:-1.8); c+=texture2D(t,vUv+a*px).rgb; } gl_FragColor=vec4(c/16.,1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() } }, { transparent: true, blending: THREE.AdditiveBlending });
+  const out = pass(`varying vec2 vUv; uniform sampler2D t,b,soft,d; uniform float bloom,dof,near,far,focus; void main(){ vec3 c=texture2D(t,vUv).rgb; if(dof>0.){ float z=texture2D(d,vUv).r; float v=near*far/(far-z*(far-near)); float k=clamp(abs(v-focus)/focus*1.1-.25,0.,1.)*dof; c=mix(c,texture2D(soft,vUv).rgb,k); } c+=texture2D(b,vUv).rgb*bloom; vec2 q=vUv-.5; c*=1.-.32*smoothstep(.2,.95,dot(q,q)*2.2); gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n gl_FragColor.rgb+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.; }`, { t: { value: null }, b: { value: null }, soft: { value: null }, d: { value: null }, bloom: { value: 0.05 }, dof: { value: 0 }, near: { value: 1 }, far: { value: 8192 }, focus: { value: 500 } }, { toneMapped: true });
+  let main = null, chain = [], w = 0, h = 0, samples = 4; const run = (m, target) => { quad.material = m; gl.setRenderTarget(target); gl.render(qs, cam); };
+  const drop = () => { if (main) { main.depthTexture.dispose(); main.dispose(); } for (const c of chain) c.dispose(); main = null; chain = []; };
+  return {
+    target(W, H, s) { if (!main || W !== w || H !== h || s !== samples) { drop(); w = W; h = H; samples = s; main = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: s }); main.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); let a = W >> 1, b = H >> 1; for (let i = 0; i < 5 && a > 8 && b > 8; i++, a >>= 1, b >>= 1) chain.push(new THREE.WebGLRenderTarget(a, b, { type: THREE.HalfFloatType, depthBuffer: false })); } return main; },
+    finish(camera, dof, focus) {
+      const ac = gl.autoClear; gl.autoClear = false; let src = main; for (let i = 0; i < chain.length; i++) { down.uniforms.t.value = src.texture; down.uniforms.px.value.set(0.5 / src.width, 0.5 / src.height); down.uniforms.cut.value = i === 0 && !dof ? 0.95 : 0; run(down, chain[i]); src = chain[i]; }
+      for (let i = dof ? 2 : chain.length - 1; i > (dof ? 1 : 0); i--) { up.uniforms.t.value = chain[i].texture; up.uniforms.px.value.set(1 / chain[i].width, 1 / chain[i].height); up.blending = dof ? THREE.NormalBlending : THREE.AdditiveBlending; run(up, chain[i - 1]); }
+      const u = out.uniforms; u.t.value = main.texture; u.b.value = chain[0].texture; u.soft.value = chain[1].texture; u.d.value = main.depthTexture; u.bloom.value = dof ? 0 : 0.10; u.dof.value = dof; u.near.value = camera.near; u.far.value = camera.far; u.focus.value = focus; run(out, null); gl.autoClear = ac;
+    },
+    dispose() { drop(); down.dispose(); up.dispose(); out.dispose(); quad.geometry.dispose(); },
+  };
+}

@@ -1,6 +1,22 @@
-/** @module src/zombie/shop.js — Shop module. */
-
-// --- Module Execution ---
+/*
+ * src/zombie/shop.js - zombie shop (patch P17 buy hook), ground guns, actions.
+ *
+ * Buy strings (the existing command `buy` list):
+ *   <weapon id>   gun without ammo; equips if the slot is empty, else it is placed on the ground
+ *   am_<weapon>   one magazine for a gun you carry (reserve capped per gun)
+ *   he|flash|smoke|decoy|molotov   utilities (per-kind and total caps)
+ *   revive        self-revive charge (solo only)
+ *   armor1..3     body armour (light / medium / heavy): a higher tier replaces the one
+ *                 worn, the same tier repairs it (repairPriceFrac x price x missing share),
+ *                 a lower tier is refused
+ *   !perk0..2     pick a mod at a big station
+ *   !endless / !finish   after wave 15
+ *   !ready        skip the rest of the break (solo, or both players ready)
+ *   !car / !decouple     train map actions (M6)
+ *   !refund       undo the last gun bought this break (full price back, plus the
+ *                 magazines bought for it that are still unfired); the gun has to be
+ *                 where the purchase put it: in the hand slot, on the ground or in the stash
+ */
 (function (Z) {
   "use strict";
 
@@ -27,6 +43,7 @@
 
   function shopOpen(st) { return st.match.phase === "intermission"; }
 
+  // returns {ok, reason, price}
   function check(sim, p, id) {
     var st = sim.state, c = Z.cfg, zm = st.zm, item = null, items = sim.data.economy.items;
     for (var i = 0; i < items.length; i++) if (items[i].id === id) { item = items[i]; break; }
@@ -63,6 +80,7 @@
     return { ok: true, item: item, price: price };
   }
 
+  // repair: a share of the tier price, scaled by the missing durability
   function repairPrice(p, item) {
     var ac = Z.cfg.armor, miss = Math.max(0, ac.durability - (p.armor || 0)) / ac.durability;
     return Math.max(ac.minRepairPrice || 0, Math.round(item.price * ac.repairPriceFrac * miss));
@@ -102,6 +120,7 @@
     sim._fo.emit("eco:buy", { playerId: p.id, item: id, cost: r.price, money: p.money, where: where });
   }
 
+  // ---- refunds: the guns bought this break, newest last --------------------------
   function breakKey(st) { return (st.zm && st.zm.wave) | 0; }
   function refunds(st, p) {
     var ps = st.zm && st.zm.pl[p.id];
@@ -121,6 +140,7 @@
     if (!list) return;
     for (var i = list.length - 1; i >= 0; i--) if (list[i].weapon === weapon && list[i].where === "hand") { list[i].mags += n; return; }
   }
+  // where the newest refundable gun is now: {ok, entry, amount, reason}
   function refundable(sim, p) {
     var st = sim.state;
     if (!st.zm || !p || !p.alive) return { ok: false, reason: "dead" };
@@ -135,7 +155,7 @@
         var sh = ensureStash(st, p);
         for (var k = 0; sh && k < sh.weapons.length; k++) if (sh.weapons[k].id === e.stash) { at = k; rounds = (sh.weapons[k].mag | 0) + (sh.weapons[k].reserve | 0); break; }
       }
-      if (rounds < 0) { list.pop(); continue; }
+      if (rounds < 0) { list.pop(); continue; } // sold, dropped, picked up by someone: no longer refundable
       var mags = wc && wc.magazineRounds ? Math.min(e.mags | 0, Math.floor(rounds / wc.magazineRounds)) : 0;
       return { ok: true, entry: e, at: at, mags: mags, amount: e.price + mags * (wc ? wc.magazinePrice : 0) };
     }
@@ -199,6 +219,7 @@
       var idx = -1;
       for (var i = 0; i < stash.weapons.length; i++) if (stash.weapons[i].slot === slot) { idx = i; break; }
       if (idx < 0) {
+        // Fallback to any stashed weapon if active slot has none
         if (!stash.weapons.length) return fail("stashEmpty");
         idx = 0;
         slot = stash.weapons[0].slot;
@@ -389,6 +410,7 @@
     if (Z.train && (a === "car" || a === "decouple")) return Z.train.action(sim, p, a);
   }
 
+  // boss charge: shove ground guns aside
   function knockDrops(sim, z, dist) {
     var st = sim.state, moved = [];
     for (var i = st.drops.length - 1; i >= 0; i--) {
@@ -410,6 +432,7 @@
     }
   }
 
+  // tag new ground guns with the nearest player (for the refill perk) and run the refill perk
   function updateDrops(sim) {
     var st = sim.state, zm = st.zm;
     for (var i = 0; i < st.drops.length; i++) {
@@ -423,7 +446,7 @@
         d.zo = best;
       }
     }
-    if (st.tick % 120 !== 0) return;
+    if (st.tick % 120 !== 0) return; // every 2 s
     for (i = 0; i < st.drops.length; i++) {
       d = st.drops[i];
       if (d.zo < 0 || !zm.pl[d.zo] || zm.pl[d.zo].perks.indexOf("stash") < 0) continue;
@@ -432,6 +455,7 @@
       if (d.mag < def.mag) d.mag++;
       else if (d.reserve < wc.reserveMax) d.reserve++;
     }
+    // Arms cache perk also refills weapons stored in the dedicated stash
     for (var pid in zm.pl) {
       var ps = zm.pl[pid];
       if (!ps || ps.perks.indexOf("stash") < 0 || !ps.stash || !ps.stash.weapons) continue;

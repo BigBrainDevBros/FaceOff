@@ -1,6 +1,16 @@
-/** @module src/zombie/brain.js — Brain module. */
-
-// --- Module Execution ---
+/*
+ * src/zombie/brain.js - scripted zombie-mode player. Used by the AI teammate in the
+ * game (client/bot.js) and by the headless tools (tools/zbot.js re-exports it for
+ * the balance simulation and tests). It reads sim.state directly and degrades
+ * itself with a skill profile: aim error, headshot share, reaction time, kiting,
+ * buying style and mod picks. Deterministic for a given seed.
+ *
+ *   const bot = Z.brain.makeBot({ id: 1, seed: 1, skill: 'pro', perkPolicy: 'smart', mate: 0 });
+ *   cmds[1] = bot.command(sim);
+ * With `mate` set (or more than one player) it also revives downed players, covers
+ * the leader's flanks, avoids detonating exploders near teammates, and keeps
+ * tactical spacing when nothing is near.
+ */
 (function (Z) {
   "use strict";
   const FIRE = 1, JUMP = 4, USE = 32, RELOAD = 64;
@@ -77,6 +87,7 @@
         if (isPro) {
           if (z.type === 'exploder') {
             const dL = L ? Math.hypot(z.pos[0] - L.pos[0], z.pos[2] - L.pos[2]) : 99;
+            // Hold fire on non-fusing exploders standing right on top of the leader or self so deathBlast doesn't hit them
             if (z.st !== 'fuse' && (dL < 3.1 || raw < 2.7)) score += 16;
             else if (z.st === 'fuse') score -= 9;
             else if (raw < 14 || dL < 12) score -= 6.5;
@@ -87,12 +98,14 @@
           } else if (z.type === 'armored') {
             score -= raw < 10 ? 2.5 : 1.0;
           }
+          // Teammate protection: prioritize zombies pressuring the human player (especially downed, hurt, or reloading)
           if (L && (L.alive || leaderDown)) {
             const dL = Math.hypot(z.pos[0] - L.pos[0], z.pos[2] - L.pos[2]);
             const leaderReload = !!(L.alive && L.fs && L.fs.reloadEndsAt > sim.state.time);
             const protectR = leaderReload ? 6.5 : 4.8;
             if (dL < protectR) score -= (leaderDown ? 14 : leaderHurt ? 11 : leaderReload ? 10.5 : 7.5) * (1 - dL / (protectR + 0.8));
           }
+          // Reward corridor line-ups to maximize multi-zombie penetration
           if (raw < 18) score -= lineUpCount(sim, p, z) * 1.1;
         } else {
           score -= (z.type === 'exploder' ? 4 : z.type === 'runner' ? 1.5 : 0);
@@ -104,6 +117,7 @@
       return best ? { z: best, d: bestRaw, score: bd } : null;
     }
 
+    // walk to the shop along a flow field built once from the shop area's nav nodes
     let shopField = null;
     function toShop(sim, p) {
       const Z = sim.zombie, g = sim._zr.g, sh = sim._zr.layout.shop;
@@ -122,6 +136,7 @@
       const sx = (sh.min[0] + sh.max[0]) / 2 - p.pos[0], sz = (sh.min[2] + sh.max[2]) / 2 - p.pos[2], l = Math.hypot(sx, sz) || 1;
       return [sx / l, sz / l];
     }
+    // walkable cells within 2 m (cached per cell): prefers open ground over dead ends
     const openCache = new Map();
     function open(sim, x, y, z) {
       const Z = sim.zombie, g = sim._zr.g, n = Z.nav.walkable(g, x, y, z);
@@ -155,9 +170,11 @@
         for (const z of zs) {
           const dd = Math.hypot(z.pos[0] - cx, z.pos[2] - cz); md = Math.min(md, dd); sum += 1 / Math.max(0.5, dd);
           if (isPro && z.type === 'exploder' && dd < 4.8) danger += (4.8 - dd) * 3.5 * (z.st === 'fuse' ? 2 : 1);
+          // zombies standing in this corridor within the reach
           const along = (z.pos[0] - p.pos[0]) * dx + (z.pos[2] - p.pos[2]) * dz, side = Math.abs((z.pos[0] - p.pos[0]) * dz - (z.pos[2] - p.pos[2]) * dx);
           if (along > 0 && along < reach + 1 && side < 1.1) block++;
         }
+        // Avoid body-blocking the human teammate while kiting
         let matePen = 0;
         if (isPro && L && L.alive) {
           const dl = Math.hypot(L.pos[0] - cx, L.pos[2] - cz);
@@ -169,6 +186,7 @@
       return best;
     }
 
+    // Pro survival check: detect imminent boss charge, fusing exploder, or critical low-HP swarm
     function evadeHazard(sim, p) {
       if (!isPro) return null;
       const Z = sim.zombie, g = sim._zr.g;
@@ -182,6 +200,7 @@
           return [dx / l, dz / l];
         }
         if (z.type === 'boss' && z.cd && d < 10) {
+          // Boss charging toward us: sidestep perpendicular to the charge vector
           const along = dx * z.cd[0] + dz * z.cd[1];
           const side = dx * -z.cd[1] + dz * z.cd[0];
           if (along > -1 && Math.abs(side) < 2.6) {
@@ -199,6 +218,7 @@
       return null;
     }
 
+    // Train-decouple evacuation: sprint forward off a detached/cutting rear car
     function evacuateDecouple(sim, p, cmd) {
       if (!sim._zr || sim._zr.cutX == null) return false;
       if (p.pos[0] < sim._zr.cutX + 1.5) {
@@ -208,6 +228,7 @@
       return false;
     }
 
+    // AI teammate: walk to a point along a flow field (rebuilt when the goal cell changes, at most once a second)
     let goalField = null, goalNode = -1, goalAt = -9;
     function toward(sim, p, x, y, z) {
       const Z = sim.zombie, g = sim._zr.g, S = sim.state;
@@ -224,6 +245,7 @@
       const m = Math.max(Math.abs(a), Math.abs(b)) || 1;
       cmd.fwd = Math.round(a / m); cmd.strafe = Math.round(b / m);
     }
+    // teammate duties in a wave: revive a downed player, execute tactical orders (hold/follow), or maintain spacing near leader
     function mateDuty(sim, p, cmd, dN) {
       const S = sim.state, zm = S.zm, rc = sim.zombie.cfg.revive;
       let down = null, dd = 1e9;
@@ -237,6 +259,7 @@
         else moveCmd(cmd, toward(sim, p, down.pos[0], down.pos[1], down.pos[2]));
         return true;
       }
+      // Execute player tactical radio orders (Hold Position / Follow Me)
       const ord = zm.order;
       if (ord && ord.type === 'hold' && ord.pos) {
         if (sim._zr && sim._zr.cutX != null && ord.pos[0] < sim._zr.cutX) { zm.order = null; }
@@ -252,6 +275,7 @@
       if (L && L.alive && dN > (isPro ? 3.8 : 5)) {
         const d = Math.hypot(L.pos[0] - p.pos[0], L.pos[2] - p.pos[2]) + Math.abs(L.pos[1] - p.pos[1]) * 2;
         if (d > followRange) { moveCmd(cmd, toward(sim, p, L.pos[0], L.pos[1], L.pos[2])); return true; }
+        // Staggered tactical spacing: step aside if stacked directly on top of the human player
         if (isPro && d < 1.55) {
           const sx = p.pos[0] - L.pos[0], sz = p.pos[2] - L.pos[2], sl = Math.hypot(sx, sz) || 1;
           moveCmd(cmd, [sx / sl, sz / sl]);
@@ -261,6 +285,7 @@
       return false;
     }
 
+    // Pro active utility throwing: Flashbangs (revive rescue / boss windup / swarm stun), Decoys (horde peel), HE & Molotov
     function tryUtility(sim, p, cmd) {
       if (!isPro || !p.inv.utility || !p.inv.utility.length) return false;
       const S = sim.state;
@@ -280,6 +305,7 @@
       st.utilThrow = null;
       if (S.time - st.lastUtilAt < 5 || S.tick % 16 !== 0) return false;
       const L = leaderOf(sim), zm = S.zm;
+      // 1. Emergency Flashbang to stun zombies swarming a downed teammate or charging boss
       if (p.inv.utility.includes('flash')) {
         const downL = L && zm.pl[L.id] && zm.pl[L.id].down ? L : null;
         if (downL && crowd(sim, downL, 4.5) >= 2 && Math.hypot(downL.pos[0] - p.pos[0], downL.pos[2] - p.pos[2]) < 15) {
@@ -294,6 +320,7 @@
           return true;
         }
       }
+      // 2. Decoy to peel a dense horde away from a hurt teammate or self
       if (p.inv.utility.includes('decoy') && (crowd(sim, p, 7) >= 6 || (L && L.alive && L.hp < 50 && crowd(sim, L, 6) >= 4))) {
         const away = S.enemies.find((z) => z.st !== 'dead' && z.st !== 'in' && Math.hypot(z.pos[0] - p.pos[0], z.pos[2] - p.pos[2]) > 8 && Math.hypot(z.pos[0] - p.pos[0], z.pos[2] - p.pos[2]) < 18);
         if (away) {
@@ -302,6 +329,7 @@
           return true;
         }
       }
+      // 3. HE / Molotov into dense zombie clusters at safe distance from players
       const u = p.inv.utility.includes('he') ? 'he' : p.inv.utility.includes('molotov') ? 'molotov' : null;
       if (!u) return false;
       let best = null, bn = 3;
@@ -328,18 +356,19 @@
     function stash(sim, p, Z, cmd) {
       const S = sim.state, zm = S.zm, c = Z.cfg, w = p.inv.primary;
       if (sk.buy === 'cheap' || zm.wave + 1 < 8 || !w || S.tick % 6) return false;
-      if (p.isBot && c.players.botFreeAmmo) return false;
+      if (p.isBot && c.players.botFreeAmmo) return false; // AI teammate has free reserve ammo, no need to clutter floor
       const wc = c.weapons[w], def = sim.data.weapons[w], a = p.ammo[w];
       const near = S.drops.filter((d) => d.weapon === w && Math.hypot(d.pos[0] - p.pos[0], d.pos[2] - p.pos[2]) < 1.4);
       const empty = near.find((d) => d.mag + d.reserve === 0);
       if (a.mag + a.reserve === 0 && !empty) return false;
       if (!full(sim, p, w)) {
+        // fill the gun in hand: buy magazines, reload into the mag, top the reserve up again
         if (a.mag < def.mag && a.reserve > 0) cmd.buttons |= RELOAD;
         else if (a.reserve < wc.reserveMax && p.money >= wc.magazinePrice) cmd.buy = (cmd.buy || []).concat(['am_' + w]);
         else return false;
         return true;
       }
-      if (empty) { cmd.buttons |= USE; return true; }
+      if (empty) { cmd.buttons |= USE; return true; } // hand: full gun -> ground; ground: empty gun -> hand
       const keep = 3 * (c.weapons[p.inv.secondary] ? c.weapons[p.inv.secondary].magazinePrice : 0);
       const cost = wc.price + wc.magazinePrice * Math.ceil((def.mag + wc.reserveMax) / wc.magazineRounds);
       if (near.length < 6 && p.money - keep >= cost && S.match.timeLeft > 3) { cmd.buy = (cmd.buy || []).concat([w]); return true; }
@@ -363,6 +392,7 @@
       let money = p.money;
       const can = (price) => { if (money >= price) { money -= price; return true; } return false; };
       const freeAmmo = !!(p.isBot && c.players.botFreeAmmo);
+      // pick mods first
       if (zm.station && zm.station.picks[p.id] == null) {
         let k = 0;
         if (perkPolicy === 'smart' || isPro) k = pickSmartPerk(sim, zm.station.options);
@@ -370,6 +400,7 @@
         else if (typeof perkPolicy === 'function') k = perkPolicy(zm.station.options);
         out.push('!perk' + k);
       }
+      // Wave-aware threat forecasting for Pro purchasing
       const isBossNext = c.waves.bossWaves.includes(nextWave) || (nextWave > c.waves.totalWaves && nextWave % c.waves.endlessBossEvery === 0);
       const isHordeNext = nextWave >= c.waves.horde.fromWave;
       const hasArmoredNext = nextWave >= 5;
@@ -378,7 +409,9 @@
       if (sk.buy === 'pro') {
         const curArmor = Z.coop.armorTier(sim.state, p), T = c.armor.tiers;
         const prim = p.inv.primary;
+        // 1. Reserve ammo budget if ammo is not free
         const ammoKeep = freeAmmo ? 0 : (prim && c.weapons[prim] ? c.weapons[prim].magazinePrice * 2 : 60);
+        // 2. Weapon progression tailored to upcoming wave, map tightness & funds
         let targetGun = null;
         if (!prim) {
           if (money - ammoKeep >= c.weapons.negev.price && isHordeNext) targetGun = 'negev';
@@ -395,6 +428,7 @@
         }
         if (targetGun && can(c.weapons[targetGun].price)) out.push(targetGun);
 
+        // 3. Armor upgrade / proactive repair based on upcoming boss/horde/exploder wave and current HP/durability
         if (c.armor && (prim || targetGun || nextWave >= 3)) {
           const wantTier = Math.min(T.length - 1, (isHordeNext || nextWave >= 9) ? 3 : (isBossNext || hasExploderNext || nextWave >= 5) ? 2 : 1);
           let boughtArmor = false;
@@ -408,6 +442,7 @@
           }
         }
 
+        // 4. Ammo top-up (when not botFreeAmmo)
         if (!freeAmmo) {
           for (const w of [prim, p.inv.secondary]) {
             if (!w || !c.weapons[w]) continue;
@@ -417,6 +452,7 @@
           }
         }
 
+        // 5. Tactical utility (HE wave 3+, Flashbang wave 4+ for rescue/boss stun, Molotov wave 6+, Decoy wave 9+ horde peel)
         if (nextWave >= 3 && !p.inv.utility.includes('he') && can(c.utility.he.price)) out.push('he');
         if (nextWave >= 4 && !p.inv.utility.includes('flash') && can(c.utility.flash.price)) out.push('flash');
         if ((nextWave >= 6 || isHordeNext) && !p.inv.utility.includes('molotov') && can(c.utility.molotov.price)) out.push('molotov');
@@ -425,6 +461,7 @@
         return out.slice(0, 8);
       }
 
+      // Standard low / mid / high purchasing (preserved for balance regression consistency)
       if (p.inv.secondary && c.weapons[p.inv.secondary]) money -= Math.max(0, 2 * c.weapons[p.inv.secondary].magazinePrice);
       const plan = buyPlan || (sk.buy === 'cheap' ? ['elite', 'ak47', 'negev'] : sk.buy === 'smart' ? ['ak47', 'negev'] : ['p90', 'ak47', 'negev']);
       const prim = p.inv.primary;
@@ -459,6 +496,7 @@
       const phase = S.match.phase;
       if (phase === 'victory') { cmd.buy = ['!finish']; return cmd; }
       if (phase === 'intermission') {
+        // stand in the shop and buy; then pick up a better ground gun if any
         if (!Z.shop.inShop(sim, p)) {
           const dir = toShop(sim, p);
           if (dir) { cmd.yaw = Math.atan2(-dir[0], -dir[1]); cmd.fwd = 1; }
@@ -466,6 +504,7 @@
           const b = shopping(sim, p, Z);
           if (b.length) cmd.buy = b;
           const stashing = stash(sim, p, Z, cmd);
+          // swap the new ground gun into hand when the primary or secondary slot was full
           if (!stashing && S.drops.length && S.tick % (isPro ? 10 : 20) === 0) {
             const best = S.drops.filter((d) => (d.slot === 'primary' || (isPro && d.slot === 'secondary')) && Math.hypot(d.pos[0] - p.pos[0], d.pos[2] - p.pos[2]) < 1.4)
               .sort((a, b) => (Z.cfg.weapons[b.weapon]?.price || 0) - (Z.cfg.weapons[a.weapon]?.price || 0))[0];
@@ -474,15 +513,18 @@
               if (!curW || (Z.cfg.weapons[best.weapon].price > (Z.cfg.weapons[curW]?.price || 0))) cmd.buttons |= USE;
             }
           }
+          // reload during the break; buy more ammo for the new gun next tick
           const w = p.inv.primary || p.inv.secondary;
           if (w && p.ammo[w] && p.ammo[w].mag < sim.data.weapons[w].mag && p.ammo[w].reserve > 0) cmd.buttons |= RELOAD;
           if (S.tick % 30 === 0) st.boughtWave = -1;
+          // Don't cut a human teammate's intermission short; only ready up when solo or human is ready
           const humanReady = mate < 0 || !S.zm.pl[mate] || S.zm.pl[mate].ready;
           if (!stashing && humanReady && S.match.timeLeft > 4 && S.tick % 60 === 0) cmd.buy = (cmd.buy || []).concat(['!ready']);
         }
         if (p.slot !== 'primary' && p.inv.primary) cmd.select = 'primary';
         return cmd;
       }
+      // combat
       if (evacuateDecouple(sim, p, cmd)) return cmd;
       updateVelocities(sim);
       let dN = 99;
@@ -503,12 +545,14 @@
       const am = wid && p.ammo[wid];
       let useKnife = !am || am.mag + am.reserve <= 0;
 
+      // Pro tactical utility throw when safe
       if (!useKnife && dN > 5 && tryUtility(sim, p, cmd)) return cmd;
 
       if (useKnife && p.slot !== 'knife') cmd.select = 'knife';
       else if (!useKnife && p.slot !== w) cmd.select = w;
       let t = nearest(sim, p);
       if (!t) { st.target = -1; if (mate >= 0 || S.players.length > 1) mateDuty(sim, p, cmd, dN); return cmd; }
+      // keep the current target unless a much higher priority / closer threat appears
       const cur = st.target >= 0 && S.enemies.find((q) => q.id === st.target && q.st !== 'dead');
       if (cur && cur !== t.z) {
         const cd = Math.hypot(cur.pos[0] - p.pos[0], cur.pos[2] - p.pos[2]);
@@ -525,6 +569,7 @@
       st.lastSeen = S.time;
       const v = Z.zombies.volumes(z);
       let tx = st.wantHead ? v.hx : z.pos[0], ty = st.wantHead ? v.hy : (v.y0 + v.y1) / 2, tz = st.wantHead ? v.hz : z.pos[2];
+      // Subtle velocity lead for moving targets on Pro
       if (isPro && st.prevZ[z.id] && t.d > 3.5) {
         const lead = Math.min(0.08, t.d * 0.004);
         tx += st.prevZ[z.id].vx * lead;
@@ -540,6 +585,7 @@
       cmd.yaw = Math.atan2(-dx, -dz) + st.errY * err - (((p.fs.recoilY || 0) + punchY) * Math.PI / 180) * recComp;
       cmd.pitch = Math.atan2(dy, hd) + st.errP * err - (((p.fs.recoilP || 0) + punchP) * Math.PI / 180) * recComp;
 
+      // Survival movement: boss charge sidestep / exploder blast escape / reload cover retreat / open-ground kiting
       const d = t.d;
       const hazard = evadeHazard(sim, p);
       const reloadingNear = isPro && p.fs.reloadEndsAt > S.time && d < 10.5;
@@ -560,12 +606,15 @@
       if (mate >= 0 || S.players.length > 1) mateDuty(sim, p, cmd, dN);
       st.lastPos = p.pos.slice();
       if (useKnife) { cmd.fwd = d > 1.2 ? 1 : 0; if (d < 1.65) cmd.buttons |= FIRE; return cmd; }
+      // Tactical reload during lulls
       const relThresh = isPro ? 0.5 : 0.4;
       if (am.mag < sim.data.weapons[wid].mag * relThresh && am.reserve > 0 && d > (isPro ? 6.5 : 7) && !p.fs.reloadEndsAt) { cmd.buttons |= RELOAD; return cmd; }
       const def = sim.data.weapons[wid];
       const maxRange = def.class === 'shotgun' ? 14.5 : def.class === 'pistol' ? (isPro ? 18 : 13) : def.class === 'smg' ? (isPro ? 22 : 16) : 40;
+      // Don't detonate a non-fusing exploder right next to the leader
       const L = leaderOf(sim);
       const unsafeExploder = isPro && z.type === 'exploder' && z.st !== 'fuse' && ((L && L.alive && Math.hypot(z.pos[0] - L.pos[0], z.pos[2] - L.pos[2]) < 2.8) || d < 2.5);
+      // Controlled long-range recoil reset on rifles/SMGs for Pro
       const recoilPause = isPro && wid !== 'negev' && d > 14 && Math.abs(p.fs.recoilP || 0) > 2.8;
       if (!unsafeExploder && !recoilPause && S.time - st.acquiredAt >= sk.react && d < maxRange) {
         if (am.mag > 0) {

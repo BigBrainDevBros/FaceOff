@@ -1,6 +1,9 @@
-/** @module src/meta/palette.js — Palette module. */
-
-// --- Module Execution ---
+/*
+ * src/meta/palette.js - Unified Tactical Command Palette (Ctrl+K / Cmd+K / F9).
+ * Provides instant fuzzy bilingual (EN / ZH) search and keyboard-driven execution
+ * across all FaceOff meta panels and quick toggles, with live status badges.
+ * Purely client-side UI; never modifies simulation state.
+ */
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;

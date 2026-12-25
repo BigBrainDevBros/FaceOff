@@ -6,7 +6,7 @@
 
 基于 Three.js 构建的浏览器 3D 战术竞技射击游戏，支持 1v1、3v3、5v5 Beta 与僵尸合作模式，包含 5 张地图。
 
-[![Version: V10.1](https://img.shields.io/badge/Version-V10.1-informational.svg?style=flat-square)](changelog.md)
+[![Version](https://img.shields.io/badge/Version-V10.2-blue.svg?style=flat-square)](changelog.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](license)
 [![Engine: Three.js](https://img.shields.io/badge/Engine-Three.js-black.svg?style=flat-square)](https://threejs.org)
 [![UI: EN / 中文](https://img.shields.io/badge/UI-EN%20%2F%20%E4%B8%AD%E6%96%87-success.svg?style=flat-square)](#核心特性)
@@ -25,6 +25,12 @@
 | 主菜单 | 竞技场实战 |
 | :---: | :---: |
 | ![主菜单](docs/screen-menu.png) | ![竞技场实战](docs/screen-arena.png) |
+
+---
+
+## 新版 FaceOff Next（试玩）
+
+用可读源码重写的 1v1 版本在 [`next/`](next/readme.zh-cn.md)，可以[在线试玩](https://bigbraindevbros.github.io/FaceOff/next/)。玩法灵感来自 CS2，非官方作品，与 Valve 无关；未使用其素材或代码，也未进行逆向，数值参考公开资料。
 
 ---
 
@@ -92,11 +98,11 @@ node tools/regression.mjs --static
 
 ## 星标历史
 
-<a href="https://www.star-history.com/?type=date&repos=BigBrainDevBros%2FFaceOff">
+<a href="https://www.star-history.com/?type=date&repos=bigbraindevbros%2Ffaceoff">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=BigBrainDevBros%2FFaceOff&type=date&theme=dark&legend=top-left" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=BigBrainDevBros%2FFaceOff&type=date&legend=top-left" />
-    <img alt="FaceOff Star History Chart" src="https://api.star-history.com/chart?repos=BigBrainDevBros%2FFaceOff&type=date&legend=top-left" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=bigbraindevbros%2Ffaceoff&type=date&theme=dark&legend=top-left" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=bigbraindevbros%2Ffaceoff&type=date&legend=top-left" />
+    <img alt="FaceOff Star History Chart" src="https://api.star-history.com/chart?repos=bigbraindevbros%2Ffaceoff&type=date&legend=top-left" />
   </picture>
 </a>
 

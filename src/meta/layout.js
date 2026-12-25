@@ -1,13 +1,19 @@
-/** @module src/meta/layout.js — Layout module. */
-
-// --- Module Execution ---
+/*
+ * src/meta/layout.js - Unified Responsive Layout, Viewport Scaling & Overlap Prevention.
+ * Classifies active viewport geometry (sm/md/lg/ultra/short/portrait), exposes fluid CSS
+ * custom properties and explicit z-index tiers, adapts homepage rails and modals cleanly
+ * across mobile, laptop, desktop, and ultrawide screens, and prevents HUD collisions on
+ * resize, orientation change, and notched/safe-area displays.
+ */
 (function (root) {
   "use strict";
   var M = root._foM;
 
   var CSS = [
+    // Explicit z-index layering & safe-area defaults
     ":root{--fo-z-qbuy:8600;--fo-z-kf:8720;--fo-z-recap:8780;--fo-z-call:8830;--fo-z-hm:8860;--fo-z-perf:8900;--fo-z-modal:9000;--fo-z-toast:9500;--fo-safe-t:max(12px,env(safe-area-inset-top,0px));--fo-safe-r:max(14px,env(safe-area-inset-right,0px));--fo-safe-b:max(14px,env(safe-area-inset-bottom,0px));--fo-safe-l:max(14px,env(safe-area-inset-left,0px));--fo-rail-x:clamp(24px,4vw,96px)}",
 
+    // Explicit z-index assignments & overlap-free fluid HUD positioning
     ".fm-qbuy{z-index:var(--fo-z-qbuy)!important;bottom:var(--fo-safe-b)!important;max-width:calc(100vw - var(--fo-safe-l) - var(--fo-safe-r));flex-wrap:wrap;justify-content:center;box-sizing:border-box}",
     ".fm-kf{z-index:var(--fo-z-kf)!important;right:var(--fo-safe-r)!important;top:clamp(62px,9vh,98px)!important;max-width:min(340px,44vw)!important}",
     ".fm-kf-row{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
@@ -19,16 +25,25 @@
     ".fm-box{width:min(740px,calc(100vw - 24px))!important;max-height:min(88dvh,calc(100vh - 28px))!important;box-sizing:border-box}",
     ".fm-toast{z-index:var(--fo-z-toast)!important;max-width:min(520px,calc(100vw - 32px));text-align:center;box-sizing:border-box}",
 
+    // the online counter sits under the player card's column otherwise: bottom right, above the footer
+    ".pg-main .onl{top:auto!important;bottom:calc(92px + var(--fo-safe-b))!important;right:auto!important;left:96px!important;height:34px!important;padding:0 14px!important;font-size:13px!important}.pg-main .onl b{font-size:19px!important}",
+
+    // the "play modes" heading was drawn on top of the logo's tag line: drop it, start the list below the tag line
+    ".pg-main nav.mm .fm-sec.play{display:none!important}.pg-main nav.mm{top:304px!important}",
+
+    // Ultrawide displays (>= 2200px or aspect >= 2.15): keep homepage rails centered within 1920px safe frame
     "html.fo-vp-ultra .pg-main .logo,html.fo-vp-ultra .pg-main nav.mm{left:max(96px,calc((100vw - 1728px) / 2))!important}",
     "html.fo-vp-ultra .pg-main .fm-dock{right:max(96px,calc((100vw - 1728px) / 2))!important}",
 
+    // Medium laptops & tablets (900px..1439px): fluid column widths with guaranteed center gap
     "html.fo-vp-md .pg-main .logo{left:clamp(24px,3.2vw,56px)!important;top:24px!important;transform:scale(.56)!important}",
-    "html.fo-vp-md .pg-main nav.mm{left:clamp(24px,3.2vw,56px)!important;top:186px!important;width:min(540px,50vw)!important;gap:8px!important}",
+    "html.fo-vp-md .pg-main nav.mm{left:clamp(24px,3.2vw,56px)!important;top:226px!important;width:min(540px,50vw)!important;gap:8px!important}",
     "html.fo-vp-md .pg-main .fm-dock{right:clamp(24px,3.2vw,56px)!important;top:28px!important;width:min(380px,36vw)!important}",
     "html.fo-vp-md .pg-main nav.mm .nvb.pri b{font-size:28px!important}",
     "html.fo-vp-md .pg-main nav.mm .fm-mgrid .nvb b{font-size:20px!important}",
     "html.fo-vp-md .pg-main nav.mm .fm-beta-top b{font-size:22px!important}",
 
+    // Compact / Short-height viewports (height < 640px, e.g. landscape phones & split-screen)
     "html.fo-vp-short .fm-kf-row:nth-child(n+4){display:none}",
     "html.fo-vp-short .fm-recap{bottom:calc(64px + var(--fo-safe-b))!important;padding:7px 12px!important;font-size:12px!important}",
     "html.fo-vp-short .fm-call{top:68px!important;padding:5px 14px!important}",
@@ -38,6 +53,7 @@
     "html.fo-vp-short .fm-perf{font-size:10px!important;padding:4px 7px!important;min-width:132px!important}",
     "html.fo-vp-short .fm-box{padding:14px 16px!important}",
 
+    // Small & Portrait viewports (< 900px or portrait orientation): clean vertical scrollable homepage stack, zero overlaps
     "html.fo-vp-sm .pg-main,html.fo-vp-portrait .pg-main{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:14px!important;overflow-y:auto!important;overflow-x:hidden!important;padding:calc(16px + var(--fo-safe-t)) var(--fo-safe-r) calc(24px + var(--fo-safe-b)) var(--fo-safe-l)!important;box-sizing:border-box!important;pointer-events:auto!important}",
     "html.fo-vp-sm .pg-main .logo,html.fo-vp-portrait .pg-main .logo{position:static!important;transform:none!important;margin:0 0 4px!important}",
     "html.fo-vp-sm .pg-main nav.mm,html.fo-vp-portrait .pg-main nav.mm{position:static!important;width:100%!important;max-width:680px!important;margin:0 auto!important;gap:8px!important}",

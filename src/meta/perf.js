@@ -1,6 +1,9 @@
-/** @module src/meta/perf.js — Perf module. */
-
-// --- Module Execution ---
+/*
+ * src/meta/perf.js - Live Performance Monitor (F8) & Adaptive Auto-Quality Scaler.
+ * Tracks rolling 90-frame FPS, mean/P95 frame time, and WebGL render stats at 4Hz
+ * with zero per-frame allocations, and dynamically steps quality down/up with
+ * hysteresis when frame rate dips below 42 FPS during active combat.
+ */
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;
@@ -36,6 +39,7 @@
       sum += v;
       scratch[i] = v;
     }
+    // Simple insertion sort on small 90-element scratch buffer (zero GC)
     for (var a = 1; a < rCount; a++) {
       var key = scratch[a], b = a - 1;
       while (b >= 0 && scratch[b] > key) { scratch[b + 1] = scratch[b]; b--; }

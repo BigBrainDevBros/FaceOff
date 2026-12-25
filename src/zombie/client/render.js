@@ -1,6 +1,12 @@
-/** @module src/zombie/client/render.js — Render module. */
-
-// --- Module Execution ---
+/*
+ * src/zombie/client/render.js - zombie rendering.
+ *
+ * Zombies are drawn with a fixed set of InstancedMesh objects (one per body
+ * part, plus a black inverted-hull outline per part), so draw calls do not grow
+ * with the zombie count. Poses are procedural (Z.models supplies the part
+ * geometry and the per-part pose for walk / run / attack / hit / death / crawl-in).
+ * Effects (fires, decoys, ammo pickups, entry warning lights) are small pools.
+ */
 (function (Z) {
   "use strict";
   var R = { ctx: null, group: null, parts: null, cap: 0, prev: new Map(), lastTick: -1, fx: {}, dummy: null, warnUntil: 0 };
@@ -45,6 +51,7 @@
     R.cap = cap; R.parts = makeParts(cap);
   }
 
+  // ---- effects -------------------------------------------------------------
   function buildFx(THREE) {
     var fx = R.fx;
     fx.group = new THREE.Group(); R.group.add(fx.group);
@@ -82,6 +89,7 @@
     var a = new THREE.Mesh(fx.disc, fx.fireMat); a.scale.setScalar(e.radius); a.position.y = 0.05;
     var b = new THREE.Mesh(fx.disc, fx.fireCore); b.scale.setScalar(e.radius * 0.6); b.position.y = 0.07;
     g.add(a); g.add(b);
+    // flame tongues (share pooled cone geometry to avoid GPU buffer leaks)
     for (var i = 0; i < 10; i++) {
       var f = new THREE.Mesh(fx.cone, i % 2 ? fx.fireMat : fx.fireCore);
       var ang = i * 2.39, rr = e.radius * (0.2 + 0.7 * ((i * 37) % 10) / 10);
@@ -122,8 +130,10 @@
     ev.on("zombie:wave", function () { setTimeout(function () { if (performance.now() > R.warnUntil - 100) warnLights([]); }, 400); });
   }
 
+  // ---- per frame -------------------------------------------------------------
   function frame(ctx) {
     var sim = ctx.sim, st = sim.state, en = st.enemies;
+    // remember positions of the previous tick for interpolation (reuse pooled Maps to avoid horde GC stutter)
     if (st.tick !== R.lastTick) {
       if (!R.cur) R.cur = new Map();
       if (!R.arrPool) R.arrPool = [];
@@ -153,7 +163,7 @@
     for (var k = 0; k < parts.length; k++) parts[k].n = 0;
     for (i = 0; i < en.length; i++) {
       z = en[i];
-      if (z.st === "dead" && Z.fx && Z.fx.skipDead(z)) continue;
+      if (z.st === "dead" && Z.fx && Z.fx.skipDead(z)) continue; // Z.fx draws a corpse instead (or the exploder blew up)
       z.fl = Z.fx ? Z.fx.flinchOf(z.id, time) : null;
       var pp = R.prev.get(z.id), cc = R.cur.get(z.id) || pp;
       var x = pp ? pp[0] + (cc[0] - pp[0]) * a : z.pos[0], y = pp ? pp[1] + (cc[1] - pp[1]) * a : z.pos[1], zz = pp ? pp[2] + (cc[2] - pp[2]) * a : z.pos[2];
@@ -177,6 +187,7 @@
       }
       n++;
     }
+    // corpses thrown by the killing shot (state lives in Z.fx; parts are posed in the body frame, then moved by the body matrix)
     for (i = 0; i < corp.length; i++) {
       var cb = corp[i], zf = cb.zf, hipY = cb.hip;
       var cs = cb.sink > 0 ? Math.max(0.01, 1 - cb.sink * cb.sink) : 1;
@@ -209,6 +220,7 @@
       }
       P.prevN = P.n;
     }
+    // effects animation
     var fx = R.fx, rotY = now / 600, bobD = Math.sin(now / 300) * 0.002, fireT = now / 110;
     fx.pickups.forEach(function (m) { m.rotation.y = rotY; m.position.y += bobD; });
     fx.fires.forEach(function (g) { g.children.forEach(function (c, j) { if (j > 1) { c.scale.y = 0.7 + 0.5 * Math.abs(Math.sin(fireT + c.userData.ph)); } }); });

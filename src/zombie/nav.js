@@ -1,6 +1,12 @@
-/** @module src/zombie/nav.js — Nav module. */
-
-// --- Module Execution ---
+/*
+ * src/zombie/nav.js - layered walk grid and shared flow fields.
+ *
+ * The grid is sampled from the map collision (downward raycasts per cell
+ * column, several floors per column), or taken from map.json `zombie.nav`
+ * when a map ships one. All zombies share one flow field towards the living
+ * players (multi-source Dijkstra); decoys get their own small fields.
+ * Grids are cached per map id outside the sim state (they are derived data).
+ */
 (function (Z) {
   "use strict";
   var CELL = 0.5, ML = 3, STEP = 0.55, HEAD = 1.5;
@@ -34,6 +40,7 @@
         y = fy - 0.25;
       }
     }
+    // connectivity
     var a = [0, 0, 0], c = [0, 0, 0];
     for (iz = 0; iz < nz; iz++) for (ix = 0; ix < nx; ix++) for (var l = 0; l < ML; l++) {
       var n0 = (iz * nx + ix) * ML + l;
@@ -59,6 +66,7 @@
         if (ok) nb[n0 * 8 + k] = best;
       }
     }
+    // diagonal moves need both orthogonal neighbours (no corner cutting)
     for (var n = 0; n < N; n++) {
       if (isNaN(hy[n])) continue;
       if (nb[n * 8 + 4] >= 0 && (nb[n * 8 + 0] < 0 || nb[n * 8 + 2] < 0)) nb[n * 8 + 4] = -1;
@@ -67,6 +75,7 @@
       if (nb[n * 8 + 7] >= 0 && (nb[n * 8 + 1] < 0 || nb[n * 8 + 3] < 0)) nb[n * 8 + 7] = -1;
     }
     var g = { id: id, x0: x0, z0: z0, nx: nx, nz: nz, N: N, hy: hy, nb: nb, cell: CELL,
+      // wall distance (in cells) for keeping zombies off walls
       edge: new Uint8Array(N) };
     for (n = 0; n < N; n++) {
       if (isNaN(hy[n])) continue;
@@ -78,6 +87,7 @@
     return g;
   }
 
+  // node at a world position (nearest floor at/below y+0.8), or -1
   function nodeAt(g, x, y, z) {
     var ix = Math.floor((x - g.x0) / g.cell), iz = Math.floor((z - g.z0) / g.cell);
     if (ix < 0 || iz < 0 || ix >= g.nx || iz >= g.nz) return -1;
@@ -91,6 +101,7 @@
     if (best < 0) for (l = 0; l < ML; l++) { hy = g.hy[base + l]; if (!isNaN(hy) && Math.abs(y - hy) < bd) { bd = Math.abs(y - hy); best = base + l; } }
     return best;
   }
+  // nearest walkable node within r cells (for positions inside walls)
   function nearestNode(g, x, y, z, r) {
     var n = nodeAt(g, x, y, z);
     if (n >= 0) return n;
@@ -102,6 +113,7 @@
     }
     return -1;
   }
+  // like nearestNode, but only nodes within 0.6 m of height y (the layer the walker is standing on)
   function nearestWalkable(g, x, y, z, r) {
     r = r || 3;
     for (var d = 0; d <= r; d++) for (var dz = -d; dz <= d; dz++) for (var dx = -d; dx <= d; dx++) {
@@ -119,6 +131,7 @@
     return out;
   }
 
+  // Reusable binary-heap scratch buffers (avoids per-rebuild GC churn in Wave 10+ kiting)
   var _heapCap = 4096, _heapN = new Int32Array(_heapCap), _heapD = new Float64Array(_heapCap);
   function _growHeap(need) {
     while (_heapCap < need) _heapCap *= 2;
@@ -127,9 +140,11 @@
     _heapN = nn; _heapD = nd;
   }
 
+  // binary heap Dijkstra; sources: array of node ids. Returns Float64Array distances (Infinity = unreachable)
+  // minX: nodes west of this x are cut off (train cars that were decoupled)
   function field(g, sources, maxDist, minX, outDist) {
     var dist = (outDist && outDist.length === g.N) ? outDist : new Float64Array(g.N);
-    dist.fill(Infinity);
+    dist.fill(Infinity); // float64: float32 rounding made duplicates re-expand exponentially
     var hLen = 0;
     function push(n, d) {
       if (hLen >= _heapCap) _growHeap(hLen + 1);
@@ -170,6 +185,7 @@
     return dist;
   }
 
+  // direction (unit xz) to follow from node n in field f; returns null when at goal / unreachable
   function downhill(g, f, n, out) {
     var best = -1, bd = f[n];
     for (var k = 0; k < 8; k++) {

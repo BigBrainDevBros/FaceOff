@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>对枪 FaceOff Next</title>
+<meta name="description" content="浏览器里直接开打的 1v1 回合制战术射击游戏。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="对枪 FaceOff Next">
+<meta property="og:description" content="浏览器里直接开打的 1v1 回合制战术射击游戏，打开即玩，无需下载。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0e11'/%3E%3Cpath d='M16 4v8M16 20v8M4 16h8M20 16h8' stroke='%23e3b341' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='1.6' fill='%23e3b341'/%3E%3C/svg%3E">
+<style>html,body{margin:0;height:100%;background:#0b0e11;overflow:hidden;user-select:none;-webkit-user-select:none}#view,#ui{position:fixed;inset:0;width:100%;height:100%;display:block}#ui{pointer-events:none}#ui>*{pointer-events:auto}.notice{position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center;background:#0b0e11;color:#e8e6e1;font:16px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}.notice[hidden]{display:none}</style>
+</head>
+<body><canvas id="view"></canvas><div id="ui"></div>
+<noscript><div class="notice"><p lang="zh-CN">本游戏需要 JavaScript，请在浏览器设置中启用后刷新页面。</p><p lang="en">This game needs JavaScript. Enable it in your browser and reload the page.</p></div></noscript>
+<div class="notice" id="nogl" hidden><p lang="zh-CN">你的浏览器或显卡不支持 WebGL2。请更新到最新版 Chrome、Edge 或 Firefox，并开启硬件加速。</p><p lang="en">Your browser or graphics card does not support WebGL2. Update to a current Chrome, Edge or Firefox and turn on hardware acceleration.</p></div>
+<script>(function(){var g=null;try{g=document.createElement('canvas').getContext('webgl2')}catch(e){}if(!g){document.getElementById('nogl').hidden=false;return}var x=g.getExtension('WEBGL_lose_context');if(x)x.loseContext()})()</script>
+<script src="app.js?v=3eb5c18258"></script>
+</body>
+</html>

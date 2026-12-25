@@ -6,7 +6,7 @@
 
 Browser-based 3D tactical arena shooter built with Three.js — featuring 1v1, 3v3, 5v5 Beta, and Zombie Co-op modes across 5 maps.
 
-[![Version: V10.1](https://img.shields.io/badge/Version-V10.1-informational.svg?style=flat-square)](changelog.md)
+[![Version: V10.2](https://img.shields.io/badge/Version-V10.2-informational.svg?style=flat-square)](changelog.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](license)
 [![Engine: Three.js](https://img.shields.io/badge/Engine-Three.js-black.svg?style=flat-square)](https://threejs.org)
 [![UI: EN / 中文](https://img.shields.io/badge/UI-EN%20%2F%20%E4%B8%AD%E6%96%87-success.svg?style=flat-square)](#features)
@@ -25,6 +25,12 @@ Browser-based 3D tactical arena shooter built with Three.js — featuring 1v1, 3
 | Main Menu | Arena Combat |
 | :---: | :---: |
 | ![Main Menu](docs/screen-menu.png) | ![Arena Combat](docs/screen-arena.png) |
+
+---
+
+## FaceOff Next (preview)
+
+A 1v1 rebuild in readable source lives in [`next/`](next/readme.md) and can be [played online](https://bigbraindevbros.github.io/FaceOff/next/). Its gameplay is inspired by CS2; it is unofficial, not affiliated with Valve, uses none of its assets or code, and nothing was reverse engineered.
 
 ---
 
@@ -92,11 +98,11 @@ node tools/regression.mjs --static
 
 ## Star History
 
-<a href="https://www.star-history.com/?type=date&repos=BigBrainDevBros%2FFaceOff">
+<a href="https://www.star-history.com/?type=date&repos=bigbraindevbros%2Ffaceoff">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=BigBrainDevBros%2FFaceOff&type=date&theme=dark&legend=top-left" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=BigBrainDevBros%2FFaceOff&type=date&legend=top-left" />
-    <img alt="FaceOff Star History Chart" src="https://api.star-history.com/chart?repos=BigBrainDevBros%2FFaceOff&type=date&legend=top-left" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=bigbraindevbros%2Ffaceoff&type=date&theme=dark&legend=top-left" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=bigbraindevbros%2Ffaceoff&type=date&legend=top-left" />
+    <img alt="FaceOff Star History Chart" src="https://api.star-history.com/chart?repos=bigbraindevbros%2Ffaceoff&type=date&legend=top-left" />
   </picture>
 </a>
 

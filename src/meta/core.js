@@ -1,6 +1,16 @@
-/** @module src/meta/core.js — Core module. */
-
-// --- Module Execution ---
+/*
+ * src/meta/core.js - shared base of the menu-level extras ("meta"): first-time
+ * tutorials, mode blurbs, the feedback panel, daily sign-in, the shell currency
+ * and the gun paint wardrobe.
+ *
+ * These files live in the main pack (small, loaded at startup by
+ * src/zombie/entry.js) because they have to work from the main menu. They only
+ * read the game through its client context and DOM; nothing here changes the
+ * simulation, so 1v1 rules and the regression hashes are unaffected.
+ *
+ * Everything the player earns is stored in this browser only (localStorage key
+ * faceoff.meta.v1): there is no server, so no cross-device sync and no ranking.
+ */
 (function (root) {
   "use strict";
   var M = (root._foM = root._foM || {});
@@ -13,6 +23,7 @@
   M.fmt = function (s, o) { return String(s).replace(/\{(\w+)\}/g, function (_, k) { return o && o[k] != null ? o[k] : ""; }); };
   M.esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
 
+  // ---- storage ---------------------------------------------------------------
   var UNSAFE_KEYS = { __proto__: 1, constructor: 1, prototype: 1 };
   function load() {
     var d = null;
@@ -41,7 +52,9 @@
   M.save = function () { try { root.localStorage.setItem(KEY, JSON.stringify(M.data)); } catch (e) { /* private mode: keep it in memory */ } };
   M.today = function () { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); };
 
+  // ---- polished UI kit & redesigned home screen styles -------------------------
   var CSS = [
+    // Redesigned Home Screen (.pg-main on 1920x1080 design canvas)
     ".pg-main .logo{left:96px!important;top:52px!important;transform:scale(.68);transform-origin:0 0}",
     ".pg-main .lg-tag{font-size:22px!important;color:rgba(242,235,220,.82)!important;letter-spacing:.14em!important}",
     ".pg-main nav.mm{top:276px!important;left:96px!important;width:700px!important;gap:10px!important;align-items:stretch!important}",
@@ -56,6 +69,7 @@
     ".pg-main nav.mm .nvb em{font-size:13px!important;letter-spacing:.2em!important;color:rgba(47,224,207,.85)!important;padding-top:0!important}",
     ".pg-main nav.mm .nvb .fm-d{position:static!important;display:block;transform:none!important;padding:0 20px 12px!important;font:500 15px/1.35 inherit!important;letter-spacing:.02em!important;color:rgba(242,235,220,.78)!important;font-style:normal;white-space:normal;pointer-events:none}",
     ".pg-main nav.mm .nvb:hover,.pg-main nav.mm .nvb:focus-visible{transform:translateY(-2px);background:rgba(22,36,60,.95);border-color:#2FE0CF;outline:none}",
+    // Primary Ranked CTA
     ".pg-main nav.mm .nvb.pri{min-height:84px;margin-bottom:0!important;background:linear-gradient(135deg,#2FE0CF 0%,#1CB8AA 100%)!important;border:2px solid #7BF5E9!important;box-shadow:0 8px 24px rgba(47,224,207,.22)}",
     ".pg-main nav.mm .nvb.pri .nb{background:none!important;border:none!important;clip-path:none!important;padding:14px 24px 6px!important;color:#07131c!important}",
     ".pg-main nav.mm .nvb.pri .nb::before{right:24px!important}",
@@ -63,6 +77,7 @@
     ".pg-main nav.mm .nvb.pri em{color:#083d39!important;font-size:15px!important}",
     ".pg-main nav.mm .nvb.pri .fm-d{color:#082b2e!important;font-weight:700!important;font-size:16px!important;padding:0 24px 14px!important}",
     ".pg-main nav.mm .nvb.pri:hover{filter:brightness(1.06);transform:translateY(-2px)}",
+    // 3-column Standard Play Modes Grid (Practice, Rooms, Zombie)
     ".pg-main nav.mm .fm-mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%}",
     ".pg-main nav.mm .fm-mgrid .nvb{min-height:106px;display:flex;flex-direction:column;justify-content:space-between}",
     ".pg-main nav.mm .fm-mgrid .nvb .nb{flex-direction:column;gap:4px!important;padding:14px 16px 4px!important}",
@@ -72,6 +87,7 @@
     ".pg-main nav.mm .nvb.zb-nvb{border-left-color:#E8553D!important}",
     ".pg-main nav.mm .nvb.zb-nvb em{color:#FF8B73!important}",
     ".pg-main nav.mm .nvb.zb-nvb:hover{border-color:#E8553D!important}",
+    // Dedicated 5v5 Beta Section Card
     ".pg-main nav.mm .fm-beta-card{position:relative;display:flex;align-items:center;justify-content:space-between;gap:18px;width:100%;padding:18px 22px;background:linear-gradient(135deg,rgba(28,36,56,.94) 0%,rgba(14,22,38,.94) 100%);border:1px solid rgba(255,209,102,.48);border-left:5px solid #FFD166;box-shadow:0 10px 28px rgba(0,0,0,.38);color:#F2EBDC;cursor:pointer;text-align:left;box-sizing:border-box;transition:transform .15s ease,border-color .15s ease,box-shadow .15s ease}",
     ".pg-main nav.mm .fm-beta-card:hover,.pg-main nav.mm .fm-beta-card:focus-visible{transform:translateY(-2px);border-color:#FFD166;box-shadow:0 12px 32px rgba(255,209,102,.18);outline:none}",
     ".fm-beta-main{display:flex;flex-direction:column;gap:6px}",
@@ -80,12 +96,14 @@
     ".fm-beta-top em{font:800 13px/1 var(--fd,inherit);letter-spacing:.2em;color:#FFD166;font-style:normal}",
     ".fm-beta-desc{font:500 15px/1.4 inherit;color:rgba(242,235,220,.82)}",
     ".fm-beta-cta{flex:none;padding:11px 18px;background:#FFD166;color:#08121c;font:800 14px/1 inherit;letter-spacing:.14em;white-space:nowrap}",
+    // 2-column System Row (Settings, How To Play)
     ".pg-main nav.mm .fm-sysrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}",
     ".pg-main nav.mm .fm-sysrow .nvb{min-height:58px;border-left-color:rgba(242,235,220,.35)!important}",
     ".pg-main nav.mm .fm-sysrow .nvb .nb{padding:11px 16px 3px!important}",
     ".pg-main nav.mm .fm-sysrow .nvb b{font-size:22px!important}",
     ".pg-main nav.mm .fm-sysrow .nvb em{font-size:12px!important;color:rgba(242,235,220,.55)!important}",
     ".pg-main nav.mm .fm-sysrow .nvb .fm-d{padding:0 16px 10px!important;font-size:13.5px!important;color:rgba(242,235,220,.65)!important}",
+    // Right-side Player Command Hub (.fm-dock)
     ".fm-dock{position:absolute;right:96px;top:64px;width:440px;z-index:30;display:flex;flex-direction:column;gap:14px;pointer-events:auto}",
     ".fm-card{background:rgba(10,17,30,.86);border:1px solid rgba(242,235,220,.2);border-top:3px solid #2FE0CF;padding:18px 20px;box-shadow:0 12px 32px rgba(0,0,0,.42)}",
     ".fm-card.sub{border-top-color:rgba(242,235,220,.32);padding:16px 18px}",
@@ -111,6 +129,7 @@
     ".fm-chip i{font-style:normal;opacity:.72;font-size:13px;letter-spacing:.14em;font-weight:600}",
     ".fm-util{display:flex;gap:10px}",
     ".fm-util .fm-chip{min-height:44px;flex-direction:row;align-items:center;justify-content:space-between;font-size:15px}",
+    // Polished Modals & Toasts
     ".fm-veil{position:fixed;inset:0;z-index:9000;background:rgba(4,8,14,.78);backdrop-filter:blur(4px);display:grid;place-items:center;pointer-events:auto;user-select:none}",
     ".fm-box{width:min(740px,92vw);max-height:88vh;overflow:auto;background:#0d1626;border:1px solid rgba(242,235,220,.24);border-top:3px solid #2FE0CF;box-shadow:0 18px 48px rgba(0,0,0,.65);color:#F2EBDC;padding:24px 28px}",
     ".fm-box h2{margin:0 0 6px;font-size:26px;letter-spacing:.06em}.fm-box h2 small{margin-left:10px;font-size:12px;letter-spacing:.28em;color:#2FE0CF}",
@@ -126,13 +145,15 @@
   M.css = function (text) { var st = document.createElement("style"); st.textContent = text; document.head.appendChild(st); return st; };
   M.el = function (tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
-  M.modal = function (html, onClose) {
+  // modal panel; returns { box, close }. Releases the pointer so buttons are clickable.
+  // locked = no Escape and no click beside the box: only the caller closes it
+  M.modal = function (html, onClose, locked) {
     var veil = M.el("div", "fm-veil clickable"), box = M.el("div", "fm-box", html);
     veil.appendChild(box);
     try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) {}
     var closed = false; function close() { if (closed) return; closed = true; veil.remove(); document.removeEventListener("keydown", key, true); if (onClose) onClose(); }
-    function key(e) { if (e.code === "Escape") { e.stopPropagation(); e.preventDefault(); close(); } }
-    veil.addEventListener("mousedown", function (e) { if (e.target === veil) close(); });
+    function key(e) { if (e.code === "Escape") { e.stopPropagation(); e.preventDefault(); if (!locked) close(); } else if (locked && !box.contains(e.target)) e.stopPropagation(); }
+    veil.addEventListener("mousedown", function (e) { if (e.target === veil && !locked) close(); });
     ["mousedown", "mouseup", "click", "wheel", "keydown", "keyup"].forEach(function (n) { box.addEventListener(n, function (e) { e.stopPropagation(); }); });
     document.addEventListener("keydown", key, true);
     document.body.appendChild(veil);
@@ -148,6 +169,7 @@
   };
   M.sfx = function (name) { try { var a = M.ctx && M.ctx.audio; if (a && a.sfx && a.sfx.play) a.sfx.play(name); } catch (e) {} };
 
+  // ---- lifecycle (called from src/zombie/entry.js) ------------------------------
   var mods = [];
   M.register = function (m) { mods.push(m); };
   function each(fn, a, b) { for (var i = 0; i < mods.length; i++) if (mods[i][fn]) { try { mods[i][fn](a, b); } catch (e) { console.error("[meta] " + fn, e); } } }

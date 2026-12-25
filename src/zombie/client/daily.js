@@ -1,5 +1,7 @@
-/** @module src/zombie/client/daily.js — Daily module. */
-
+/*
+ * src/zombie/client/daily.js - daily challenge page, start, local results and the
+ * share text. The rules of the day come from src/zombie/daily.js (same for everyone).
+ */
 (function (Z) {
   "use strict";
   var L = Z.lib.L, T = Z.lib.T, KEY = "fo.zombie.daily.v1";
@@ -42,6 +44,7 @@
     var better = e.wave > cur.wave || (e.wave === cur.wave && ps.kills > cur.kills);
     if (better) { cur.wave = e.wave; cur.kills = ps.kills; }
     rec[k] = cur;
+    // keep 60 days
     Object.keys(rec).sort().slice(0, -60).forEach(function (x) { delete rec[x]; });
     save(rec);
     var m = Z.daily.mod(zm.daily.mod);

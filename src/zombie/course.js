@@ -1,6 +1,26 @@
-/** @module src/zombie/course.js — Course module. */
-
-// --- Module Execution ---
+/*
+ * src/zombie/course.js - the two tutorials as a course on the training camp.
+ *
+ * A course is a list of stages. Each stage has a task (walk to the pad, kill the
+ * dummies, buy something); when it is done the next stage starts and, where the
+ * stage says so, a door opens. Nothing here is a match: no waves, no timer, no
+ * score, and the player cannot die. The course runs inside the zombie mode
+ * machinery (mode.js hands match() to it when the map layout has `course`),
+ * which is why the basic tutorial lives here too.
+ *
+ *   Z.course.pending = "basic" | "zombie"   chosen before the match starts
+ *   sim.state.zm.course = { kind, stage, c, t, done }
+ * Stage fields:
+ *   t, d      title and text [zh, en]; d may carry touch wording as [zh, en, zhTouch, enTouch]
+ *   need      how many counted events finish the stage (default 1)
+ *   on        { eventName: fn(e, sim, cs, p) -> count }   sim events
+ *   poll      fn(sim, cs, p, dt) -> count                 every tick
+ *   info      seconds: the stage is only something to read
+ *   enter     fn(sim, cs, p)   when the stage starts
+ *   open      gate numbers opened when the stage is done
+ *   combat    zombies may hurt the player during this stage
+ * Events: course:start {kind, stages}, course:stage {kind, stage, prev}, course:done {kind}.
+ */
 (function (Z) {
   "use strict";
   var lib = Z.lib;
@@ -11,6 +31,7 @@
   function held(p) { return p.slot === "primary" ? p.inv.primary : p.slot === "secondary" ? p.inv.secondary : null; }
   function alive(sim) { var n = 0, en = sim.state.enemies; for (var i = 0; i < en.length; i++) if (en[i].st !== "dead") n++; return n; }
 
+  // a dummy is a zombie that never walks or attacks; hold 2 = it paces left and right
   function dummy(sim, x, z, o) {
     o = o || {};
     var d = Z.zombies.spawn(sim, "normal", { id: "dummy", pos: [x, 0.01, z], yaw: Math.PI, kind: "rear" });
@@ -33,11 +54,13 @@
       p.ammo[w].mag = m; p.ammo[w].reserve = Math.max(p.ammo[w].reserve, c ? c.magazineRounds * 2 : m * 2);
     });
   }
+  // the basic course is about handling, not about counting bullets: never leave the player dry
   function keepAmmo(sim, p) {
     var w = held(p), a = w && p.ammo[w];
     if (a && a.mag + a.reserve <= 0) a.reserve = (Z.cfg.weapons[w] ? Z.cfg.weapons[w].magazineRounds : sim.data.weapons[w].mag) * 2;
   }
 
+  // ---- basic course ----------------------------------------------------------------
   var BASIC = [
     { id: "move", t: ["移动", "Move"], open: [0],
       d: ["[W][A][S][D] 走动，鼠标转视角。走到前面发光的地板上。", "[W][A][S][D] to move, mouse to look. Walk onto the glowing pad ahead.",
@@ -96,6 +119,7 @@
       d: ["就这些。1v1 里先赢 9 回合的人获胜。马上回到主菜单：去打一局人机试试，僵尸模式有它自己的训练课。", "That is all. In 1v1 the first to 9 rounds wins. Back to the menu in a moment: try a bot match next. Zombie mode has its own training course."] }
   ];
 
+  // ---- zombie course ---------------------------------------------------------------
   var FINAL = 5;
   var ZOMBIE = [
     { id: "ammo", t: ["子弹要花钱", "Ammo costs money"], open: [3],
@@ -152,6 +176,7 @@
         "正式开打是在一列火车上：僵尸从车尾上来，一共 15 波。守不住时走到车厢连接处按住「拾取」拉杆，可以甩掉最后一节车厢（全程 3 次）。第 5、10、15 波前是大站，能三选一拿一个改装，这几波有 Boss。商店里还卖护甲。",
         "The real thing is on a train: zombies climb in from the rear, 15 waves in all. When overrun, hold USE at a coupling to drop the last car (3 times per run). Before waves 5, 10 and 15 you pick one of three mods, and those waves have a boss. The shop sells armour too."] }
   ];
+  // in the zombie course ammo is bought, but a player with no bullets and no money must not be stuck
   function broke(sim, cs, p) {
     var n = 0;
     ["primary", "secondary"].forEach(function (s) { var w = p.inv[s], a = w && p.ammo[w]; if (a) n += a.mag + a.reserve; });
@@ -160,6 +185,7 @@
   }
   var KINDS = { basic: BASIC, zombie: ZOMBIE };
 
+  // ---- machine ---------------------------------------------------------------------
   function stages(sim) { var cs = sim.state.zm.course; return KINDS[cs.kind]; }
   function player(sim) { return sim.state.players[0]; }
   function setGate(sim, k, open) {
@@ -176,6 +202,7 @@
       if (!w._zcGates[g.id]) { w.addDynamicBox(g.id, g.min, g.max, "metal"); w._zcGates[g.id] = true; }
       w.setDynamicEnabled(g.id, true);
     });
+    // one listener per event name used by any stage
     var names = {};
     KINDS[kind].forEach(function (s) { for (var k in (s.on || {})) names[k] = 1; });
     Object.keys(names).forEach(function (name) {
@@ -220,17 +247,20 @@
     if (s.enter) s.enter(sim, cs, p);
     sim._fo.emit("course:stage", { kind: cs.kind, stage: n, prev: prev, id: s.id });
   }
+  // replaces Z.waves.match on the camp
   function match(sim) {
     var st = sim.state, cs = st.zm.course, ev = [];
     if (!cs || cs.done) return ev;
     if (cs.stage < 0) { begin(sim); return ev; }
     var s = stages(sim)[cs.stage], p = player(sim), dt = sim.dt;
     cs.t += dt; st.match.timeLeft = 0;
+    // nobody fails a lesson
     if (p.alive && p.hp < 35) p.hp = 35;
     if (s.poll) { var n = s.poll(sim, cs, p, dt); if (n) cs.c += n === true ? 1 : n; }
     if (s.info ? cs.t >= s.info : cs.c >= (s.need || 1)) go(sim, cs.stage + 1);
     return ev;
   }
+  // skip the current stage (F10 / the Skip button); solo only, so the client may call it directly
   function skip(sim) {
     var cs = sim.state.zm && sim.state.zm.course; if (!cs || cs.done || cs.stage < 0) return;
     go(sim, cs.stage + 1);

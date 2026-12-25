@@ -1,6 +1,11 @@
-/** @module src/zombie/client/ui.js — UI module. */
-
-// --- Module Execution ---
+/*
+ * src/zombie/client/ui.js - zombie-mode screens: lobby (with saved-run resume),
+ * daily challenge page, in-game HUD (wave, zombies left, timers, warnings,
+ * revive, quick-switch pill), shop with mod picker, armory stash drawer, and
+ * end screen. All text is bilingual (Z.lib.T + Z.lang).
+ * Uses its own DOM root above the game HUD; the 1v1 HUD parts that do not
+ * apply (score bar, round banners, quick-buy bar) are hidden by a body class.
+ */
 (function (Z) {
   "use strict";
   var L = Z.lib.L, T = Z.lib.T;
@@ -152,6 +157,7 @@
     document.body.classList.toggle("zb-on", !!on);
   }
 
+  // ---- panels ----------------------------------------------------------------
   function stopLeak(e) { e.stopPropagation(); }
   function isTyping() {
     var a = document.activeElement;
@@ -168,6 +174,7 @@
   function closePanel() {
     if (U.el.backdrop) { U.el.backdrop.remove(); U.el.backdrop = null; }
     if (U.el.panel) { U.el.panel.remove(); U.el.panel = null; }
+    // hud.buyOpen tells the base menu not to show the pause page when the pointer lock is released
     if ((U.shopOpen || U.stashOpen) && U.ctx && U.ctx.hud) { U.ctx.hud.buyOpen = false; U.ctx.input.state.blockGameKeys = false; }
     U.shopOpen = false; U.stashOpen = false; U.lobbyOpen = false; U.confirmId = null; U.confirmUntil = 0;
   }
@@ -193,6 +200,7 @@
   }
   function unlock() { clearHeldInputs(); try { U.ctx.input.exitLock(); } catch (e) { /* ignore */ } }
 
+  // ---- lobby -------------------------------------------------------------------
   var lobbySel = { mode: "solo", map: "train", diff: "standard" };
   function openLobby() {
     var p = panel("zb-lobby");
@@ -271,6 +279,7 @@
     if (p.querySelector(".zb-dailyb")) p.querySelector(".zb-dailyb").onclick = function () { closePanel(); Z.daily.openPage(); };
   }
 
+  // ---- shop ----------------------------------------------------------------------
   var REASON = {
     money: L("钱不够", "Not enough money"), phase: L("只能在休息时间购买", "Only between waves"), zone: L("回到商店区域才能买", "Go back to the shop"),
     noGun: L("先买这把枪", "Buy that gun first"), full: L("备弹已满", "Reserve full"), utilDup: L("这种道具带满了", "Carrying the max of that"),
@@ -358,6 +367,7 @@
     var html = "<h2><span>" + T(L("商店", "SHOP")) + "<small>$" + me.money + "</small></span>" + tmHtml + "</h2>";
     html += loadoutBar(st, me);
     if (!can) html += "<p style='color:#ff8a7a'>" + T(st.match.phase !== "intermission" ? REASON.phase : REASON.zone) + (Z.client.shopLabel() ? " · " + esc(Z.client.shopLabel()) : "") + "</p>";
+    // mods
     var s = zm.station;
     if (s && st.match.phase === "intermission") {
       var mine = s.picks[me.id];
@@ -461,6 +471,7 @@
   }
   function closeShop() { closePanel(); relock(); }
 
+  // ---- armory stash drawer -------------------------------------------------------
   function openStash() {
     var c = U.ctx, sim = c && c.sim, me = c && c.local();
     if (!sim || !me || !c.game || !c.game.inMatch || c.hud.paused) return;
@@ -492,6 +503,7 @@
     html += loadoutBar(st, me);
     html += "<p>" + T(L("战斗中按 Q 快速轮换军火库武器，按 H 直接补充当前武器备弹。", "Press Q in combat to quick-switch stashed weapons, H to refill current weapon from banked ammo.")) + "</p>";
 
+    // Quick store / sweep / ammo top-up bar
     var needsAmmo = [me.inv.primary, me.inv.secondary].some(function (wid) {
       var wc = wid && Z.cfg.weapons[wid], am = wid && me.ammo && me.ammo[wid];
       return !!(wc && am && am.reserve < wc.reserveMax);
@@ -503,6 +515,7 @@
     if (canShop && st.drops.length > 0) html += "<button class='zb-btn' data-sact='!stash_sweep'>" + T(L("一键收纳地面枪械", "Sweep Ground Guns")) + "</button>";
     html += "</div>";
 
+    // Stored weapons (sorted: primary first, then weapon name, then total ammo desc)
     html += "<h3>" + T(L("已存放武器（{n}/{m} · 点击装备/互换）", "STORED WEAPONS ({n}/{m} · click to equip/swap)"), { n: stash.weapons.length, m: Z.shop.STASH_MAX_WEAPONS || 12 }) + "</h3>";
     if (!stash.weapons.length) {
       html += "<p style='opacity:.75'>" + T(L("军火库暂无武器。可存入当前武器，或在休整期直接购买存入。", "No weapons stored yet. Store an equipped gun or buy directly into stash during breaks.")) + "</p>";
@@ -524,6 +537,7 @@
       html += "</div>";
     }
 
+    // Buy directly to stash (intermission in shop)
     if (canShop) {
       html += "<h3>" + T(L("休整期直购入库（不占地面）", "BUY DIRECTLY TO STASH (no floor clutter)")) + "</h3><div class='grid'>";
       ["elite", "nova", "p90", "ak47", "negev", "awp"].forEach(function (wid) {
@@ -533,6 +547,7 @@
       html += "</div>";
     }
 
+    // Banked ammo reserves
     html += "<h3>" + T(L("弹药储备库（最高 3 倍备弹上限）", "BANKED AMMO RESERVES (up to 3x reserve cap)")) + "</h3><div class='grid'>";
     ["usp", "elite", "nova", "p90", "ak47", "negev", "awp"].forEach(function (wid) {
       var wc = Z.cfg.weapons[wid], banked = stash.ammo[wid] | 0, cap = Z.shop.stashAmmoCap(wid);
@@ -589,6 +604,7 @@
       if (/^F([5-7])$/.test(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); buy("!perk" + (+e.code.slice(1) - 5)); return; }
       return;
     }
+    // Active gameplay quick-switch & quick-ammo hotkeys (restricted to Armory car, no panel open)
     if (!U.el.panel && !c.hud.paused && !e.repeat) {
       var meQ = c.local && c.local(), simQ = c.sim;
       var inArmQ = !!(simQ && meQ && (!Z.shop.inArmory || Z.shop.inArmory(simQ, meQ)));
@@ -626,6 +642,7 @@
     }
   }
 
+  // ---- HUD -----------------------------------------------------------------------
   function announce(title, sub, red, ms) {
     var a = U.el.ann;
     a.querySelector("b").textContent = title; a.querySelector("em").textContent = sub || "";
@@ -660,6 +677,7 @@
     void m.offsetWidth;
     m.style.transition = "opacity " + (kind === "hskill" ? ".5s" : kind === "kill" ? ".38s" : ".25s") + ",transform .12s"; m.style.opacity = "0"; m.style.transform = "scale(1)";
   }
+  // kill streak counter: grows and pulses with every kill; frac (0..1) is the time left before the streak ends
   function streak(n, frac) {
     var s = U.el.streak; if (!s) return;
     if (!n) { s.style.opacity = "0"; return; }
@@ -673,6 +691,7 @@
     s.style.opacity = n >= 2 ? "1" : "0";
     s.querySelector("u").style.width = Math.max(0, Math.min(1, frac)) * 100 + "%";
   }
+  // multi-kill callout ("一枪三杀 TRIPLE")
   function callout(title, sub, blast) {
     var c = U.el.call; if (!c) return;
     c.querySelector("b").textContent = title; c.querySelector("em").textContent = sub || "";
@@ -691,6 +710,7 @@
   function hud() {
     var c = U.ctx, sim = c.sim, st = sim.state, zm = st.zm, me = c.local() || st.players[0], ph = st.match.phase;
     var ps = zm.pl[me.id], dn = ps && ps.down;
+    // Auto-close shop when intermission ends or player is downed so combat input is never blocked
     var inArmNow = !Z.shop.inArmory || Z.shop.inArmory(sim, me);
     var hudMod = c.modules && c.modules.hud;
     if (U.shopOpen && (ph !== "intermission" || !me.alive || dn || !inArmNow)) {
@@ -716,6 +736,7 @@
     var html = parts.join("");
     if (html !== U.lastHud) { U.el.hud.innerHTML = html; U.lastHud = html; }
 
+    // Single-pass enemy scan for Boss HP bar + Off-screen threat chevrons
     var boss = null, expWarn = false, bossWarn = false, thBits = [];
     var checkThreats = ph === "combat" && me.alive && !dn;
     if (ph === "combat" && st.enemies) {
@@ -751,6 +772,7 @@
       }
     }
 
+    // Throttle secondary HUD badges (15 Hz) to minimize per-frame string churn during hordes
     if (st.tick % 4 === 0 || !U.lastMate) {
       if (U.el.qsw) {
         var stash = Z.shop && Z.shop.ensureStash ? Z.shop.ensureStash(st, me) : null;
@@ -841,6 +863,7 @@
         U.lastThreats = thHtml;
       }
     }
+    // hint line
     var hint = "";
     var b = c.input.bindings ? c.input.bindings() : {}, kb = c.input.codeLabel ? c.input.codeLabel(b.buy || "KeyB") : "B";
     if (!U.shopOpen && !U.stashOpen && !U.el.panel && !c.hud.paused && c.game && c.game.inMatch && ph !== "matchEnd" && ph !== "victory" && typeof document !== "undefined" && document.pointerLockElement == null && !document.documentElement.classList.contains("fm-touch")) {
@@ -852,6 +875,7 @@
       if (Z.train) hint += Z.train.hint ? Z.train.hint(c) : "";
     } else if (ph === "victory") hint = "";
     if (hint !== U.lastHint) { U.el.hint.innerHTML = hint; U.lastHint = hint; }
+    // downed / revive
     U.el.down.classList.toggle("on", !!dn && ph !== "matchEnd");
     if (dn) {
       U.el.down.querySelector("b").textContent = T(L("倒地！", "DOWN!"));
@@ -859,10 +883,12 @@
       U.el.down.querySelector("em").textContent = msg;
       U.el.down.querySelector(".zb-bar i").style.width = Math.min(100, dn.prog / Z.cfg.revive.time * 100) + "%";
     }
+    // reviving someone
     var rv = null;
     for (var k in zm.pl) { var q = zm.pl[k]; if (q.down && q.down.by === me.id && q.down.prog > 0) rv = q.down; }
     U.el.rev.classList.toggle("on", !!rv);
     if (rv) { U.el.rev.querySelector("em").textContent = T(L("正在拉起队友…", "Reviving…")); U.el.rev.querySelector(".zb-bar i").style.width = Math.min(100, rv.prog / Z.cfg.revive.time * 100) + "%"; }
+    // live shop / stash refresh & countdown update
     if (U.shopOpen && U.el.panel) {
       if (U.confirmId && Date.now() > U.confirmUntil) { U.confirmId = null; U.confirmUntil = 0; }
       if (shopSig() !== U.shopSig) renderShop(U.el.panel);
@@ -887,6 +913,7 @@
     }
   }
 
+  // ---- end screen --------------------------------------------------------------------
   function openEnd(info) {
     var c = U.ctx, st = c.sim.state, zm = st.zm, me = c.local() || st.players[0], ps = zm.pl[me.id];
     unlock();

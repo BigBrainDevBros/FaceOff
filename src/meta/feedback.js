@@ -1,6 +1,12 @@
-/** @module src/meta/feedback.js — Feedback module. */
-
-// --- Module Execution ---
+/*
+ * src/meta/feedback.js - "report a problem" panel (menu button, or F9 any time).
+ *
+ * There is no server, so nothing is sent anywhere by the game. The panel collects
+ * what a bug report needs (what the player wrote, mode, map, wave, frame time,
+ * browser, the last script errors) and a screenshot of the current frame, and
+ * lets the player copy the text, save the picture, or open a pre-filled GitHub
+ * issue. On the Bilibili build it points at the comment section instead.
+ */
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;

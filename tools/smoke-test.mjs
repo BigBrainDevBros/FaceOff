@@ -66,7 +66,7 @@ check('src/zombie/manifest.json entries exist and parse cleanly', () => {
 check('bilingual readme parity and version sync', () => {
   for (const rel of ['readme.md', 'readme.zh-cn.md']) {
     const txt = fs.readFileSync(path.join(root, rel), 'utf8');
-    assert.ok(txt.includes('V10.1'), `Missing V10.1 version badge in ${rel}`);
+    assert.ok(txt.includes('V10.2'), `Missing V10.2 version badge in ${rel}`);
     assert.equal(/[\u{1F300}-\u{1FAFF}]/u.test(txt), false, `Found emoji in ${rel}`);
   }
 });

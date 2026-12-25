@@ -1,6 +1,10 @@
-/** @module src/meta/menu.js — Menu module. */
-
-// --- Module Execution ---
+/*
+ * src/meta/menu.js - main-menu additions: a one-line blurb beside every menu
+ * entry, a small dock (shells and sign-in, wardrobe, tutorials, feedback) and the
+ * first-visit offer to play the tutorial. The base menu is rebuilt by the game
+ * whenever its page changes, so everything is (re)injected from a
+ * MutationObserver and lives inside the main-menu view.
+ */
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;
@@ -53,10 +57,12 @@
   }
 
   function blurbs(nav) {
+    // 1. Play Modes section header (supports live EN/ZH toggle)
     var playTxt = T("对战模式 · PLAY MODES", "PLAY MODES"), playEl = nav.querySelector(".fm-sec.play");
     if (!playEl) nav.insertBefore(M.el("div", "fm-sec play", M.esc(playTxt)), nav.firstChild);
     else if (playEl.textContent !== playTxt) playEl.textContent = playTxt;
 
+    // 2. Inject crisp descriptions onto every mode/system card
     Array.prototype.forEach.call(nav.querySelectorAll(".nvb"), function (b) {
       var key = b.classList.contains("zb-nvb") ? "zombie" : b.dataset.act, t = BLURB[key], nb = b.querySelector(".nb");
       if (!t || !nb) return;
@@ -65,6 +71,7 @@
       else if (el.innerHTML !== txt) el.innerHTML = txt;
     });
 
+    // 3. Group Practice, Rooms, and Zombie into a clean 3-column grid below Ranked
     var mgrid = nav.querySelector(".fm-mgrid");
     var lobBtn = nav.querySelector(".nvb[data-act='lobby']"), netBtn = nav.querySelector(".nvb[data-act='net']"), zbBtn = nav.querySelector(".nvb.zb-nvb");
     if (lobBtn && netBtn && !mgrid) {
@@ -77,6 +84,7 @@
     }
     if (mgrid && zbBtn && zbBtn.parentNode !== mgrid) mgrid.appendChild(zbBtn);
 
+    // 4. Dedicated 5v5 Beta Section (separate from existing Play Modes)
     var betaTxt = T("实验测试 · BETA", "BETA MODE"), betaHead = nav.querySelector(".fm-sec.beta");
     var betaHeadHtml = M.esc(betaTxt) + "<span class='fm-pill'>BETA</span>";
     if (!betaHead) {
@@ -100,6 +108,7 @@
       else nav.appendChild(betaCard);
     } else if (betaCard._html !== betaHtml) { betaCard.innerHTML = betaHtml; betaCard._html = betaHtml; }
 
+    // 5. Group Settings & How To Play into a neat 2-column System row at the bottom
     var setBtn = nav.querySelector(".nvb[data-act='settings']"), helpBtn = nav.querySelector(".nvb[data-act='help']");
     var sysTxt = T("系统与帮助 · SYSTEM", "SYSTEM & GUIDE"), sysHead = nav.querySelector(".fm-sec.sys");
     if (sysHead && sysHead.textContent !== sysTxt) sysHead.textContent = sysTxt;
@@ -111,17 +120,13 @@
       row.appendChild(setBtn);
       row.appendChild(helpBtn);
     }
-    if (!nav.querySelector(".fm-world")) {
-      nav.appendChild(M.el("div", "fm-sec fm-world",
-        '<a style="color:inherit" href="https://amfi-disable.github.io/">AMFI World</a> · ' +
-        '<a style="color:inherit" href="https://amfi-disable.github.io/#arcade">AMFI Arcade</a>'));
-    }
   }
   function dock(nav) {
     var host = nav.parentNode, d = host.querySelector(".fm-dock");
     if (!d) { d = M.el("div", "fm-dock clickable"); host.appendChild(d); d.addEventListener("click", click, true); }
     var can = M.wallet.canSign(), r = M.wallet.nextReward(), tb = M.data.tut.basic === "done";
-    var acct = M.account && M.account.signedIn() ? M.esc(M.account.name()) : T("游客账号", "GUEST PLAYER");
+    var gift = M.wallet.gift ? M.wallet.gift() : null;
+    var acct = M.account && M.account.signedIn() ? M.esc(M.account.name()) : T("未登录", "NOT SIGNED IN");
     var c = M.data.career || {}, matches = c.matches | 0, wins = c.wins | 0, kills = c.kills | 0, hs = c.headshots | 0;
     var winPct = matches ? Math.round((wins / matches) * 100) + "%" : "—";
     var hsPct = kills ? Math.round((hs / kills) * 100) + "%" : "—";
@@ -136,6 +141,10 @@
           "<div class='fm-kpi'><b>" + winPct + "</b><span>" + T("胜率", "WIN RATE") + "</span></div>" +
           "<div class='fm-kpi'><b>" + hsPct + "</b><span>" + T("爆头", "HS RATE") + "</span></div>" +
         "</div>" +
+        (gift ? "<button class='fm-chip wide go fm-gift' data-a='gift' data-gift='" + M.esc(gift.id) + "'>" +
+          "<span>" + M.esc(gift.title) + " +" + gift.amount + " " + T("弹壳", "SHELLS") + " · " + M.fmt(T("还剩 {n} 天", "{n}D LEFT"), { n: gift.days }) + "</span>" +
+          "<i>" + (gift.state === "claim" ? T("领取", "CLAIM") : T("登录老账号领取", "SIGN IN")) + "</i>" +
+        "</button>" : "") +
         "<button class='fm-chip wide" + (can ? " go" : "") + "' data-a='sign'>" +
           "<span>" + (can ? M.fmt(T("每日签到 +{n} 弹壳", "DAILY CHECK-IN +{n}"), { n: r.amount }) : M.fmt(T("今日已签到 · 连续 {n} 天", "CHECKED IN · DAY {n}"), { n: M.data.sign.streak })) + "</span>" +
           "<i>" + (can ? T("领取", "CLAIM") : T("已完成", "DONE")) + "</i>" +
@@ -158,6 +167,7 @@
           (M.profiles ? "<button class='fm-chip' data-a='profiles'><span>" + T("准星工坊", "CROSSHAIR") + "</span><i>" + T("预览与分享码", "LAB & CODES") + "</i></button>" : "") +
           (M.aimassist ? "<button class='fm-chip' data-a='aimassist'><span>" + T("辅助与视角", "AIM & VIEW") + "</span><i>" + T("吸附 · FOV · F7", "ASSIST · FOV · F7") + "</i></button>" : "") +
           (M.perf ? "<button class='fm-chip' data-a='perf'><span>" + T("性能监控", "PERF") + "</span><i>" + T("FPS · 自适应 · F8", "FPS · AUTO · F8") + "</i></button>" : "") +
+          (M.anticheat ? "<button class='fm-chip' data-a='anticheat'><span>" + T("反作弊", "ANTI-CHEAT") + "</span><i>" + T("状态与记录", "STATUS & LOG") + "</i></button>" : "") +
           (M.palette ? "<button class='fm-chip' data-a='palette'><span>" + T("命令面板", "COMMANDS") + "</span><i>Ctrl+K · F10</i></button>" : "") +
           "<button class='fm-chip' data-a='gfx'><span>" + T("画面风格", "GRAPHICS") + "</span><i>" + (M.data.gfx === "toon" ? T("卡通色块", "FLAT") : T("写实贴图", "PHOTO")) + "</i></button>" +
         "</div>" +
@@ -174,6 +184,7 @@
     if (b.dataset.docktab) { dockTab = b.dataset.docktab; refresh(); return; }
     var a = b.dataset.a;
     if (a === "sign") { M.wallet.signIn(); refresh(); }
+    if (a === "gift") { M.wallet.claimGift(b.dataset.gift).then(refresh); return; }
     if (a === "wardrobe") M.skins.open();
     if (a === "career" && M.career) M.career.open();
     else if (a === "contracts" && M.contracts) M.contracts.open();
@@ -183,11 +194,13 @@
     else if (a === "aimassist" && M.aimassist) M.aimassist.open();
     else if (a === "perf" && M.perf) M.perf.open();
     else if (a === "palette" && M.palette) M.palette.open();
+    else if (a === "anticheat" && M.anticheat) M.anticheat.open();
     if (a === "feedback") M.feedback.open();
     if (a === "gfx" && M.gfx) M.gfx.open();
     if (a === "account" && M.account) M.account.open();
     if (a === "tutorial") offer(true);
   }
+  // the tutorial chooser; `manual` = opened from the dock (otherwise the first-visit offer)
   function offer(manual) {
     var dlg = M.modal(
       "<h2>" + (manual ? T("新手教程", "Tutorials") : T("第一次来？", "First time here?")) + "<small>TUTORIAL</small></h2>" +

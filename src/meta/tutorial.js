@@ -1,6 +1,16 @@
-/** @module src/meta/tutorial.js — Tutorial module. */
-
-// --- Module Execution ---
+/*
+ * src/meta/tutorial.js - step-by-step tutorials shown while playing.
+ *
+ * The engine (M.tutor) shows one task at a time in a small box, watches the
+ * game's own events and player state to see when the task is done, and moves on.
+ * Both tutorials are courses on the training camp (map "camp"), a row of rooms
+ * with one task each, not a real match:
+ *   - "basic": offered on the first visit and from the menu.
+ *   - "zombie": offered the first time the player opens zombie mode.
+ * The stages and their rules are in src/zombie/course.js; the sim decides when a
+ * stage is done and this box only shows it (def.sync).
+ * F10 skips the current step, Shift+F10 closes the tutorial.
+ */
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;
@@ -14,13 +24,14 @@
     ".fm-tut.ok{border-color:#2FE0CF}.fm-tut.ok .hd b{color:#2FE0CF}",
     ".fm-tut.slim{padding:8px 9px;font-size:12px;z-index:9100}.fm-tut.slim .hd{flex-direction:column;gap:2px}.fm-tut.slim .hd b{font-size:14px}.fm-tut.slim .ft{display:none}"
   ].join("");
-  var S = null;
+  var S = null; // the running tutorial
 
   function keys(s) { return String(s).replace(/\[([^\]]+)\]/g, "<kbd>$1</kbd>"); }
   function draw() {
     if (!S) return;
     var st = S.def.steps[S.i], n = S.def.steps.length;
     S.box.className = "fm-tut" + (S.flash ? " ok" : "") + (S.box.classList.contains("side") ? " side" : "") + (S.box.classList.contains("slim") ? " slim" : "");
+    // on a touch screen a step may carry its own wording (d[2] / d[3]) and the footer becomes two buttons
     var touch = M.touch && M.touch.active(), d = touch && st.d[2] ? T(st.d[2], st.d[3] || st.d[2]) : T(st.d[0], st.d[1]);
     S.box.innerHTML = "<div class='hd'><i>" + T("教学", "TUTORIAL") + " " + (S.i + 1) + "/" + n + "</i><b>" + M.esc(T(st.t[0], st.t[1])) + "</b></div>" +
       "<p>" + keys(M.esc(d)) + "</p><div class='bar'><i style='width:" + Math.round(Math.min(1, S.p) * 100) + "%'></i></div>" +
@@ -64,7 +75,7 @@
     var first = M.data.tut[def.id] !== "done";
     M.data.tut[def.id] = "done"; M.save();
     M.toast(T("教学完成！", "Tutorial complete!"), 3200);
-    if (first && def.reward && M.wallet) M.wallet.add(def.reward, T("完成教学", "tutorial finished"));
+    if (first && def.reward && M.wallet) M.wallet.add(def.reward, T("完成教学", "tutorial finished"), "tutorial", def.id);
     if (def.onDone) { try { def.onDone(); } catch (e) {} }
   }
   function start(def) {
@@ -77,7 +88,8 @@
     if (!S) return;
     if (!ctx.game || !ctx.game.inMatch) { S.box.style.display = "none"; return; }
     S.box.style.display = "";
-    if (S.def.mode && !S.def.mode(ctx)) { finish(false); return; }
+    if (S.def.mode && !S.def.mode(ctx)) { finish(false); return; } // left for another mode
+    // touch screens are small: while a shop or panel is open the box moves out of its way
     if (M.touch && M.touch.active()) S.box.classList.toggle("side", !!(ctx.hud.buyOpen || document.querySelector(".zb-panel") || document.querySelector(".fm-veil")));
     else { // with a mouse: squeeze into the free strip left of an open shop panel
       var pn = document.querySelector(".zb-panel"), free = pn ? Math.floor(pn.getBoundingClientRect().left) - 24 : 9999;
@@ -119,6 +131,10 @@
   document.addEventListener("touchend", tapFooter, true);
   document.addEventListener("click", tapFooter, true);
 
+  // ---- the courses --------------------------------------------------------------
+  // Both tutorials are courses on the training camp (src/zombie/course.js and
+  // src/zombie/client/campview.js, in the lazily loaded zombie pack): a place of
+  // their own instead of a real match. This only loads the pack and starts one.
   var starting = false;
   async function startCourse(kind) {
     var Zr = root._foZ;

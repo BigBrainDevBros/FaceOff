@@ -1,6 +1,18 @@
-/** @module src/zombie/train.js — Train module. */
-
-// --- Module Execution ---
+/*
+ * src/zombie/train.js - train map rules (sim side). Active only when the map's
+ * zombie layout has `train: true`; on other maps every hook does nothing.
+ *
+ *  - The train runs during waves (zm.train.moving) and stops at a station in every
+ *    break; the shop is the armory car's station-side door.
+ *  - Entries: the rear (moves forward after each decoupling), roof hatches from
+ *    wave 4, side windows from wave 8 but only while the train is in a tunnel.
+ *  - Decoupling: hold USE for 3 s at the lever of the last coupling (no shooting
+ *    meanwhile). The last car falls behind with its zombies and ground guns; a
+ *    wall closes the new rear end. At most 3 times (cargo, dining, passenger).
+ *  - Big stations sell "add a car": the last dropped car comes back, empty.
+ * Train events: train:arrive, train:depart, train:horn, train:tunnel, train:lever,
+ *               train:decouple, train:car, train:window.
+ */
 (function (Z) {
   "use strict";
   var USE = 32, FIRE = 1;
@@ -15,6 +27,7 @@
     var st = sim.state, w = sim.world;
     st.zm.train = { cut: 0, moving: false, tunnel: false, lever: null, horned: false, dropped: [], added: 0 };
     sim._zr.cutX = null;
+    // one disabled wall per coupling; the map object may be reused by the next run
     L0.couplings.forEach(function (c, k) {
       var id = "zt_cut" + k;
       if (!w._ztWalls) w._ztWalls = {};
@@ -53,12 +66,15 @@
     var L0 = lay(sim);
     if (!L0) return;
     var st = sim.state, zm = st.zm, t = zm.train, m = st.match, tc = TC();
+    // horn: signals the next wave (same moment as the red warning light)
     if (m.phase === "intermission" && !t.horned && m.timeLeft <= Z.cfg.waves.warnSeconds) { t.horned = true; sim._fo.emit("train:horn", {}); }
+    // tunnels during waves
     if (m.phase === "combat") {
       var tt = (st.tick - zm.waveStartTick) * sim.dt, ph = tt % tc.tunnel.period;
       var inT = zm.wave >= tc.tunnel.fromWave && ph >= tc.tunnel.start && ph < tc.tunnel.start + tc.tunnel.length;
       if (inT !== t.tunnel) { t.tunnel = inT; sim._fo.emit("train:tunnel", { on: inT }); }
     }
+    // decoupling lever
     var cp = L0.couplings[t.cut];
     if (!cp || t.cut >= tc.maxDecouples || m.phase === "matchEnd" || m.phase === "victory") { t.lever = null; return; }
     var who = null;
@@ -71,7 +87,7 @@
     if (!who) { if (t.lever) { t.lever = null; sim._fo.emit("train:lever", { prog: 0, cancel: true }); } return; }
     if (!t.lever || t.lever.pid !== who.id) { t.lever = { pid: who.id, prog: 0 }; sim._fo.emit("train:lever", { playerId: who.id, prog: 0 }); }
     t.lever.prog += sim.dt;
-    who.fs.nextFireAt = Math.max(who.fs.nextFireAt || 0, st.time + 0.15);
+    who.fs.nextFireAt = Math.max(who.fs.nextFireAt || 0, st.time + 0.15); // no shooting while pulling
     if (t.lever.prog >= tc.leverSeconds) { t.lever = null; decouple(sim, who); }
   }
 
@@ -80,7 +96,7 @@
     sim.world.setDynamicEnabled("zt_cut" + k, true);
     t.cut = k + 1;
     sim._zr.cutX = cp.wallX;
-    sim._zr.fieldKey = "";
+    sim._zr.fieldKey = ""; // rebuild the flow field without the dropped car
     var lost = 0;
     for (var i = 0; i < st.enemies.length; i++) {
       var z = st.enemies[i];
@@ -109,6 +125,7 @@
     sim._fo.emit("train:car", { car: cp.drop, k: k });
   }
 
+  // shop actions: "!car" (buy back the last dropped car, big stations only)
   function action(sim, p, a) {
     var st = sim.state, zm = st.zm;
     if (!lay(sim) || a !== "car") return;
@@ -123,6 +140,7 @@
     sim._fo.emit("eco:buy", { playerId: p.id, item: "!car", cost: price, money: p.money, where: "train" });
   }
 
+  // client helpers ----------------------------------------------------------------
   function shopRows(sim, me, rows) {
     if (!lay(sim)) return;
     var zm = sim.state.zm;

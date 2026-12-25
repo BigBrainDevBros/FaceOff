@@ -1,6 +1,14 @@
-/** @module src/meta/refund.js — Refund module. */
-
-// --- Module Execution ---
+/*
+ * src/meta/refund.js - "refund" in the 1v1 buy menu.
+ *
+ * The sim keeps a per-round list of the guns a player bought (bundle patch P29). While
+ * the buy menu is open this module asks the sim (sim.state._foRf, patch P29) whether the
+ * newest of them can still be refunded: buy time, inside the buy zone, still in its slot
+ * and never fired. If so, a button appears in the menu footer; it, the R key, or a right
+ * click on that gun's cell sends the buy id "!refund". The full price comes back and a
+ * gun the purchase had pushed onto the ground returns to the hand.
+ * Zombie mode has its own refund button in its shop (src/zombie/client/ui.js).
+ */
 (function (root) {
   "use strict";
   var M = root._foM;
@@ -28,6 +36,7 @@
     btn.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); send(M.ctx || ctx); });
     var tip = ft.querySelector(".tip");
     ft.insertBefore(btn, tip || null);
+    // right click on the gun's own cell refunds it too
     var panel = document.querySelector(".fo-buy");
     if (panel && !panel._fmRefund) {
       panel._fmRefund = 1;

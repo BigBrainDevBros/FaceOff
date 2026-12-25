@@ -1,6 +1,12 @@
-/** @module src/zombie/data.js — Data module. */
-
-// --- Module Execution ---
+/*
+ * src/zombie/data.js - zombie-mode data table.
+ *
+ * buildData(base) returns a shallow clone of the game's data table `Bi` with
+ * zombie weapons (negev, p90), zombie head multipliers, the zombie economy and
+ * the two zombie-only utilities (decoy, molotov). The global table is never
+ * mutated; the clone is handed to the sim through ModeConfig.data (patch P12).
+ * Recoil patterns of the existing guns are kept exactly as they are.
+ */
 (function (Z) {
   "use strict";
   var L = Z.lib.L;
@@ -21,17 +27,20 @@
     var c = cfg(), wj = Z.weaponsJson || { weapons: {} };
     var weapons = {};
     for (var k in base.weapons) weapons[k] = base.weapons[k];
+    // zombie-only guns
     for (var id in wj.weapons) {
       var w = cloneWeapon(wj.weapons[id]);
       delete w._notes;
       weapons[id] = w;
     }
+    // head multipliers and per-mode tweaks: clone only the touched entries
     var hs = c.headshotMultipliers || {};
     for (var wid in hs) {
       if (!weapons[wid]) continue;
       if (weapons[wid].headMul === hs[wid]) continue;
       weapons[wid] = Object.assign({}, weapons[wid], { headMul: hs[wid] });
     }
+    // per-gun zombie damage multiplier (negev 0.75; usp / ak47 make up for the lower head multiplier)
     for (var dw in c.weapons) {
       var dm = c.weapons[dw].damageMultiplier;
       if (!weapons[dw] || !dm || dm === 1) continue;
@@ -51,6 +60,8 @@
       deathLoses: [],
       items: shopItems(base)
     });
+    // aim punch from zombie hits is applied by Z.coop (armour tiers); the base damage path keeps
+    // decaying it but adds nothing itself (perDamage 0) and must not clamp it below the zombie cap
     var match = base.match, mv = match && match.movement;
     if (mv && mv.aimPunch) {
       match = Object.assign({}, match, { movement: Object.assign({}, mv, { aimPunch: Object.assign({}, mv.aimPunch, { perDamage: 0, max: c.armor.punch.cap }) }) });
@@ -58,6 +69,7 @@
     return Object.assign({}, base, { match: match, weapons: weapons, utility: utility, economy: economy, zombie: true });
   }
 
+  // Shop catalogue (ids are also the buy-command strings).
   function shopItems() {
     var c = cfg(), out = [];
     var order = ["usp", "elite", "nova", "p90", "ak47", "negev", "awp"];

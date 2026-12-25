@@ -1,6 +1,9 @@
-/** @module src/meta/loadouts.js — Loadouts module. */
-
-// --- Module Execution ---
+/*
+ * src/meta/loadouts.js - Smart Tactical Loadout Presets (F1-F3), One-Key Rebuy (F4),
+ * Eco-Aware Auto-Buy, and Live Buy-Phase Quick Bar + Economy Advisor.
+ * Uses ctx.input.queueBuy() and ctx.sim.canShop()/canBuy() so all purchases pass
+ * through the authoritative simulation pipeline (100% deterministic & net-safe).
+ */
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;
@@ -120,6 +123,7 @@
       return true;
     }
 
+    // 1. Primary (with optional smart eco fallback if unaffordable)
     var boughtPrim = false;
     if (preset.primary && ownedPrimary !== preset.primary) {
       boughtPrim = tryAdd(preset.primary);
@@ -133,6 +137,7 @@
       }
     }
 
+    // 2. Armor (smart helmet-only upgrade when player already has full light armor)
     if (preset.armor) {
       var hasHeavy = me.armorType === "heavy" && (me.armor | 0) >= 100;
       var hasLight = me.armorType === "light" && (me.armor | 0) >= 100;
@@ -146,15 +151,18 @@
       }
     }
 
+    // 3. Secondary
     if (preset.secondary && ownedSecondary !== preset.secondary) {
       tryAdd(preset.secondary);
     }
 
+    // 4. Attachment (only if player owns or just queued a primary/secondary)
     if (preset.attach && (ownedPrimary || boughtPrim || ownedSecondary)) {
       var curAtt = me.attach && (me.attach.primary || me.attach.secondary);
       if (curAtt !== preset.attach) tryAdd(preset.attach);
     }
 
+    // 5. Utility (up to max 3 total, 1 per kind)
     var utils = Array.isArray(preset.util) ? preset.util : [];
     for (var u = 0; u < utils.length; u++) {
       var uk = utils[u];

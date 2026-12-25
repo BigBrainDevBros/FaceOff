@@ -1,11 +1,25 @@
-/** @module src/meta/touch.js — Touch module. */
-
-// --- Module Execution ---
+/*
+ * src/meta/touch.js - phone and tablet controls.
+ *
+ * The base game reads the keyboard, the mouse and pointer lock. Phones have none
+ * of those, so on a touch device this module draws an on-screen pad and feeds the
+ * game's own input object (ctx.input): the key set, the look angles and the
+ * select / buy queues. The simulation sees exactly the commands a keyboard would
+ * produce, so nothing about the rules or the netcode changes.
+ *
+ *   left side        floating stick: push a little to walk quietly, fully to run
+ *   right side       drag to look; FIRE can be dragged too, so you can track while shooting
+ *   buttons          fire, sights (toggle), jump, crouch (toggle), reload, use (hold),
+ *                    weapon slots 1-4, shop, pause
+ *
+ * It turns on by itself for coarse-pointer touch screens, or with ?touch=1 for
+ * testing on a desktop. Portrait shows a "rotate your phone" notice.
+ */
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;
   var K = { on: false, ctx: null, el: null, u: 4, vis: false, touches: {}, stick: null, held: {}, tog: { crouch: false, ads: false }, hint: null, lastPhase: "" };
-  var LOOK = 0.0052;
+  var LOOK = 0.0052; // radians per CSS pixel at sensitivity 1
 
   function detect() {
     var q = null; try { q = new URLSearchParams(location.search); } catch (e) {}
@@ -16,6 +30,7 @@
   }
   var CSS = [
     "html.fm-touch,html.fm-touch body{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;overscroll-behavior:none}",
+    // small landscape screens: shrink the logo so all menu rows clear the footer, enlarge the dock
     "@media (max-height:560px){html.fm-touch .fo-menu .pg-main .logo{zoom:.62}html.fm-touch .fo-menu .pg-main nav.mm{transform:translateY(-64px)}html.fm-touch .fm-dock{zoom:.95;right:48px;top:56px;width:390px}html.fm-touch .fm-box{padding:14px 16px;max-height:94vh}html.fm-touch .fm-box h2{font-size:18px}html.fm-touch .fm-box p{font-size:12px;margin:5px 0}html.fm-touch .fm-btn{padding:9px 12px;font-size:12px}}",
     "#fm-pad{position:fixed;inset:0;z-index:55;display:none;pointer-events:auto;touch-action:none;font:800 12px/1 system-ui,sans-serif;color:#F2EBDC}",
     "#fm-pad .b{position:absolute;display:grid;place-items:center;border-radius:50%;background:rgba(8,13,22,.42);border:2px solid rgba(242,235,220,.55);letter-spacing:.06em;text-align:center}",
@@ -26,6 +41,7 @@
     "#fm-pad .tip{position:absolute;left:4%;bottom:16%;width:30%;text-align:center;opacity:.5;pointer-events:none;letter-spacing:.1em}",
     "#fm-rot{position:fixed;inset:0;z-index:9800;display:none;place-items:center;background:#080D16;color:#F2EBDC;font:700 18px/1.6 system-ui,sans-serif;text-align:center;padding:24px}",
     "@media (orientation:portrait){html.fm-touch #fm-rot{display:grid}}",
+    // tutorial box: under the scoreboard, compact, tappable; the radar is shrunk so both fit a phone
     "html.fm-touch .fm-tut{left:50%;top:auto;bottom:2vh;transform:translateX(-50%);width:min(360px,35vw);padding:6px 10px 5px;font-size:12px;pointer-events:auto;background:rgba(8,13,22,.8);z-index:70}html.fm-touch .fm-tut .hd b{font-size:13px}html.fm-touch .fm-tut p{margin:3px 0 5px;line-height:1.4}",
     "html.fm-touch .fm-tut.side{left:4px;top:24vh;bottom:auto;transform:none;width:19vw;font-size:11px;z-index:9100}html.fm-touch .fm-tut.side .ft{display:none}html.fm-touch .fm-tut.side .hd{flex-direction:column;gap:2px}",
     "@media (max-height:560px){html.fm-touch .h-inv{display:none}html.fm-touch .fo-rad{zoom:.6}html.fm-touch .zb-panel{zoom:.62;max-height:150vh}html.fm-touch .zb-panel.zb-shop{zoom:.58;max-height:160vh}}",
@@ -33,7 +49,9 @@
   ].join("");
 
   function binds() { try { return K.ctx.input.bindings(); } catch (e) { return {}; } }
-  function key(code, down) { if (code) document.dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { code: code, key: "", bubbles: true, cancelable: true })); }
+  // events this pad makes itself: the anti-cheat drops every other scripted key event
+  var OWN = M.ownEvents = M.ownEvents || new WeakSet();
+  function key(code, down) { if (!code) return; var e = new KeyboardEvent(down ? "keydown" : "keyup", { code: code, key: "", bubbles: true, cancelable: true }); OWN.add(e); document.dispatchEvent(e); }
   function hold(name, down) { // a bound action held / released
     var c = binds()[name], inp = K.ctx.input; if (!c) return;
     if (/^Mouse/.test(c)) {
@@ -44,6 +62,7 @@
   }
   function tapKey(name) { var c = binds()[name]; if (!c) return; key(c, true); setTimeout(function () { key(c, false); }, 70); }
 
+  // ---- layout ---------------------------------------------------------------------
   var BTN = [ // id, label zh/en, size, right, bottom (in units of 1% of the short side), kind
     ["fire", "开火", "FIRE", 21, 11, 22, "fire"], ["ads", "瞄准", "AIM", 13, 35, 14, ""], ["jump", "跳", "JUMP", 13, 4, 46, ""],
     ["crouch", "蹲", "DUCK", 12, 20, 47, ""], ["reload", "换弹", "RLD", 12, 36, 31, ""], ["use", "拾取", "USE", 11, 50, 12, ""]
@@ -76,6 +95,7 @@
     var kn = st.firstChild; kn.style.width = kn.style.height = 12 * u + "px";
   }
 
+  // ---- touches -----------------------------------------------------------------------
   function press(k, el, down) {
     var inp = K.ctx.input;
     if (k === "fire") { hold("fire", down); el.classList.toggle("on", down); return; }
@@ -88,7 +108,7 @@
     else if (/^slot/.test(k)) {
       var want = ["primary", "secondary", "knife", "utility"][+k.slice(4) - 1], me = null;
       try { me = K.ctx.sim.state.players.filter(function (p) { return p.id === K.ctx.localId; })[0]; } catch (e) {}
-      if (me && me.slot === want && M.knife) M.knife.inspect();
+      if (me && me.slot === want && M.knife) M.knife.inspect(); // tapping the weapon that is already out inspects it
       else inp.queueSelect(want);
     }
     else if (k === "buy") tapKey("buy");
@@ -99,7 +119,7 @@
     var kn = K.el.querySelector(".stick i"); kn.style.transform = "translate(calc(-50% + " + (l ? dx / l * m * r : 0) + "px),calc(-50% + " + (l ? dy / l * m * r : 0) + "px))";
     var want = { forward: false, back: false, left: false, right: false, walk: false };
     if (m > 0.22) {
-      var a = Math.atan2(-dy, dx), oct = Math.round(a / (Math.PI / 4));
+      var a = Math.atan2(-dy, dx), oct = Math.round(a / (Math.PI / 4)); // 0 = right, 2 = forward
       oct = ((oct % 8) + 8) % 8;
       want.right = oct === 0 || oct === 1 || oct === 7; want.left = oct === 3 || oct === 4 || oct === 5;
       want.forward = oct === 1 || oct === 2 || oct === 3; want.back = oct === 5 || oct === 6 || oct === 7;
@@ -147,6 +167,7 @@
     if (K.el) { Array.prototype.forEach.call(K.el.querySelectorAll(".b.on"), function (b) { b.classList.remove("on"); }); K.el.querySelector(".stick").style.display = "none"; }
   }
 
+  // ---- per frame: show the pad only while actually playing -------------------------------
   function playing(ctx) {
     if (!ctx.game || !ctx.game.inMatch || ctx.spectate || ctx.hud.paused || ctx.hud.buyOpen) return false;
     if (document.querySelector(".fm-veil") || document.querySelector(".zb-shop") || document.querySelector(".zb-panel")) return false;
@@ -160,7 +181,7 @@
     var v = playing(ctx);
     if (v !== K.vis) { K.vis = v; K.el.style.display = v ? "block" : "none"; if (!v) releaseAll(); }
     if (!v) return;
-    ctx.input.state.locked = true;
+    ctx.input.state.locked = true; // there is no pointer lock on a phone; this only hides the "click to continue" hint
     var me = M.me(), slot = me && me.slot, order = ["primary", "secondary", "knife", "utility"];
     if (slot !== K.lastSlot) { K.lastSlot = slot; for (var i = 1; i <= 4; i++) K.el.querySelector("[data-k=slot" + i + "]").classList.toggle("cur", order[i - 1] === slot); }
     var canBuy = false; try { canBuy = ctx.sim.canShop ? !!ctx.sim.canShop(me) : ctx.sim.state.match.phase === "buy"; } catch (e) {}
@@ -171,7 +192,9 @@
     if (!K.on) return;
     document.documentElement.classList.add("fm-touch");
     M.css(CSS); build();
+    // first run on a phone: start on the lightest graphics preset (the player can raise it in settings)
     if (!M.data.seen.touchQuality) { M.data.seen.touchQuality = 1; M.save(); try { if (ctx.settings.get("quality") !== "low") ctx.settings.set("quality", "low"); } catch (e) {} }
+    // full screen and landscape lock where the browser allows it (needs a user gesture, fails quietly elsewhere)
     document.addEventListener("touchend", function once() {
       document.removeEventListener("touchend", once, true);
       try { var d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if (f && !document.fullscreenElement) { var r = f.call(d); if (r && r.catch) r.catch(function () {}); } } catch (e) {}

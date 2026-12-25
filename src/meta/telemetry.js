@@ -1,6 +1,10 @@
-/** @module src/meta/telemetry.js — Telemetry module. */
-
-// --- Module Execution ---
+/*
+ * src/meta/telemetry.js - Live tactical callouts (First Blood, Multi-Kills,
+ * Wallbang, No-Scope, Longshot, Clutch), real-time match telemetry (ADR, HS%,
+ * KAST%, Accuracy%, per-weapon breakdown, round timeline), Performance Grade
+ * (S+ to D), and persistent 12-match Scorecard history (F6).
+ * Purely client-side event listener; never modifies simulation state.
+ */
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;
@@ -191,6 +195,7 @@
       }
       sess.rd.firstKillDone = true;
 
+      // Detect 1vN clutch situation when player is last alive on their team against >= 2 enemies
       if (!sess.rd.died && players.length > 2) {
         var alliesAlive = 0, foesAlive = 0;
         for (var i = 0; i < players.length; i++) {

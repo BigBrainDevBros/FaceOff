@@ -1,6 +1,13 @@
-/** @module src/meta/gfx.js — Gfx module. */
-
-// --- Module Execution ---
+/*
+ * src/meta/gfx.js - two picture settings, reached from the menu dock.
+ *
+ *  - Look ("gfx"): "real" uses photo textures and lamps on the maps that have them
+ *    (src/zombie/client/tex.js; so far the train and the training camp), "toon" keeps
+ *    the flat colours everywhere. Read when a map is generated: applies after a reload.
+ *  - Outlines ("ink"): the black lines the game draws round map geometry (objects named
+ *    "ink") and the black hull round characters (materials with a uWidth uniform).
+ *    "full" leaves them, "thin" halves their width, "off" hides them. Applies at once.
+ */
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;
@@ -29,6 +36,7 @@
         if (k === 0) o.visible = false; else if (o.userData._fmOff) o.visible = true;
         o.userData._fmOff = k === 0;
       } else {
+        // the game rewrites uWidth from userData.outlinePx when the window is resized
         if (m.userData._fmPx == null) m.userData._fmPx = m.userData.outlinePx || m.uniforms.uWidth.value;
         var base = m.userData._fmPx, cur = m.userData.outlinePx || base, ratio = base ? m.uniforms.uWidth.value / cur : 1;
         m.userData.outlinePx = base * k; m.uniforms.uWidth.value = base * k * (isFinite(ratio) && ratio > 0 ? ratio : 1);
@@ -66,6 +74,7 @@
   M.register({
     install: function () { setTimeout(apply, 0); },
     onMatchStart: function () { last = 0; apply(); },
+    // new characters, drops and map pieces appear during a match: look again now and then
     update: function (dt) { if (!M.data.ink || M.data.ink === "full") return; last += dt; if (last > 2.5) { last = 0; apply(); } }
   });
 })(typeof globalThis !== "undefined" ? globalThis : window);

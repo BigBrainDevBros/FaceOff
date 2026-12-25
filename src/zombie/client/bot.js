@@ -1,5 +1,10 @@
-/** @module src/zombie/client/bot.js — Bot module. */
-
+/*
+ * src/zombie/client/bot.js - "Solo + AI teammate": the player list for the match
+ * (Z.lobby.players, called by the patched startMatch) and the controller that
+ * drives the teammate with the shared zombie brain (src/zombie/brain.js).
+ * The teammate follows the player, revives them, picks random mods, and its
+ * ammo is free (sim rule, coop.js). Skill follows the bot difficulty setting.
+ */
 (function (Z) {
   "use strict";
   var L = Z.lib.L, T = Z.lib.T;

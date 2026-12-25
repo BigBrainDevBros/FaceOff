@@ -1,0 +1,9 @@
+{
+  "name": "faceoff-next",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": { "build": "node tools/build.mjs", "test": "node --test test/*.test.mjs" },
+  "dependencies": { "peerjs": "1.5.5", "three": "0.188.0" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

@@ -1,6 +1,15 @@
-/** @module src/zombie/client/audio.js — Audio module. */
-
-// --- Module Execution ---
+/*
+ * src/zombie/client/audio.js - zombie mode sound effects.
+ *
+ * Everything is synthesized with the Web Audio API (oscillators, generated
+ * noise buffers, filters, envelopes); no sample files. Output goes to the
+ * game's own SFX bus (ctx.audio.engine.bus.sfx on ctx.audio.engine.ac) so the
+ * player's volume settings apply. If that is missing a private AudioContext is
+ * created lazily and scaled by the "volume" / "sfxVolume" settings.
+ *
+ * Cost control: a global cap on live one-shot voices, a cap on simultaneous
+ * groans (nearest first), per-sound rate limits, and a hard distance cutoff.
+ */
 (function (Z) {
   "use strict";
   var A = {
@@ -13,6 +22,7 @@
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
+  // ---------- context / routing ----------
   function getAC() {
     try {
       var c = A.ctx, eng = c && c.audio && c.audio.engine;
@@ -47,6 +57,7 @@
     return A.noise || (A.noise = makeNoise(ac, false));
   }
 
+  // ---------- listener / spatialisation ----------
   function updateListener() {
     var c = A.ctx, L = A.L, cam = c && c.camera, m;
     try {
@@ -58,6 +69,7 @@
       if (p && p.pos) { L.x = p.pos[0]; L.y = p.pos[1]; L.z = p.pos[2]; L.rx = Math.cos(p.yaw || 0); L.rz = -Math.sin(p.yaw || 0); }
     } catch (e) {}
   }
+  // Returns {g, p} gain factor and pan for a world position, or null if inaudible.
   function spat(pos, ref) {
     if (!pos) return { g: 1, p: 0 };
     var L = A.L, dx = pos[0] - L.x, dz = pos[2] - L.z, dy = (pos[1] || 0) - L.y;
@@ -69,6 +81,8 @@
   }
   function localId() { var c = A.ctx; return c && c.localId >= 0 ? c.localId : 0; }
 
+  // ---------- voice building blocks ----------
+  // A voice output: gain (+ optional stereo pan) into the sfx bus.
   function outNode(ac, pos, vol, ref) {
     var s = spat(pos, ref);
     if (!s || A.voices >= MAX_VOICES) return null;
@@ -90,6 +104,7 @@
     g.gain.linearRampToValueAtTime(peak, t0 + atk);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   }
+  // Oscillator with pitch glide, optional filter and vibrato.
   function tone(ac, o, type, f0, f1, dur, peak, t0, opt) {
     opt = opt || {};
     var osc = ac.createOscillator(), g = ac.createGain(), n = osc;
@@ -104,6 +119,7 @@
     n.connect(g); g.connect(o.in); env(g, t0, opt.atk || 0.01, dur, peak);
     osc.start(t0); done(o, osc, t0 + dur);
   }
+  // Filtered noise burst.
   function burst(ac, o, ftype, f0, f1, q, dur, peak, t0, brown) {
     var src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
     src.buffer = noiseBuf(ac, brown); src.loop = true;
@@ -124,6 +140,7 @@
     return { ac: ac, o: o, t: ac.currentTime + 0.005 };
   }
 
+  // ---------- sound recipes ----------
   function groan(pos, kind, vol) {
     var b = begin(pos, (vol || 1) * 0.5, kind === "boss" ? 14 : 5); if (!b) return;
     var ac = b.ac, o = b.o, t = b.t, base, dur, lp = 700;
@@ -132,7 +149,7 @@
     else { base = rnd(70, 105); dur = rnd(0.9, 1.5); }
     tone(ac, o, "sawtooth", base * 1.15, base * 0.75, dur, 0.9, t, { lp: lp, q: 3, vib: rnd(5, 9), atk: 0.12 });
     tone(ac, o, "square", base * 0.5, base * 0.4, dur, 0.4, t, { lp: lp * 0.5, atk: 0.15 });
-    burst(ac, o, "bandpass", kind === "runner" ? 1800 : 600, 400, 2.5, dur, kind === "runner" ? 0.5 : 0.25, t);
+    burst(ac, o, "bandpass", kind === "runner" ? 1800 : 600, 400, 2.5, dur, kind === "runner" ? 0.5 : 0.25, t); // rasp
   }
   function claw(pos, kind) {
     var b = begin(pos, 0.5, 4); if (!b) return;
@@ -143,6 +160,7 @@
     var b = begin(pos, head ? 0.9 : 0.75, 5); if (!b) return;
     burst(b.ac, b.o, "lowpass", 600, 120, 0.8, 0.2, 1.2, b.t, true);
     tone(b.ac, b.o, "sine", 140, 45, 0.22, 1.0, b.t);
+    // short gurgle
     tone(b.ac, b.o, "sawtooth", 150, 70, 0.5, 0.45, b.t + 0.05, { lp: 500, vib: 22, q: 6 });
     if (kind === "boss") tone(b.ac, b.o, "sine", 60, 28, 1.0, 1.0, b.t + 0.1);
   }
@@ -240,19 +258,21 @@
     } else tone(b.ac, b.o, "square", 1800, 1800, 0.08, 0.4, b.t, { lp: 3000 });
   }
 
+  // ---------- hit / kill feedback ----------
+  // body thud, head crack, armour clank; `vol` scales (other players' hits are quieter), `force` adds weight
   function hitBody(pos, vol, force) {
     var b = begin(pos, 0.62 * vol, 6); if (!b) return;
     var w = clamp(0.8 + (force || 0) * 0.05, 0.8, 1.3);
     burst(b.ac, b.o, "lowpass", 750, 140, 0.8, 0.1, 1.2 * w, b.t, true);
     tone(b.ac, b.o, "sine", 200, 52, 0.13, 1.1 * w, b.t);
-    burst(b.ac, b.o, "bandpass", 1500, 500, 1.8, 0.045, 0.55, b.t + 0.004);
+    burst(b.ac, b.o, "bandpass", 1500, 500, 1.8, 0.045, 0.55, b.t + 0.004); // wet slap
   }
   function hitHead(pos, vol) {
     var b = begin(pos, 0.78 * vol, 8); if (!b) return;
     burst(b.ac, b.o, "highpass", 2600, 7500, 0.9, 0.07, 1.1, b.t);
     tone(b.ac, b.o, "triangle", 2300, 900, 0.09, 0.7, b.t);
     tone(b.ac, b.o, "sine", 720, 170, 0.12, 0.9, b.t);
-    tone(b.ac, b.o, "sine", 3500, 3300, 0.2, 0.28, b.t + 0.005);
+    tone(b.ac, b.o, "sine", 3500, 3300, 0.2, 0.28, b.t + 0.005); // ping
   }
   function hitArmor(pos, vol) {
     var b = begin(pos, 0.7 * vol, 7); if (!b) return;
@@ -267,6 +287,7 @@
     else if (kind === "armor") { if (limited("ha", 0.06)) hitArmor(pos, vol); }
     else if (limited("hb", 0.055)) hitBody(pos, vol, force);
   }
+  // local player's kill confirm: a bell whose pitch rises a step with every kill of the streak
   function killSnd(step, head, force) {
     if (!A.active) return;
     var b = begin(null, head ? 0.5 : 0.4, 4); if (!b) return;
@@ -276,6 +297,7 @@
     if (head) tone(b.ac, b.o, "sine", f * 3, f * 3, 0.6, 0.2, b.t + 0.03);
     if (force > 5) tone(b.ac, b.o, "sine", 75, 30, 0.38, 1.0, b.t);
   }
+  // headshot kill: the head pops. Louder and different from everything else
   function headPop(pos, vol) {
     if (!A.active) return;
     var b = begin(pos, 1.25 * (vol || 1), 12); if (!b) return;
@@ -284,7 +306,7 @@
     tone(b.ac, b.o, "square", 1300, 260, 0.1, 0.35, b.t, { lp: 3500 });
     tone(b.ac, b.o, "sine", 2700, 2600, 0.45, 0.3, b.t + 0.02);
     tone(b.ac, b.o, "sine", 4050, 3900, 0.35, 0.18, b.t + 0.04);
-    burst(b.ac, b.o, "bandpass", 700, 300, 1.2, 0.18, 0.7, b.t + 0.04, true);
+    burst(b.ac, b.o, "bandpass", 700, 300, 1.2, 0.18, 0.7, b.t + 0.04, true); // wet splat
   }
   function multikillSnd(count, blast) {
     if (!A.active) return;
@@ -297,6 +319,7 @@
     tone(b.ac, b.o, "sine", 90, 38, 0.5, 1.1, b.t);
   }
 
+  // ---------- loops (fire, train) ----------
   function mkLoop(ac, ftype, freq, q, brown) {
     var src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), p = ac.createStereoPanner ? ac.createStereoPanner() : null;
     src.buffer = noiseBuf(ac, brown); src.loop = true; f.type = ftype; f.frequency.value = freq; f.Q.value = q;
@@ -333,6 +356,7 @@
     delete A.loops[kind][id];
   }
 
+  // ---------- per-frame work ----------
   var _nearE = new Array(16), _nearD = new Float64Array(16);
   function nearestZombiePick(maxN) {
     var en = A.ctx.sim.state.enemies, L = A.L, i, e, d, k = 0, cap = Math.min(maxN, 16), maxD2 = FAR * FAR * 0.5;
@@ -378,6 +402,7 @@
       r = A.loops.decoy[k]; r.next -= dt;
       if (r.next <= 0) { r.next = rnd(0.35, 0.9); decoyPop(r.pos); }
     }
+    // train: continuous rumble + rhythmic wheel clatter
     var zm = A.ctx.sim.state.zm, moving = !!(zm && zm.train && zm.train.moving);
     if (moving && !A.train && ac) A.train = { rumble: mkLoop(ac, "lowpass", 140, 0.7, true), next: 0, beat: 0, amp: 0 };
     var tr = A.train;
@@ -398,6 +423,7 @@
     }
   }
 
+  // ---------- borrowed gun recordings ----------
   var GUNS = {
     negev: { shot: "gun_ak47", rate: 0.80, db: 1.5, thump: true, rl: "ak47", rlRate: 0.86, tail: "gun_tail_rifle", shellEvery: 2, gap: 0.2 },
     p90: { shot: "gun_mac10", rate: 1.16, db: -1, thump: false, rl: "mac10", rlRate: 1.06, tail: "gun_tail_smg", shellEvery: 2, gap: 0.18 },
@@ -416,20 +442,27 @@
     st.w = null; st.n = 0;
   }
 
+  // ---------- events ----------
   function bind(ctx) {
     var ev = ctx.sim && ctx.sim.events; if (!ev || !ev.on) return;
     var gen = A.gen;
     function on(name, fn) {
       ev.on(name, function (e) {
-        if (gen !== A.gen || !A.active) return;
+        if (gen !== A.gen || !A.active) return; // stale listener after stop
         try { fn(e || {}); } catch (err) {}
       });
     }
+    // --- gunshots of the zombie-only guns ---
+    // The base audio looks a shot up by weapon id ("gun_" + id) and has no recording for the
+    // Negev or the P90, so both were silent. Borrow the closest recording through the game's
+    // own engine (same mix, distance curve and occlusion as every other gun) and re-pitch it:
+    // the Negev is the AK-47 pitched down with a synthesised low thump under it, the P90 the
+    // MAC-10 pitched up. Reload sounds are borrowed the same way.
     on("weapon:fire", function (e) {
       var g = GUNS[e.weapon]; if (!g || e.melee) return;
       var eng = engine(); if (!eng || !eng.play) return;
       var self = e.playerId === localId(), n = e.shotIndex || 0;
-      var rate = g.rate * (1 + ((n * 7) % 5 - 2) * 0.006);
+      var rate = g.rate * (1 + ((n * 7) % 5 - 2) * 0.006); // a little movement so a long burst is not one note
       if (self) eng.play(g.shot, { rate: rate, db: g.db, tag: "self" });
       else eng.play(g.shot, { rate: rate, db: g.db, pos: e.origin });
       if (g.thump) {
@@ -438,6 +471,7 @@
       }
       if (self) {
         if (n % g.shellEvery === 0) eng.play("shell", { delay: 0.30 + Math.random() * 0.2 });
+        // tail when a burst of 4+ ends, like the base automatic guns
         var st = A.gun || (A.gun = {}), now = A.t;
         st.n = st.w === e.weapon && now - st.last < g.gap ? st.n + 1 : 1; st.w = e.weapon; st.last = now; st.tail = g.tail; st.gap = g.gap;
       }
@@ -466,6 +500,7 @@
       var z = findEnemy(e.id); claw(z && z.pos, z && z.type);
     });
     on("zombie:death", function (e) { if (limited("death", 0.05)) deathSnd(e.pos, e.type, e.headshot); });
+    // hit sounds / kill confirms come from Z.fx (it knows the hit position, force and streak)
     on("zombie:wave", function (e) { roar(true, !!(e.boss || e.horde)); });
     on("zombie:warn", function () { var ac = getAC(); if (ac) alarm(ac); });
     on("zombie:clear", function () { chime(); });
@@ -494,6 +529,7 @@
     return null;
   }
 
+  // ---------- public interface ----------
   function install(ctx) { A.ctx = ctx; }
   function start(ctx) {
     try {

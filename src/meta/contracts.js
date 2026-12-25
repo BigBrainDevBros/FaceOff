@@ -1,6 +1,9 @@
-/** @module src/meta/contracts.js — Contracts module. */
-
-// --- Module Execution ---
+/*
+ * src/meta/contracts.js - Daily & Weekly Tactical Contracts system.
+ * Tracks live combat progress via sim.events, persists state in M.data.contracts,
+ * awards Shells through M.wallet.add, and supports one free Daily Reroll per day.
+ * Purely client-side event listener; never modifies simulation state.
+ */
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T;

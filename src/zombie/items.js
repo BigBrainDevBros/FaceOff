@@ -1,6 +1,11 @@
-/** @module src/zombie/items.js — Items module. */
-
-// --- Module Execution ---
+/*
+ * src/zombie/items.js - utility effects on zombies.
+ *   flash   stuns zombies in radius with line of sight for `stun` seconds
+ *   smoke   zombies inside lose their target (handled in zombies.js)
+ *   he      area damage scaled with the wave HP growth
+ *   decoy   lure: zombies (not bosses) within radius walk to it for `duration`
+ *   molotov fire patch: damage per second to zombies, and to players standing in it
+ */
 (function (Z) {
   "use strict";
 
@@ -39,6 +44,7 @@
       sim._zr.lureFields[e.id] = n >= 0 ? Z.nav.field(g, [n], 60, sim._zr.cutX) : null;
       sim._fo.emit("zombie:decoy", { id: e.id, pos: lure.pos.slice(), duration: uc.decoy.duration, radius: uc.decoy.radius });
     } else if (e.kind === "molotov") {
+      // settle on the floor below
       var hit = sim.world.raycast([pos[0], pos[1] + 0.3, pos[2]], [0, -1, 0], 6, { solidOnly: true });
       var fy = hit ? hit.point[1] : pos[1];
       var fire = { id: e.id, pos: [pos[0], fy, pos[2]], until: st.time + uc.molotov.duration, owner: e.owner };
@@ -76,6 +82,7 @@
         if (Math.hypot(z.pos[0] - f.pos[0], z.pos[2] - f.pos[2]) < mc.radius && Math.abs(z.pos[1] - f.pos[1]) < 1.2)
           Z.combat.damageZombie(sim, z, mc.zombieDps * dt * Z.zombies.waveHpMul(zm.wave), owner, "molotov", "body", { burn: true, src: f.pos });
       }
+      // players: damage once every 0.25 s
       if (st.tick % 15 === 0) for (k = 0; k < st.players.length; k++) {
         var p = st.players[k];
         if (p.alive && Math.hypot(p.pos[0] - f.pos[0], p.pos[2] - f.pos[2]) < mc.radius && Math.abs(p.pos[1] - f.pos[1]) < 1.2)

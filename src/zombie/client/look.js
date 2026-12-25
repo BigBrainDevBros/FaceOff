@@ -1,5 +1,9 @@
-/** @module src/zombie/client/look.js — Look module. */
-
+/*
+ * src/zombie/client/look.js - zombie mode palette: dusk at wave 1, night by wave 15.
+ * Uses the base look module's "power" blend (day preset <-> night preset), which
+ * moves sun, ambient, sky, band and fog together. Tunnels on the train dim it further.
+ * Everything is restored when the run ends, so the 1v1 look never changes.
+ */
 (function (Z) {
   "use strict";
   var K = { ctx: null, on: false, cur: 1, lastSent: -1 };
@@ -7,7 +11,7 @@
   function look(ctx) { return ctx && ctx.modules && ctx.modules.look; }
   function target(ctx) {
     var zm = ctx.sim.state.zm, w = Math.max(1, zm.wave || 1);
-    var p = 1 - 0.62 * Math.min(1, (w - 1) / 14);
+    var p = 1 - 0.62 * Math.min(1, (w - 1) / 14); // wave 1: 1.0 (dusk preset), wave 15: 0.38 (night)
     if (zm.endless) p = 0.34;
     if (zm.train && zm.train.tunnel) p = Math.min(p, 0.2);
     return p;

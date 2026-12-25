@@ -1,5 +1,12 @@
-/** @module src/zombie/daily.js — Daily module. */
-
+/*
+ * src/zombie/daily.js - daily challenge, sim side (pure, runs in Node too).
+ * Everybody gets the same run on the same Beijing-time day (UTC+8, the day flips at
+ * 00:00 Beijing time): train map, a seed from the date
+ * and one modifier of the day. Mod offers at the big stations depend only on the
+ * seed (perks.js), so they are the same for everybody as well.
+ *   Z.daily.forDate("2026-11-28") -> { date, seed, map, mod }
+ *   Z.daily.apply(sim, d)          -> sets the run multipliers in sim.state.zm
+ */
 (function (Z) {
   "use strict";
   var L = Z.lib.L;
@@ -11,7 +18,7 @@
     { id: "bloodmoon", name: L("血月", "Blood moon"), desc: L("僵尸更快但更脆：速度 +8%，血量 -15%", "Faster but frailer: speed +8%, HP -15%"), speedMul: 1.08, hpMul: 0.85 }
   ];
 
-  var OFFSET = 8 * 3600 * 1000;
+  var OFFSET = 8 * 3600 * 1000; // Beijing time, UTC+8, no daylight saving
   function beijingDate(t) { var d = new Date((t == null ? Date.now() : t) + OFFSET); return d.toISOString().slice(0, 10); }
   function forDate(date) {
     var h = 2166136261 >>> 0;

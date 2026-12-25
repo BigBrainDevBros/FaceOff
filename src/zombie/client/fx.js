@@ -1,6 +1,21 @@
-/** @module src/zombie/client/fx.js — Fx module. */
-
-// --- Module Execution ---
+/*
+ * src/zombie/client/fx.js - kill / hit feedback for zombie mode (presentation only).
+ *
+ * Reads the sim events (zombie:damage / zombie:death / zombie:explode / zombie:multikill /
+ * eco:reward / weapon:fire) and turns them into
+ *   - flat-coloured shard bursts (blood, head chunks, armour sparks), one InstancedMesh
+ *     (+ one black outline InstancedMesh) with a hard cap, plus floor splats (one InstancedMesh)
+ *   - directional hit flinch (Z.models.pose reads z.fl, set by Z.render from flinchOf())
+ *   - physical corpses (thrown along the bullet, tumbling, landing on the zombie's floor height,
+ *     lying ~6 s, sinking). They are drawn by Z.render with the zombie part meshes, so draw calls
+ *     do not grow with the number of corpses
+ *   - head pops, exploder explosions (flash / rings / shards) with the base game's camera shake
+ *   - floating money text, kill streak, multi-kill callouts, crosshair kill variants
+ *   - a pooled warm point light for sustained fire
+ * Every pool has a hard cap; the caps are halved when the average frame time is above ~28 ms.
+ * Event fields that the sim may not emit yet (dir, hitPos, force, killed ...) have fallbacks.
+ * stop() removes everything (meshes, light, DOM); nothing here runs outside a zombie run.
+ */
 (function (Z) {
   "use strict";
   var L = Z.lib.L, T = Z.lib.T;
@@ -10,12 +25,14 @@
     group: null, np: 0, ns: 0, splatHead: 0, corpses: [], seen: null, flinch: new Map(), floats: [], merged: null,
     streak: { n: 0, last: 0 }, heat: 0, pulse: 0, light: null, slots: [], dom: null, style: null, stats: {}
   };
+  // stride-24 particle store: pos3 vel3 rot3 spin3 scale3 life max rgb floor grav drag mode
   var S = 24, P = new Float32Array(MAXP * S);
   var SPL = { x: new Float32Array(MAXSPLAT), y: new Float32Array(MAXSPLAT), z: new Float32Array(MAXSPLAT), r: new Float32Array(MAXSPLAT), a: new Float32Array(MAXSPLAT),
     life: new Float32Array(MAXSPLAT), max: new Float32Array(MAXSPLAT), c: new Float32Array(MAXSPLAT * 3) };
 
   var BLOOD = [0.3, 0.012, 0.03], BLOOD2 = [0.5, 0.02, 0.04], HEADC = [0.78, 0.03, 0.05], BONE = [0.8, 0.72, 0.5], GUNK = [0.3, 0.5, 0.08], DARKG = [0.1, 0.2, 0.04];
   var SPARK = [1, 0.8, 0.2], CHIP = [0.4, 0.43, 0.5], FIRE1 = [1, 0.4, 0.04], FIRE2 = [1, 0.8, 0.15], SMOKE = [0.04, 0.04, 0.045], SCORCH = [0.02, 0.015, 0.015];
+  // fallback knockback (metres) when the sim does not send `force`
   var FORCE = { usp: 1.4, deagle: 3.2, elite: 1.6, p90: 1.0, ak47: 2.4, negev: 1.5, awp: 8, knife: 0.4, he: 6, molotov: 0, exploder: 5 };
 
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -38,6 +55,7 @@
     var p = c.position; return Math.sqrt((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) + (p.z - z) * (p.z - z));
   }
 
+  // ---------------------------------------------------------------- setup
   var CSS = [
     ".zb-fxl{position:absolute;inset:0;overflow:hidden;pointer-events:none}",
     ".zb-fl{position:absolute;left:0;top:0;white-space:nowrap;font-weight:900;font-size:19px;color:#b8f27c;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:2px 3px 0 #000;will-change:transform,opacity;display:none}",
@@ -46,16 +64,19 @@
 
   function build(THREE) {
     F.group = new THREE.Group(); F.group.name = "zombie.fx";
+    // shards
     var tg = new THREE.TetrahedronGeometry(1, 0);
     F.shard = new THREE.InstancedMesh(tg, new THREE.MeshBasicMaterial({ color: 0xffffff }), MAXP);
     F.shard.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 3), 3);
     F.shardOut = new THREE.InstancedMesh(tg, new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide }), MAXP);
     [F.shard, F.shardOut].forEach(function (m) { m.frustumCulled = false; m.count = 0; m.renderOrder = 5; F.group.add(m); });
+    // floor splats
     var cg = new THREE.CircleGeometry(1, 7); cg.rotateX(-Math.PI / 2);
     var sm = new THREE.MeshBasicMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     F.splat = new THREE.InstancedMesh(cg, sm, MAXSPLAT);
     F.splat.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXSPLAT * 3), 3);
     F.splat.frustumCulled = false; F.splat.count = MAXSPLAT; F.splat.renderOrder = 2; F.group.add(F.splat);
+    // explosion slots
     var ig = new THREE.IcosahedronGeometry(1, 1), rg = new THREE.RingGeometry(0.78, 1, 28), rgo = new THREE.RingGeometry(0.7, 1.09, 28);
     F.slots = [];
     for (var i = 0; i < SLOTS; i++) {
@@ -84,6 +105,7 @@
     }
   }
 
+  // ---------------------------------------------------------------- particles
   function shard(px, py, pz, vx, vy, vz, size, col, life, mode, floor, grav) {
     var i;
     if (F.np >= MAXP) i = (Math.random() * F.np) | 0; else i = F.np++;
@@ -166,6 +188,8 @@
     if (alive === 0) F.splatDirty = false;
   }
 
+  // ---------------------------------------------------------------- bursts
+  // spray of shards at `p` along unit `dir`
   function bloodBurst(p, dir, o) {
     var head = o.head, force = o.force || 0, ds = o.ds || 1, floor = o.floor, n, i;
     n = cnt(head ? 13 + force : 8 + force * 0.9); n = Math.min(n, head ? 26 : 16);
@@ -185,6 +209,7 @@
     for (i = 0; i < cnt(3); i++) shard(p[0], p[1], p[2], rnd(-2.5, 2.5), rnd(1, 4), rnd(-2.5, 2.5), rnd(0.05, 0.08) * ds, CHIP, rnd(0.8, 1.5), 0, o.floor, 15);
   }
 
+  // flat explosion: flash blob + ground ring (style 0) or camera-facing pop ring (style 1)
   function boom(x, y, z, rad, style, floor) {
     var s = null, i;
     for (i = 0; i < SLOTS; i++) if (!F.slots[i].on) { s = F.slots[i]; break; }
@@ -214,9 +239,11 @@
     }
   }
 
+  // ---------------------------------------------------------------- flinch
+  // Z.render calls this each frame per zombie; returns the shared record Z.models.pose reads (z.fl) or null
   function flinchOf(id, time) {
     var r = F.flinch.get(id); if (!r) return null;
-    var age = F.freezeAge != null ? F.freezeAge : time - r.t0;
+    var age = F.freezeAge != null ? F.freezeAge : time - r.t0; // freezeAge: debug knob for screenshots
     if (age > 0.36) { F.flinch.delete(id); return null; }
     var x = Math.max(0, age) / 0.34;
     r.k = x < 0.14 ? x / 0.14 : Math.pow(1 - (x - 0.14) / 0.86, 2);
@@ -232,6 +259,7 @@
     F.flinch.set(e.id, r);
   }
 
+  // ---------------------------------------------------------------- event data with fallbacks
   function fallbackDir(e, z) {
     var lp = localPos(), p = (z && z.pos) || e.pos, dx = 0, dz = -1;
     if (lp && p) { dx = p[0] - lp[0]; dz = p[2] - lp[2]; }
@@ -254,6 +282,7 @@
   }
   function floorOf(e, z) { return z ? z.pos[1] : (e.pos ? e.pos[1] : 0); }
 
+  // ---------------------------------------------------------------- events
   function onDamage(e) {
     var z = enemyById(e.id), me = e.by === localId(), dir = evDir(e, z), force = evForce(e), hp = evHit(e, z, dir);
     var killed = e.killed != null ? !!e.killed : (e.hp != null && e.hp <= 0);
@@ -287,6 +316,7 @@
     var c = Z.zombies.tcfg(e.type), d = camDist(p[0], p[1] + 1, p[2]), ds = 1 + Math.min(d, 40) * 0.03;
     var ex = e.type === "exploder";
     if (F.seen) F.seen[e.id] = true;
+    // head position at the moment of death
     var hx = hp[0], hy = hp[1], hz = hp[2];
     if (head && z) { var v = Z.zombies.volumes(z); hx = v.hx; hy = v.hy; hz = v.hz; }
     if (e.weapon !== "molotov") {
@@ -320,6 +350,7 @@
       shard(p[0], cy, p[2], Math.cos(a) * sp, rnd(2, 10), Math.sin(a) * sp, rnd(0.1, 0.26), k % 4 === 0 ? FIRE2 : k % 3 === 0 ? SMOKE : k % 2 ? FIRE1 : GUNK, rnd(0.8, 1.8), 0, fl, 14);
     }
     addSplat(p[0], fl, p[2], rad * 0.55, SCORCH, 12);
+    // camera shake: the base game's own shake rig (utilityFx), falls off with distance
     try {
       var u = F.ctx.modules.utilityFx, c = F.ctx.camera;
       if (u && u.shake && u.shake.add && c) {
@@ -329,6 +360,7 @@
     } catch (err) { /* no shake rig */ }
   }
 
+  // ---------------------------------------------------------------- corpses
   var G = 14;
   function spawnCorpse(e, z, dir, force, head, floor, p) {
     var type = e.type, Mo = Z.models, hip = Mo.hipOf(type), thick = Mo.halfThick(type), h = Z.zombies.tcfg(type).height;
@@ -370,6 +402,7 @@
       c.t += dt;
       var s = Math.min(1, c.t / c.T), p = (1 - c.w) * s + c.w * s * s;
       c.pitch = c.pitchT * p; c.roll = c.rollT * p; c.yaw = c.yaw0 + c.yawD * (s * s * (3 - 2 * s)) + c.twist * s;
+      // horizontal motion with a wall check
       var sp = Math.hypot(c.vx, c.vz);
       if (sp > 0.05) {
         var nx = c.vx * dt, nz = c.vz * dt;
@@ -381,6 +414,7 @@
         c.x += nx; c.z += nz;
         if (c.landed || c.t > c.T * 0.8) { var fr = Math.exp(-5.5 * dt); c.vx *= fr; c.vz *= fr; }
       }
+      // vertical: ballistic hip height, never below the floor clearance of the current orientation
       c.vy -= G * dt; c.yb += c.vy * dt;
       var cons = c.floor - clearance(c.pitch, c.roll, c);
       if (c.yb <= cons) {
@@ -393,6 +427,7 @@
         c.lt += dt;
         if (c.lt > 6) { c.sink = (c.lt - 6) / 1.4; if (c.sink >= 1) { F.corpses.splice(i, 1); continue; } }
       }
+      // limbs
       var cp = c.zf.cp, ia = 1 - s, fl = c.r.fl, tt = c.t;
       cp.a0 = c.r.a0 + ia * (-2.0 + 0.7 * Math.sin(tt * 15 + fl)); cp.a1 = c.r.a1 + ia * (-2.2 + 0.7 * Math.sin(tt * 13 + fl + 1.7));
       cp.lg = c.r.lg + 0.4 * ia * Math.sin(tt * 11 + fl); cp.ls = c.r.ls * s; cp.curl = 0.1 * ia; cp.sc = 1;
@@ -404,6 +439,7 @@
     if (sp > 3) for (var i = 0; i < cnt(4); i++) shard(c.x, c.floor + 0.1, c.z, rnd(-2, 2) + c.vx * 0.2, rnd(1, 3), rnd(-2, 2) + c.vz * 0.2, rnd(0.04, 0.08), BLOOD, rnd(0.8, 1.4), 2, c.floor, 15);
   }
 
+  // ---------------------------------------------------------------- floating money
   var KILL_H = { normal: 1.2, runner: 1.2, armored: 1.4, exploder: 1.2, boss: 2.2 };
   function reward(e) {
     if (!F.active || !F.dom) return false;
@@ -413,7 +449,7 @@
     var act = 0, i; for (i = 0; i < F.floats.length; i++) if (F.floats[i].on && !F.floats[i].merged) act++;
     var m = F.merged;
     if (!p || act >= MERGE_OVER || (m && m.on && now - m.t0 < m.life - 0.2)) {
-      var f = F.floats[MAXFLOAT];
+      var f = F.floats[MAXFLOAT]; // the dedicated merged slot
       if (!f.on || !f.merged) { f.on = true; f.merged = true; f.sum = 0; f.n = 0; f.hs = false; f.el.className = "zb-fl mg"; F.merged = f; }
       f.sum += amt; f.n++; f.t0 = now; f.life = 1.4; f.pop = 1; f.hs = f.hs || !!e.headshot;
       f.el.textContent = "+$" + f.sum + (f.n > 1 ? "  x" + f.n : ""); f.el.style.display = "block";
@@ -449,6 +485,7 @@
     }
   }
 
+  // ---------------------------------------------------------------- muzzle light
   function onFire(e) {
     if (e.playerId !== localId() || e.melee) return;
     var heavy = e.weapon === "negev", mid = e.weapon === "ak47" || e.weapon === "p90";
@@ -466,10 +503,12 @@
     }
   }
 
+  // ---------------------------------------------------------------- per frame
   function update(dt, ctx) {
     if (!F.active) return;
-    F.ctx = ctx; dt = clamp(dt || 0.016, 0.001, 0.1) * (F.scale == null ? 1 : F.scale);
+    F.ctx = ctx; dt = clamp(dt || 0.016, 0.001, 0.1) * (F.scale == null ? 1 : F.scale); // F.scale: debug time scale for slow-mo screenshots
     F.t += dt;
+    // quality guard: halve particle counts while the frame time is bad
     F.avg += (Math.min(dt, 0.25) - F.avg) * Math.min(1, dt * 1.5);
     if (F.avg > 0.028) F.q = 0.5; else if (F.avg < 0.022) F.q = 1;
     updateParticles(dt); updateSplats(dt); updateBooms(); updateCorpses(dt); updateFloats(dt); updateLight(dt);
@@ -481,6 +520,7 @@
     F.stats = { particles: F.np, corpses: F.corpses.length, q: Q(), avgMs: Math.round(F.avg * 1000) };
   }
 
+  // ---------------------------------------------------------------- lifecycle
   function bind(ctx) {
     var ev = ctx.sim && ctx.sim.events; if (!ev || !ev.on) return;
     var gen = F.gen;
@@ -518,6 +558,7 @@
   Z.fx = {
     start: start, stop: stop, update: update, reward: reward, flinchOf: flinchOf, state: F,
     corpses: function () { return F.corpses; },
+    // dead sim zombies that have a corpse (or blew up) are not drawn in their canned fall
     skipDead: function (z) { return !!(F.active && (z.type === "exploder" || (F.seen && F.seen[z.id]))); },
     setQuality: function (q) { F.forceQ = q; }
   };

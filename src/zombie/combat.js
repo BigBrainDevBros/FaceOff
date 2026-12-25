@@ -1,6 +1,24 @@
-/** @module src/zombie/combat.js — Combat module. */
-
-// --- Module Execution ---
+/*
+ * src/zombie/combat.js - hit detection and damage against zombies.
+ *
+ * trace(): hitscan hook (patch P15), called per ray segment of every shot.
+ * melee(): knife hook (patch P16).
+ * damageZombie() / kill rewards / ammo drops.
+ *
+ * Damage = weapon damage x range falloff (CS rangeMod per 500 u) x wall-penetration
+ * multiplier x part multiplier (zombie head table) x zombie type body multiplier.
+ * AWP (config awpPenetration): one bullet goes through up to `bodyTargets` bodies
+ * (an armoured body counts as `armoredThickness`) and any number of heads, `maxTargets`
+ * zombies in all; every one takes a kill-sized share of this wave's normal-zombie HP,
+ * armoured zombies and bosses several times that. A boss stops the bullet.
+ *
+ * Hit reaction (config hitReact): a bullet / knife hit pushes the zombie along the
+ * horizontal shot direction (only onto walkable cells, never through walls) and
+ * slows it for a moment (z.sg = stagger end time). Bosses take neither, armoured
+ * zombies 40 % of the push and half the stagger.
+ * Multi-kills: kills of one shot or one blast are counted in a kill group kept in
+ * sim._zr (not state); `zombie:multikill` is emitted when the group closes.
+ */
 (function (Z) {
   "use strict";
   var lib = Z.lib, RANGE_STEP = 9.525;
@@ -23,15 +41,17 @@
     var l = Math.hypot(d[0], d[1], d[2]) || 1; d[0] /= l; d[1] /= l; d[2] /= l;
   }
   function jitter(d, deg, u1, u2) {
+    // rotate d by up to `deg` degrees in a random direction
     var a = deg * Math.PI / 180 * Math.sqrt(u1), th = u2 * Math.PI * 2;
-    var ux = -d[2], uz = d[0], ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
-    var vx = d[1] * uz, vy = d[2] * ux - d[0] * uz, vz = -d[1] * ux;
+    var ux = -d[2], uz = d[0], ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul; // horizontal right
+    var vx = d[1] * uz, vy = d[2] * ux - d[0] * uz, vz = -d[1] * ux; // up-ish
     var vl = Math.hypot(vx, vy, vz) || 1; vx /= vl; vy /= vl; vz /= vl;
     var s = Math.sin(a), c = Math.cos(a), cs = Math.cos(th), sn = Math.sin(th);
     d[0] = d[0] * c + (ux * cs + vx * sn) * s; d[1] = d[1] * c + (vy * sn) * s; d[2] = d[2] * c + (uz * cs + vz * sn) * s;
     var l = Math.hypot(d[0], d[1], d[2]) || 1; d[0] /= l; d[1] /= l; d[2] /= l;
   }
 
+  // first segment of a shot: adjust the spread direction (negev settle, run & gun perk)
   function shapeShot(sim, p, def, wid, dir) {
     var st = sim.state, ns = Z.cfg.negevSettle, i = p.fs.shotIndex | 0;
     if (wid === "negev") {
@@ -62,6 +82,7 @@
     return base * partMul(def, wid, part, z);
   }
 
+  // patch P15: returns true when the bullet stopped in a zombie
   function trace(sim, p, def, wid, o, d, segLen, travelled, wallMul, traces, rs, sight, ads) {
     var st = sim.state;
     if (!st.zm) return false;
@@ -90,6 +111,10 @@
       var to = [o[0] + d[0] * hh.t, o[1] + d[1] * hh.t, o[2] + d[2] * hh.t];
       var pierced = shot.n > 0;
       if (awp) {
+        // AWP: the bullet goes through bodies and heads. A body costs one of `bodyTargets`
+        // (an armoured one costs `armoredThickness`); a head costs nothing, so a line taken
+        // at head height reaches `maxTargets`. Damage is a share of this wave's normal-zombie
+        // HP, so the rule holds on every wave; armoured zombies and bosses take several times that.
         var extra = hasPerk(st, p.id, "awp") ? 1 : 0, head = hh.part === "head";
         if (shot.n >= pen.maxTargets + extra) return true;
         if (!head && shot.slot >= pen.bodyTargets + extra) return true;
@@ -123,6 +148,7 @@
     return false;
   }
 
+  // patch P16: knife
   function melee(sim, p, def, wid, V, mc, o, d) {
     var st = sim.state;
     if (!st.zm) return false;
@@ -161,11 +187,13 @@
   function HR() { return Z.cfg.hitReact; }
   function r3(v) { return Math.round(v * 1000) / 1000; }
   function chest(z) { return [r3(z.pos[0]), r3(z.pos[1] + Z.zombies.tcfg(z.type).height * 0.72), r3(z.pos[2])]; }
+  // base push distance of a hit (before the zombie type factor)
   function pushFor(wid, part) {
     var hr = HR(), b = hr && hr.push[wid] || 0;
     return part === "head" ? b * hr.headPushMul : b;
   }
   function typePush(z) { var m = HR().typePushMul[z.type]; return m == null ? 1 : m; }
+  // unit direction of a hit: the shot direction, or from the blast source to the zombie
   function hitDir(z, info) {
     if (info.dir) { var l = Math.hypot(info.dir[0], info.dir[1], info.dir[2]) || 1; return [r3(info.dir[0] / l), r3(info.dir[1] / l), r3(info.dir[2] / l)]; }
     if (info.src) {
@@ -175,6 +203,8 @@
     return [0, 1, 0];
   }
 
+  // push z up to `dist` m along the horizontal of dir; walkable cells only, stops short of
+  // walls, ledges and the decoupled end of the train. Returns the distance moved.
   function knock(sim, z, dir, dist) {
     var hx = dir[0], hz = dir[2], hl = Math.hypot(hx, hz);
     if (dist <= 0 || hl < 1e-4) return 0;
@@ -195,10 +225,12 @@
   function stagger(sim, z) {
     var sc = HR().stagger, m = sc.typeTimeMul[z.type], t = sc.time * (m == null ? 1 : m);
     if (t <= 0 || z.st === "fuse") return;
-    z.sg = Math.max(z.sg || 0, sim.state.time + t);
+    z.sg = Math.max(z.sg || 0, sim.state.time + t); // refreshed, never stacked
   }
+  // speed factor of a staggered zombie (used by zombies.js movement)
   function staggerMul(z, time) { return z.sg && time < z.sg ? HR().stagger.speedMul : 1; }
 
+  // kill groups (multi-kills): one per shot (kind "pierce") and per blast (kind "blast")
   function openShot(sim, p, wid) {
     if (!sim._zr) return;
     flushShot(sim);
@@ -210,6 +242,7 @@
     sim._zr.mk = null;
     if (g.n >= 2) sim._fo.emit("zombie:multikill", { by: g.by, count: g.n, weapon: g.weapon, kind: g.kind });
   }
+  // nested blasts (exploder chains) count into the outermost blast
   function openBlast(sim, by, weapon) {
     var R = sim._zr, prev = R.bk || null;
     if (prev) return null;
@@ -227,6 +260,8 @@
     else if (!info.blast && !info.burn && R.mk && R.mk.tick === sim.state.tick) R.mk.n++;
   }
 
+  // apply damage; returns damage dealt (clamped to remaining hp)
+  // info: { dist, dir, hitPos, push (base push m), src (blast source), blast, burn }
   function damageZombie(sim, z, amount, by, weapon, part, info) {
     var st = sim.state;
     if (z.st === "dead" || amount <= 0) return 0;
@@ -241,7 +276,7 @@
     }
     sim._fo.emit("zombie:damage", { id: z.id, type: z.type, amount: Math.round(dealt), hp: Math.max(0, Math.round(z.hp)), part: part,
       headshot: part === "head", by: by ? by.id : null, weapon: weapon, pos: z.pos.slice(), dir: dir, hitPos: hitPos, force: force, killed: killed });
-    if (z.st === "stun" || z.st === "walk") z.ht = st.time;
+    if (z.st === "stun" || z.st === "walk") z.ht = st.time; // hit flinch for the renderer
     if (killed) {
       info.dirOut = dir; info.hitPosOut = hitPos; info.overkill = Math.round(amount - hp0);
       kill(sim, z, by, weapon, part, info);
@@ -249,6 +284,7 @@
     return dealt;
   }
 
+  // ragdoll push of a kill for the client (not applied to the sim)
   function deathForce(z, weapon, part, info) {
     var hr = HR(), tm = typePush(z);
     if (tm <= 0) return 0;
@@ -291,6 +327,7 @@
       dir: info.dirOut || hitDir(z, info), hitPos: info.hitPosOut || chest(z), force: deathForce(z, weapon, part, info), part: part || "body", yaw: r3(z.yaw),
       overkill: info.overkill || 0 });
     if (z.type === "exploder" && !info.noBlast) Z.zombies.explode(sim, z, c.deathBlast, "death", by ? by.id : (sim._zr.mk && sim._zr.mk.tick === st.tick ? sim._zr.mk.by : null));
+    // ammo drop
     var ad = Z.cfg.rewards.ammoDrop;
     if (z.type !== "boss" && lib.rnd(zm.rng) < ad.chance * (zm.dropMul || 1)) {
       var pk = { id: zm.nextId++, kind: "ammo", pos: [lib.r3(z.pos[0]), lib.r3(z.pos[1]), lib.r3(z.pos[2])], until: st.time + ad.life };
@@ -301,6 +338,7 @@
   }
   function onRemoved() { /* hook point for stats; nothing yet */ }
 
+  // ammo pickups: walk over -> half a magazine for the held gun (primary first)
   function updatePickups(sim) {
     var st = sim.state, zm = st.zm, ad = Z.cfg.rewards.ammoDrop;
     for (var i = zm.pickups.length - 1; i >= 0; i--) {

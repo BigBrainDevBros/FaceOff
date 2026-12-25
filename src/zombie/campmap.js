@@ -1,10 +1,21 @@
-/** @module src/zombie/campmap.js — Campmap module. */
-
-// --- Module Execution ---
+/*
+ * src/zombie/campmap.js - generator of the training camp (map id "camp").
+ * A straight course of five rooms running towards -z, used only by the two
+ * tutorials (src/zombie/course.js). Pure data like liftmap.js: collision, layout
+ * and a visual box list; client/campview.js makes the GLB and draws the doors.
+ *
+ *   A  walk        z   0 .. -12   start, a marked pad at the far end
+ *   B  obstacles   z -12 .. -26   a low wall to jump, a beam to crouch under
+ *   C  range       z -26 .. -44   dummies at the far wall
+ *   D  shop        z -44 .. -54   the whole room is the buy zone
+ *   E  arena       z -54 .. -76   crates, dummies, the last fight
+ * Between two rooms stands a wall with a doorway; the door is a dynamic box
+ * (ids "zc_g0" .. "zc_g3") that the course opens.
+ */
 (function (Z) {
   "use strict";
-  var W = 4, H = 4, T = 0.2;
-  var DOOR = 1.3, DOORH = 2.6;
+  var W = 4, H = 4, T = 0.2; // half width, wall height, half wall thickness
+  var DOOR = 1.3, DOORH = 2.6; // doorway half width and height
   var ROOMS = [
     { id: "walk", z0: 0, z1: -12, name: { zh: "移动", en: "Movement" }, floor: "fa" },
     { id: "jump", z0: -12, z1: -26, name: { zh: "障碍", en: "Obstacles" }, floor: "fb" },
@@ -28,19 +39,23 @@
     function V(x0, x1, y0, y1, z0, z1, m) { vis.push({ car: 0, mat: m, b: [x0, y0, Math.min(z0, z1), x1, y1, Math.max(z0, z1)] }); }
     function B(x0, x1, y0, y1, z0, z1, m, s) { C(x0, x1, y0, y1, z0, z1, s); V(x0, x1, y0, y1, z0, z1, m); }
 
+    // floor per room, with a seam line at every 4 m
     C(-W - 1, W + 1, -0.4, 0, 1, END - 1, "concrete");
     ROOMS.forEach(function (r) {
       V(-W, W, -0.4, 0, r.z0, r.z1, r.floor);
       for (var z = r.z0 - 4; z > r.z1 + 0.5; z -= 4) V(-W, W, 0, 0.004, z - 0.02, z + 0.02, "trim");
     });
+    // outer walls: lower band darker, a trim strip on top
     [[-W - 2 * T, -W], [W, W + 2 * T]].forEach(function (x) {
       C(x[0], x[1], 0, H + 3, 0.4, END - 0.4, "concrete");
       V(x[0], x[1], 0, 1.1, 0.4, END - 0.4, "wall2"); V(x[0], x[1], 1.1, H, 0.4, END - 0.4, "wall"); V(x[0] - 0.03, x[1] + 0.03, H, H + 0.15, 0.4, END - 0.4, "trim");
     });
+    // end walls (the invisible part above keeps grenades and jumps inside)
     [[0.4, 0], [END, END - 0.4]].forEach(function (z) {
       C(-W, W, 0, H + 3, z[0], z[1], "concrete");
       V(-W, W, 0, 1.1, z[0], z[1], "wall2"); V(-W, W, 1.1, H, z[0], z[1], "wall"); V(-W, W, H, H + 0.15, z[0], z[1], "trim");
     });
+    // gate walls with a doorway; the door itself is dynamic (course.js)
     GATES.forEach(function (z) {
       B(-W, -DOOR, 0, H, z + T, z - T, "wall", "concrete"); B(DOOR, W, 0, H, z + T, z - T, "wall", "concrete");
       B(-DOOR, DOOR, DOORH, H, z + T, z - T, "wall", "concrete");
@@ -50,25 +65,30 @@
       V(-W, W, H, H + 0.15, z + T, z - T, "trim");
     });
 
+    // A: the pad to walk to, arrows on the floor
     V(-1.4, 1.4, 0, 0.01, -8.6, -10.6, "pad");
     for (var a = -3; a > -8; a -= 1.6) V(-0.25, 0.25, 0, 0.006, a, a - 0.8, "line");
+    // B: low wall (jump) and beam (crouch), hazard lines in front of each
     B(-W, W, 0, LOW.h, LOW.z + 0.2, LOW.z - 0.2, "block", "concrete");
     V(-W, W, 0, 0.006, LOW.z + 1.3, LOW.z + 1.1, "line");
     B(-W, W, BEAM.y, H, BEAM.z + 0.35, BEAM.z - 0.35, "beam", "metal");
     V(-W, W, 0, 0.006, BEAM.z + 1.4, BEAM.z + 1.2, "line");
+    // C: firing line, lane dividers on the floor, a backstop with target rings
     V(-W, W, 0, 0.006, -31.9, -32.1, "line");
     [-1.4, 1.4].forEach(function (x) { V(x - 0.03, x + 0.03, 0, 0.005, -32.2, -43.6, "trim"); });
     V(-W + 0.01, W - 0.01, 0, H - 0.4, -43.75, -43.8, "wall2");
     [-2.7, 0, 2.7].forEach(function (x) { V(x - 0.7, x + 0.7, 1.5, 2.9, -43.72, -43.76, "target"); V(x - 0.25, x + 0.25, 1.95, 2.45, -43.69, -43.73, "red"); });
+    // D: counter and shelves along the left wall, a cage on the right, floor frame
     B(-W, -W + 1.0, 0, 1.0, -46, -52, "counter", "wood");
     V(-W, -W + 0.3, 1.4, 1.5, -46, -52, "counter"); V(-W, -W + 0.3, 2.0, 2.1, -46, -52, "counter");
     [-46.6, -48.2, -49.8, -51.4].forEach(function (z, i) { V(-W + 0.05, -W + 0.28, 1.5, 1.5 + 0.22 + 0.06 * (i % 2), z, z - 0.7, i % 2 ? "crate" : "trim"); });
     B(W - 1.1, W, 0, 1.2, -47, -48.6, "crate", "wood"); B(W - 1.0, W, 0, 0.8, -49.2, -50.6, "crate2", "wood");
     V(-W, W, 0, 0.006, -44.3, -44.5, "pad"); V(-W, W, 0, 0.006, -53.5, -53.7, "pad");
+    // E: cover and a red line where the dummies stand
     [[-3.0, -1.8, -59, -60.2, 1.1, "crate"], [1.6, 3.0, -61.5, -62.7, 1.2, "crate2"], [-2.6, -1.4, -69, -70.2, 1.0, "crate2"], [2.0, 3.2, -70.5, -71.7, 1.3, "crate"]]
       .forEach(function (c) { B(c[0], c[1], 0, c[4], c[2], c[3], c[5], "wood"); });
     V(-W, W, 0, 0.006, -63.9, -64.1, "red");
-    V(-1.2, 1.2, 0, 2.8, END + 0.02, END + 0.06, "trim"); V(-1.0, 1.0, 0, 2.6, END + 0.06, END + 0.09, "wall2");
+    V(-1.2, 1.2, 0, 2.8, END + 0.02, END + 0.06, "trim"); V(-1.0, 1.0, 0, 2.6, END + 0.06, END + 0.09, "wall2"); // the shutter zombies come through
 
     var surfaces = ["metal", "wood", "cloth", "glass", "dirt", "concrete"], verts = [], idx = [], triS = [], triF = [];
     col.forEach(function (c) {
