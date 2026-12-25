@@ -74,8 +74,8 @@ export function createHostWatch(sim, meId, hostId, verdict) {
   }
   /** Could this bullet have hit me, wherever I was in the last moments? */
   function reaches(e, tick) {
-    const S = statsFor(e.weapon, sim.profile), list = near(meId, tick, 16); if (!S || list.length < 4 || !combat.traceBullet) return true; const me = { ...sim.players.get(meId), alive: true, hidden: false }, wide = { ...S, profile: { ...S.profile, hitPad: (S.profile.hitPad || 0) + 5 } }, by = { id: e.id, team: 1 - me.team };
-    try { for (const x of list) { setPose(me, x.p); if (combat.traceBullet({ ...sim, players: new Map([[meId, me]]) }, by, e.from, e.dir, wide).hits.length) return true; } } catch { return true; } return false;
+    const S = statsFor(e.weapon, sim.profile), list = near(meId, tick, 16); if (!S || list.length < 4 || !combat.traceBullet) return true; const me = { ...sim.players.get(meId), alive: true, hidden: false }, cone = S.pellets ? S.pellets.cone * 1e-3 : 0, wide = (x) => ({ ...S, profile: { ...S.profile, hitPad: (S.profile.hitPad || 0) + 5 + cone * Math.hypot(x.p[0] - e.from[0], x.p[1] - e.from[1], x.p[2] - e.from[2]) } }), by = { id: e.id, team: 1 - me.team };
+    try { for (const x of list) { setPose(me, x.p); if (combat.traceBullet({ ...sim, players: new Map([[meId, me]]) }, by, e.from, e.dir, wide(x)).hits.length) return true; } } catch { return true; } return false;
   }
   function event(tick, e) {
     if (e.t === 'shot') shot(tick, e);
@@ -86,7 +86,7 @@ export function createHostWatch(sim, meId, hostId, verdict) {
     else if (e.t === 'hurt' && e.id === meId) {
       hp = Math.min(hp, e.hp); short = null; const S = statsFor(e.weapon, sim.profile), by = e.by; if (!by || by === meId || !S || S.grenade) return;
       if (S.slot === 3) { const p = near(by, tick, 14), m = near(meId, tick, 14); if (p.length > 3 && m.length > 3 && !p.some((x) => m.some((y) => Math.hypot(x.p[0] - y.p[0], x.p[2] - y.p[2]) < REACH))) verdict.add(by, 'reach', true); return; }
-      const s = shots.filter((x) => x.e.id === by && Math.abs(x.tick - tick) <= 1); if (!s.length || e.dmg > S.damage * S.headMul + 1) verdict.add(by, 'damage', true); else if (!s.some((x) => reaches(x.e, x.tick))) verdict.add(by, 'wall', true);
+      const s = shots.filter((x) => x.e.id === by && Math.abs(x.tick - tick) <= 1); if (!s.length || e.dmg > S.damage * S.headMul * (S.pellets ? S.pellets.n : 1) + 1) verdict.add(by, 'damage', true); else if (!s.some((x) => reaches(x.e, x.tick))) verdict.add(by, 'wall', true);
     }
   }
   return {
