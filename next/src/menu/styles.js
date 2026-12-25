@@ -11,7 +11,8 @@ const CSS = `
 .fxm-stage{position:absolute;inset:-3% -22% 3% 20%;transition:transform .5s var(--fx-ease)}
 .fxm-stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s}.fxm-stage canvas.is-on{opacity:1}
 .fxm-dusk{position:absolute;inset:0;background:linear-gradient(90deg,#070a12 0,rgba(7,10,18,.96) 24%,rgba(7,10,18,.42) 52%,rgba(7,10,18,0) 74%),linear-gradient(0deg,rgba(7,10,18,.92) 0,rgba(7,10,18,0) 24%);transition:background-color .25s}
-.fxm[data-page=loadout] .fxm-dusk,.fxm[data-page=profile] .fxm-dusk,.fxm[data-page=settings] .fxm-dusk,.fxm[data-page=about] .fxm-dusk,.fxm[data-page=ask] .fxm-dusk{background-color:rgba(7,10,18,.86)}
+.fxm[data-page=loadout] .fxm-dusk,.fxm[data-page=profile] .fxm-dusk,.fxm[data-page=settings] .fxm-dusk,.fxm[data-page=about] .fxm-dusk,.fxm[data-page=ask] .fxm-dusk{background-color:rgba(7,10,18,.93)}
+@container (max-width:1250px){.fxm-stage canvas{transform:scale(.84);transform-origin:76% 62%}}
 .fxm.is-leaving{pointer-events:none}.fxm.is-leaving .fxm-pages,.fxm.is-leaving .fxm-back{opacity:0;transition:opacity .2s linear}
 .is-new .fxm-head,.is-new .fxm-body,.is-new .fxm-icons,.is-new .fxm-foot{animation:fxm-in .22s both}
 .is-new .fxm-lead>*,.is-new .fxm-mid>*{animation:fxm-rise .34s var(--fx-ease) both}
