@@ -44,7 +44,8 @@ test('dead: first your own body, then the living mate, and their body is not in 
 
 test('watching a mate at the end still counts as having played', () => {
   const { S } = duo(), k = parts(), M = createMatch(S, k.P), advance = S.advance; run(M, 0.1); S.predicted.alive = false; run(M, 2); assert.ok(M.ctx.spectating);
-  S.advance = (dt, s) => [...advance(dt, s), { t: 'matchend', winner: 0, score: [9, 1] }]; run(M, 1 / 64); assert.equal(k.seen.matchend.spectating, 0);
+  S.advance = (dt, s) => [...advance(dt, s), { t: 'matchend', winner: 0, score: [9, 1] }]; run(M, 1 / 64); assert.equal(k.seen.matchend.spectating, 0); assert.equal(k.seen.matchend.invalid, false);
+  Object.defineProperty(S, 'fair', { value: { level: 2, notes: [] } }); run(M, 1 / 64); assert.equal(k.seen.matchend.invalid, true, 'a match with broken rules');
 });
 
 test('a new round turns the view the way the spawn points', () => {

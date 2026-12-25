@@ -1,8 +1,8 @@
 // Rooms for up to four, coming back into a running match, and the end of a match that cannot go on. Owner: movement+net.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { duel, field, room, toLive } from './net.kit.mjs'; import { createBot } from '../src/bot/bot.js'; import { createSim } from '../src/sim/sim.js'; import { createFog } from '../src/net/fog.js'; import { createLocalSession } from '../src/net/local.js'; import { ZONED } from './zone.kit.mjs'; import { TICK } from '../src/shared.js';
+import { duel, field, room, toLive, pilot } from './net.kit.mjs'; import { createSim } from '../src/sim/sim.js'; import { createFog } from '../src/net/fog.js'; import { createLocalSession } from '../src/net/local.js'; import { ZONED } from './zone.kit.mjs'; import { TICK } from '../src/shared.js';
 
-const pilot = (S, level = 2) => { const b = createBot(S.sim, S.meId, level); return () => b.think(); }, seat = (S, id) => S.seats().find((s) => s.id === id), code = async (p) => { try { await p; return 'joined'; } catch (e) { return e.code; } };
+const seat = (S, id) => S.seats().find((s) => s.id === id), code = async (p) => { try { await p; return 'joined'; } catch (e) { return e.code; } };
 const start = async (W, n = 3) => { for (let i = 0; i < n; i++) await W.join('ABC'[i]); assert.ok(W.host.begin()); W.hostInput = pilot(W.host); for (const g of W.guests) g.input = pilot(g.S); };
 const live = async (W) => { for (let i = 0; i < 80 && W.host.sim.rules.state.phase !== 'live'; i++) await W.run(0.5); assert.equal(W.host.sim.rules.state.phase, 'live'); };
 

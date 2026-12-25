@@ -22,8 +22,8 @@ test('fill puts bots with different names on the empty seats; people take them a
 test('an undefended zone is taken and held until the round is won', () => {
   for (const level of [0, 1, 2, 3]) {
     const g = game({ level, seed: 11 + level, people: [1, 1] }); g.until('live'); // two people who never leave their spawn
-    for (const p of g.me) p.pos = [560, 1, 1180];
-    for (let i = 0; i < 64 * 90 && g.sim.rules.state.phase === 'live'; i++) { for (const p of g.me) { p.hp = 100; p.pos = [560, 1, 1180 + p.seat * 40]; } g.log.push(...g.sim.step(g.crew.cmds())); }
+    for (const p of g.me) p.pos = [560, 1, -1180];
+    for (let i = 0; i < 64 * 90 && g.sim.rules.state.phase === 'live'; i++) { for (const p of g.me) { p.hp = 100; p.pos = [560, 1, -1180 - p.seat * 40]; } g.log.push(...g.sim.step(g.crew.cmds())); }
     const end = g.log.filter((e) => e.t === 'roundend').at(-1); assert.ok(end, `L${level}: round decided`); assert.ok(end.winner === 0 && /zone|elim|time/.test(end.reason), `L${level}: ${end.winner} ${end.reason}`);
   }
 });

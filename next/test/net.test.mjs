@@ -2,14 +2,12 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import { performance } from 'node:perf_hooks';
 import { Reader, Writer, clone, pack, same, unpack } from '../src/net/codec.js'; import { readCmds, tidyCmd, writeCmds } from '../src/net/protocol.js'; import { newCode, readCode, FAST, SURE } from '../src/net/transport.js';
 import { createRng } from '../src/sim/rng.js'; import { createSim } from '../src/sim/sim.js'; import { BTN, TICK, eyeHeight } from '../src/shared.js'; import { MAPS, DEFAULT_MAP } from '../src/maps/index.js';
-import { createBot } from '../src/bot/bot.js';
-import { duel, field, toLive } from './net.kit.mjs';
+import { duel, field, toLive, pilot } from './net.kit.mjs';
 
 const quiet = () => ({ buttons: 0, yaw: 0, pitch: 0, slot: 0, fireFrac: -1 }), ofId = (l, t, id) => l.filter((e) => e.t === t && e.id === id);
 const restless = (seed, fire = 0.4) => { const r = createRng(seed); let b = 0, yaw = 0, turn = 0, n = 0; return () => { if (n++ % 18 === 0) { b = [1, 2, 4, 8, 5, 9, 0][Math.floor(r.next() * 7)] | (r.next() < 0.2 ? BTN.JUMP : 0) | (r.next() < 0.2 ? BTN.DUCK : 0) | (r.next() < 0.1 ? BTN.WALK : 0) | (r.next() < fire ? BTN.FIRE : 0) | (r.next() < 0.05 ? BTN.RELOAD : 0); turn = (r.next() - 0.5) * 0.1; } yaw += turn; return { buttons: b, yaw, pitch: Math.sin(n / 40) * 0.2, slot: n % 300 === 0 ? 1 + Math.floor(r.next() * 3) : 0, fireFrac: b & BTN.FIRE ? r.next() : -1 }; }; };
 
 // a computer player at the controls of a session, on what that side knows
-const pilot = (S, level) => { const b = createBot(S.sim, S.meId, level); return () => b.think(); };
 
 test('codec: values and differences survive bit for bit, garbage is refused', () => {
   const r = createRng(1), mk = (d) => { const k = r.next(); if (d > 3 || k < 0.45) return [0, 1, -5, 127, 128, 70000, 0.1, 1 / 3, -0.5, Math.fround(0.3), 1e30, -0, true, false, null, 'ak47', 'überraschung 你好', ''][Math.floor(r.next() * 18)]; if (k < 0.65) return Array.from({ length: Math.floor(r.next() * 5) }, () => mk(d + 1)); return Object.fromEntries(Array.from({ length: Math.floor(r.next() * 6) }, () => [['pos', 'hp', 'odd key', 'x', 'id', '7'][Math.floor(r.next() * 6)], mk(d + 1)])); };

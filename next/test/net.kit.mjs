@@ -1,6 +1,10 @@
 // Runs a host and a guest in one process on a simulated line and a hand-moved clock. Owner: movement+net.
-import { createHostSession } from '../src/net/host.js'; import { createGuestSession } from '../src/net/guest.js'; import { createMemoryNet } from '../src/net/transport.memory.js';
+import { createBot } from '../src/bot/bot.js'; import { createHostSession } from '../src/net/host.js'; import { createGuestSession } from '../src/net/guest.js'; import { createMemoryNet } from '../src/net/transport.memory.js';
 import { createRng } from '../src/sim/rng.js'; import { MAPS, DEFAULT_MAP } from '../src/maps/index.js'; import { ZONED } from './zone.kit.mjs';
+/** A bot at the keyboard of session S. It buys the way a person does: through the session, so a guest's order travels to the host. */
+export const pilot = (S, level = 2) => {
+  const rules = Object.create(S.sim.rules, { buy: { value: (p, item) => S.buy(item) } }), b = createBot(Object.create(S.sim, { rules: { value: rules } }), S.meId, level); return () => b.think();
+};
 export const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 /** o: { rtt, jitter, loss, dup, reorder, burst, rate (see transport.memory.js), seed, hostFps, guestFps, skew: guest clock speed, profile }. World.run(seconds, hostInput, guestInput, each) */
 export async function duel(o = {}) {

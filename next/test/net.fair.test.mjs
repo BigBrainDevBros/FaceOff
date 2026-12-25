@@ -1,8 +1,8 @@
 // Fair play: what the host corrects, what either side notices, and that honest play on bad lines is never noticed. Also the small parts underneath.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { duel, field, toLive } from './net.kit.mjs'; import { createBot } from '../src/bot/bot.js'; import { createSim } from '../src/sim/sim.js'; import { createGuard, createHostWatch, createVerdict } from '../src/net/watch.js'; import { createRtt } from '../src/net/clock.js'; import { natOf } from '../src/net/nat.js'; import { BTN, dirFrom, eyeHeight } from '../src/shared.js';
+import { duel, field, toLive, pilot } from './net.kit.mjs'; import { createSim } from '../src/sim/sim.js'; import { createGuard, createHostWatch, createVerdict } from '../src/net/watch.js'; import { createRtt } from '../src/net/clock.js'; import { natOf } from '../src/net/nat.js'; import { BTN, dirFrom, eyeHeight } from '../src/shared.js';
 
-const quiet = () => ({ buttons: 0, yaw: 0, pitch: 0, slot: 0, fireFrac: -1 }), pilot = (S, level = 2) => { const b = createBot(S.sim, S.meId, level); return () => b.think(); }, WALL = { type: 'box', min: [-200, 0, -10], max: [200, 160, 10], mat: 'concrete' };
+const quiet = () => ({ buttons: 0, yaw: 0, pitch: 0, slot: 0, fireFrac: -1 }), WALL = { type: 'box', min: [-200, 0, -10], max: [200, 160, 10], mat: 'concrete' };
 
 for (const [name, o] of Object.entries({ usual: { rtt: 100, jitter: 20, loss: 0.02 }, bad: { rtt: 220, jitter: 60, loss: 0.08, burst: 6, reorder: 0.05 }, stuck: { rtt: 70, jitter: 10, nap: (t) => t % 4000 < 500 }, blinking: { rtt: 60, each: (W, t) => { W.net.down = t % 9000 < 1000; } } })) test(`honest play is never noticed: ${name} line`, async () => {
   const W = await duel({ ...o, seed: 21 }); await W.join(); for (let i = 0; i < 80 && W.host.sim.rules.state.phase !== 'live'; i++) await W.run(0.25); if (o.nap) { const g = W.guest.advance; W.guest.advance = (d, s) => (o.nap(W.t) ? [] : g(d, s)); }

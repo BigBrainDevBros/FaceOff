@@ -1,8 +1,7 @@
 // Bad networks and slow machines, measured: node test/net.lab.mjs [name ...]. Prints one line per case; nothing is asserted here (net.test.mjs does that).
 import { fork } from 'node:child_process'; import { fileURLToPath } from 'node:url';
-import { duel } from './net.kit.mjs'; import { createBot } from '../src/bot/bot.js'; import { BTN } from '../src/shared.js';
+import { duel, pilot } from './net.kit.mjs'; import { BTN } from '../src/shared.js';
 
-const pilot = (S, level) => { const b = createBot(S.sim, S.meId, level); return () => b.think(); };
 /** sleep(t): a frame of the slow side is skipped while it returns true. */
 const CASES = {
   lan: { rtt: 10 }, good: { rtt: 60, jitter: 5, loss: 0.005 }, usual: { rtt: 100, jitter: 20, loss: 0.02 }, far: { rtt: 180, jitter: 15, loss: 0.02 }, veryfar: { rtt: 280, jitter: 25, loss: 0.02 },
