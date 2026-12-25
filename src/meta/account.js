@@ -50,14 +50,15 @@
   var store = root.localStorage;
 
   // ---- user names -----------------------------------------------------------------
-  // 2 to 24 characters: letters, digits, underscore, Chinese. Compared without case.
+  // 1 to 24 characters: letters, digits, underscore, Chinese, with single spaces, dots or
+  // hyphens between them. Compared without case.
   var NAME_MAX = 24;
-  function cleanName(n) { return String(n == null ? "" : n).trim(); }
+  function cleanName(n) { return String(n == null ? "" : n).trim().replace(/\s+/g, " "); }
   function nameError(n) {
     n = cleanName(n);
-    if (n.length < 2) return T("用户名至少 2 个字符", "The user name needs at least 2 characters");
+    if (!n) return T("先写个用户名", "Enter a user name");
     if (n.length > NAME_MAX) return T("用户名最多 24 个字符", "The user name can have at most 24 characters");
-    if (!/^[A-Za-z0-9_一-鿿]+$/.test(n)) return T("用户名只能用字母、数字、下划线和汉字", "Use letters, digits, underscore or Chinese characters only");
+    if (!/^[A-Za-z0-9_一-鿿](?:[ .·-]?[A-Za-z0-9_一-鿿])*$/.test(n)) return T("用户名用汉字、字母、数字、下划线，中间可以隔一个空格、点或短横", "Use letters, digits, underscore or Chinese characters, with single spaces, dots or hyphens between them");
     return "";
   }
   // SHA-256 as hex (crypto.subtle is not available on every page this runs on)
@@ -118,6 +119,7 @@
     var c = code(r), b = r.body || {}, raw = String(b.msg || b.message || b.error_description || "");
     if (r.net) return T("连不上账号服务器，请检查网络后再试。", "The account server cannot be reached. Check the connection and try again.");
     if (c === "user_already_exists" || /already registered/i.test(raw)) return T("这个用户名已经被注册了", "That user name is already taken");
+    if (/database error saving/i.test(raw)) return T("这个用户名有人用过，或者太像别人的，换一个吧", "That user name was used lately or is too close to another one. Pick a different one");
     if (c === "invalid_credentials" || /invalid login/i.test(raw)) return T("用户名或密码不对", "Wrong user name or password");
     if (c === "weak_password") return T("密码太短，至少 6 位", "The password is too short: at least 6 characters");
     if (r.status === 429 || /rate limit/i.test(raw)) return T("操作太频繁，过一会儿再试", "Too many attempts, try again in a while");
@@ -389,7 +391,7 @@
       } else {
         var reg = mode === "reg";
         html += "<div class='fm-row' style='margin-top:6px'><button class='fm-btn" + (reg ? "" : " pri") + "' data-a='tab-in'>" + T("登录", "Sign in") + "</button><button class='fm-btn" + (reg ? " pri" : "") + "' data-a='tab-reg'>" + T("注册新账号", "Register") + "</button></div>" +
-          "<p>" + (reg ? T("用户名 2 到 24 个字符（字母、数字、下划线、汉字），密码至少 6 位。没有找回密码的功能，请记好。这个浏览器里原来的段位和进度会带进新账号。", "User name: 2 to 24 characters (letters, digits, underscore, Chinese). Password: at least 6 characters. There is no password recovery, so keep it safe. Your current shells and paints go into the new account.")
+          "<p>" + (reg ? T("用户名最多 24 个字（汉字、字母、数字、下划线，中间可以隔一个空格、点或短横），密码至少 6 位。没有找回密码的功能，请记好。这个浏览器里原来的段位和进度会带进新账号。", "User name: up to 24 characters (letters, digits, underscore, Chinese, with single spaces, dots or hyphens between them). Password: at least 6 characters. There is no password recovery, so keep it safe. Your current shells and paints go into the new account.")
             : T("段位、弹壳和皮肤都存在账号里，换电脑登录同一个账号就能接着玩。", "Rank, shells and skins are kept in the account: sign in with the same one on any computer and go on.")) + "</p>" +
           "<div class='fm-row' style='flex-direction:column;align-items:stretch;gap:10px;max-width:320px'>" +
           "<input data-f='name' maxlength='24' placeholder='" + T("用户名", "User name") + "' autocomplete='username' spellcheck='false' style='" + INPUT + "'>" +

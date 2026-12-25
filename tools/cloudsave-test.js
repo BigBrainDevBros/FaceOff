@@ -140,6 +140,14 @@ async function signIn(d) { clock += 1000; const r = await d.A.signIn('luffy', 'p
   eq([srv.row.data.future, srv.row.data.next], [{ x: 1 }, { v: 1, games: 3 }], 'fields of newer versions are carried along');
   w = srv.writes; await sync(b); await sync(b); eq(srv.writes, w, 'and it is not sent again and again');
 
+  // ---- the account was joined with another one and split again: the server's copy is the restored one ----
+  srv.row = { username: 'luffy', is_dev: false, data: {}, updated_at: '2026-12-01T00:00:00+00:00' };
+  { const p = device('J1'), q = device('J2'); await signIn(p); await signIn(q); p.kill(10); p.M.ctx.account.play('net', true, 25, 5); await sync(p); await sync(q);
+    const before = clone(srv.row.data); clock += 1000; p.kill(90); p.M.ctx.account.play('net', true, 20, 5); await sync(p); await sync(q); eq(q.M.data.career.kills, 100, 'J2 has the joined progress');
+    clock += 1000; q.kill(3); srv.row = Object.assign({}, srv.row, { data: Object.assign(before, { undo: clock }), updated_at: new Date(clock).toISOString().replace('Z', '+00:00') });
+    await sync(q); await sync(p); for (const d of [p, q]) eq([d.M.data.career.kills, d.rankOf().rank.rp, d.rankOf().stats.matches, damaged(d.rankOf())], [10, 25, 1, ''], d.name + ': takes the restored copy whole');
+    p.kill(2); await sync(p); q.kill(4); await sync(q); await sync(p); eq([p.M.data.career.kills, q.M.data.career.kills, srv.row.data.undo > 0], [16, 16, true], 'after that both devices add up as before'); }
+
   // ---- many random steps on three devices: every kill and every rank point is counted exactly once ----
   srv.row = { username: 'luffy', is_dev: false, data: {}, updated_at: '2026-12-01T00:00:00+00:00' };
   let seed = 7; const rnd = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };

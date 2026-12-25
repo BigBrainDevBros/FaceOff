@@ -167,6 +167,8 @@
   // opt.wallet: the server keeps shells and items (wallet.js); what this device has is the server's answer already
   function merge(base, mine, theirs, opt) {
     var known = plain(base), b = known ? base : {}, out = {}; mine = plain(mine) ? mine : {}; theirs = plain(theirs) ? theirs : {};
+    // two accounts were joined and split again (bb_merge_back): the server's copy is the restored one, adding this device's to it would bring the joined progress back
+    if (theirs.undo && theirs.undo !== b.undo && theirs.undo !== mine.undo) return copy(theirs);
     keys(mine, theirs).forEach(function (k) {
       var x = mine[k], y = theirs[k], z = b[k], v;
       if (k === "next") v = copy(y !== undefined ? y : x);                       // the new version writes that itself
