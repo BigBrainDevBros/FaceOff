@@ -51,7 +51,7 @@ function cone(p, S) {
 export function spreadOf(p, sim) { const S = statsFor(heldId(p), sim.profile); if (!S || S.slot > 2) return 0; const c = cone(p, S); return Math.atan((c[0] + c[1]) * 1e-3); }
 /** For the HUD. spreadDeg = cone radius in degrees. punch [pitch, yaw] (radians, up and left positive) = where the next bullet goes
  *  relative to the CENTRE OF THE SCREEN: zero in casual, because there the camera already shows the whole recoil. */
-export function crosshairOf(p, sim) { const k = 1 - (PROFILES[sim.profile] || PROFILES.casual).view; return { spreadDeg: spreadOf(p, sim) / DEG, punch: [p.punch[0] * k, p.punch[1] * k] }; }
+export function crosshairOf(p, sim) { const k = 1 - (PROFILES[sim.profile] || PROFILES.casual).view; const S = statsFor(heldId(p), sim.profile); return { spreadDeg: spreadOf(p, sim) / DEG + (S && S.pellets ? S.pellets.cone * 1e-3 / DEG : 0), punch: [p.punch[0] * k, p.punch[1] * k] }; }
 
 // four numbers in 0..1 that depend only on who shoots, which command and which shot
 export function shotRandom(id, seq, shot) {
@@ -110,6 +110,18 @@ export function traceBullet(sim, p, from, dir, S) {
   }
 }
 
+/** A shotgun shell: the first pellet flies along the aim line, a third of the others on an inner ring, the rest on the outer one. `turn` rotates the star.
+ *  All pellets that hit the same player count as one hit on the part that took most, so the armour works on the sum. */
+export function tracePellets(sim, p, from, dir, S, turn) {
+  const { n: N, cone: C } = S.pellets, inner = Math.floor((N - 1) / 3), yaw = Math.atan2(-dir[0], -dir[2]), pitch = Math.asin(clamp(dir[1], -1, 1)), out = { impacts: [], end: null, hits: [] }, by = new Map();
+  for (let i = 0; i < N; i++) {
+    const k = i === 0 ? 0 : i <= inner ? 0.45 : 0.9, a = turn + (i <= inner ? (i - 1) / inner : (i - 1 - inner) / (N - 1 - inner) + 0.07) * 2 * Math.PI, T = traceBullet(sim, p, from, i ? spreadDir(yaw, pitch, Math.cos(a) * k * C * 1e-3, Math.sin(a) * k * C * 1e-3) : dir, S);
+    if (!i) out.end = T.end; out.impacts.push(...T.impacts); for (const h of T.hits) { const L = by.get(h.id); if (L) L.push(h); else by.set(h.id, [h]); }
+  }
+  for (const L of by.values()) { const part = {}; let top = L[0]; for (const h of L) { part[h.group] = (part[h.group] || 0) + h.dmg; if (part[h.group] > part[top.group]) top = h; } out.hits.push({ ...top, dmg: L.reduce((a, h) => a + h.dmg, 0), pellets: L.length }); }
+  return out;
+}
+
 /** Splits damage between health and armour. Legs have none; the head needs a helmet. */
 export function armorSplit(q, dmg, group, pen) {
   if (q.armor <= 0 || group === 'leg' || (group === 'head' && !q.helmet)) return [dmg, 0];
@@ -137,9 +149,9 @@ const rewound = (sim, p, cmd, fn) => (sim.rewind ? sim.rewind(p, cmd.viewTick, f
 function shoot(sim, p, cmd, S, w, from, yaw, pitch, predict) {
   const f = p.fire, c = cone(p, S), r = shotRandom(p.id, cmd.seq, f.shots), a = r[0] * c[0] * 1e-3, b = r[2] * c[1] * 1e-3, ta = r[1] * 2 * Math.PI, tb = r[3] * 2 * Math.PI;
   const dir = spreadDir(yaw + p.punch[1], pitch + p.punch[0], Math.cos(ta) * a + Math.cos(tb) * b, Math.sin(ta) * a + Math.sin(tb) * b);
-  const shotIndex = Math.round(f.idx), T = rewound(sim, p, cmd, () => traceBullet(sim, p, from, dir, S));
+  const shotIndex = Math.round(f.idx), T = rewound(sim, p, cmd, () => (S.pellets ? tracePellets(sim, p, from, dir, S, r[1] * 2 * Math.PI) : traceBullet(sim, p, from, dir, S)));
   sim.events.push({ t: 'shot', id: p.id, weapon: w.id, from: from.slice(), dir, shotIndex, seq: cmd.seq, impacts: T.impacts, end: T.end, silenced: !!S.silenced, spread: +(c[0] + c[1]).toFixed(2), predicted: predict });
-  if (!predict) for (const h of T.hits) dealDamage(sim, sim.players.get(h.id), p, { dmg: h.dmg * damageScale(sim, p, sim.players.get(h.id)), group: h.group, weapon: w.id, armorPen: S.armorPen, pos: h.pos, dir, wall: h.wall, tag: S.damage / 33, dist: Math.round(h.dist), smoke: smokeBlocks(sim, from, h.pos), blind: p.blind > 0.6, noscope: !!S.scope && !p.scope, air: !p.onGround });
+  if (!predict) for (const h of T.hits) { const q = sim.players.get(h.id); dealDamage(sim, q, p, { dmg: h.dmg * damageScale(sim, p, q), group: h.group, weapon: w.id, armorPen: S.armorPen, pos: h.pos, dir, wall: h.wall, tag: S.pellets ? h.dmg / 50 : S.damage / 33, dist: Math.round(h.dist), smoke: smokeBlocks(sim, from, h.pos), blind: p.blind > 0.6, noscope: !!S.scope && !p.scope, air: !p.onGround, ...(h.pellets ? { pellets: h.pellets } : null) }); }
   // recoil: walk one step along the pattern, starting from wherever the spray has recovered to
   const R = S.recoil, n = R.length - 1, at = (i) => { const k = Math.min(n, Math.floor(i)), u = Math.min(1, i - k), q = R[Math.min(n, k + 1)]; return [lerp(R[k][0], q[0], u), lerp(R[k][1], q[1], u)]; }, A = at(Math.min(n, f.idx)), B = at(Math.min(n, f.idx + 1));
   f.tgt[0] += B[0] - A[0]; f.tgt[1] += B[1] - A[1]; for (const i of [0, 1]) p.punch[i] += (f.tgt[i] - p.punch[i]) * 0.3;
@@ -209,11 +221,11 @@ export function combatStep(sim, p, cmd, opts = {}) {
   // reload
   if (S.mag) {
     if (f.reload > 0) {
-      if (P.reloadBreak && fresh && w.mag > 0 && !f.filled && f.reload < f.reloadDur - 0.15) { f.reload = 0; f.wait = Math.min(f.wait, 0.12); sim.events.push({ t: 'reloadcancel', id: p.id }); }
+      if ((P.reloadBreak || S.shells) && fresh && w.mag > 0 && !f.filled && f.reload < f.reloadDur - 0.15) { f.reload = 0; f.wait = Math.min(f.wait, 0.12); sim.events.push({ t: 'reloadcancel', id: p.id }); }
       else {
         f.reload -= TICK;
-        if (!f.filled && f.reload <= f.reloadDur * (1 - CLIP_AT)) { const n = Math.min(S.mag - w.mag, w.reserve); w.mag += n; w.reserve -= n; f.filled = true; }
-        if (f.reload <= 0) f.reload = 0;
+        if (!f.filled && f.reload <= f.reloadDur * (1 - CLIP_AT)) { const n = Math.min(S.shells ? 1 : S.mag - w.mag, w.reserve); w.mag += n; w.reserve -= n; f.filled = true; }
+        if (f.reload <= 0) { f.reload = 0; if (S.shells && f.queue <= 0 && !down) f.want = true; } // the next shell, unless the trigger says otherwise
       }
     }
     if (b & BTN.RELOAD) f.want = true;
@@ -243,7 +255,7 @@ export function combatStep(sim, p, cmd, opts = {}) {
   const s = Math.max(f.wait, fresh ? (frac >= 0 ? (frac - 1) * TICK : 0) : -TICK), sub = fresh && frac >= 0 && f.wait <= s, k = 1 + s / TICK;
   shoot(sim, p, cmd, S, w, sub ? [lerp(was[0], eye[0], k), lerp(was[1], eye[1], k), lerp(was[2], eye[2], k)] : eye, sub && Number.isFinite(cmd.fireYaw) ? cmd.fireYaw : cmd.yaw, sub && Number.isFinite(cmd.firePitch) ? cmd.firePitch : cmd.pitch, predict);
   f.wait = s + S.cycle; f.since = -s; f.queue = 0;
-  if (S.scope && p.scope) { f.rescope = w.mag > 0 ? p.scope : 0; setScope(sim, p, 0); }
+  if (S.scope && p.scope && !(S.scope.keep && w.mag > 0)) { f.rescope = w.mag > 0 ? p.scope : 0; setScope(sim, p, 0); }
 }
 
 function grenadeInHand(sim, p, cmd, S, eye, down, alt, predict) {
