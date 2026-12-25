@@ -7,7 +7,6 @@ import { BTN, TICK } from '../shared.js';
 import { createSim } from '../sim/sim.js';
 import { MODES } from '../sim/rules.js';
 import { createCrew } from '../bot/crew.js';
-import { t } from '../i18n.js';
 import { FAST, SURE, newCode } from './transport.js';
 import { LIMIT, MS, PKT, buildTag, cleanName, cleanText, readCmds, tidyCmd } from './protocol.js';
 import { Reader, Writer, clone, pack, unpack } from './codec.js';
@@ -75,7 +74,7 @@ export async function createHostSession(opt) {
   }
   function drop(G, why) {
     if (!guests.delete(G.id)) return; if (G.link) { G.link.onclose = G.link.onmessage = null; G.link.close(); } G.link = null; S.idents.delete(G.id); if (size === 1) S.ident.remote = null;
-    if (crew) { crew.release(G.id); sim.leaveSeat(G.id, { name: t('电脑', 'BOT') }); crew.fill(); } else sim.removePlayer(G.id);
+    if (crew) { crew.release(G.id); sim.leaveSeat(G.id, { name: crew.nextName() }); crew.fill(); } else sim.removePlayer(G.id);
     em.emit('peer', { state: 'left', name: G.name, id: G.id, why }); tell({ t: 'seat', id: G.id, state: 'left', name: G.name, why });
   }
 

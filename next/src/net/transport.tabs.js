@@ -10,7 +10,7 @@ export function createTabTransport({ lag = 0, loss = 0 } = {}) {
   return {
     async host(code) {
       const bus = new BroadcastChannel('fonext-' + code), links = new Map(), D = { onlink: null, close() { setTimeout(() => bus.close(), 100); } };
-      bus.onmessage = ({ data: m }) => { if (m.to !== 'host') return; let l = links.get(m.from); if (m.open) { if (!l) { l = line(bus, 'host', m.from); links.set(m.from, l); if (D.onlink) D.onlink(l); } bus.postMessage({ to: m.from, open: true }); } else if (l) { if (m.end) { links.delete(m.from); l.gone(); } else if (l.onmessage) l.onmessage(m.ch === FAST ? FAST : SURE, m.b); } };
+      bus.onmessage = ({ data: m }) => { if (m.to !== 'host') return; let l = links.get(m.from); if (m.open) { bus.postMessage({ to: m.from, open: true }); if (!l) { l = line(bus, 'host', m.from); links.set(m.from, l); if (D.onlink) D.onlink(l); } } else if (l) { if (m.end) { links.delete(m.from); l.gone(); } else if (l.onmessage) l.onmessage(m.ch === FAST ? FAST : SURE, m.b); } };
       return D;
     },
     join(code) {

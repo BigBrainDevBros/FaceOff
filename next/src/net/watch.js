@@ -46,7 +46,7 @@ export function createGuard(sim, id, verdict) {
         if (!q.alive || q.team === p.team) continue; const s = sim.poseAt(q.id, c.viewTick); if (!s) continue; const h = 64 - 18 * s[8];
         for (const y of [h, h * 0.72]) { const v = [s[0] - eye[0], s[1] + y - eye[1], s[2] - eye[2]], l = Math.hypot(...v) || 1, off = Math.acos(Math.min(1, (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / l)); if (l > 120 && (!best || off < best.off)) best = { key: q.id + ':' + (y === h), off, yaw: Math.atan2(-v[0], -v[2]), at: [s[0], s[1] + y, s[2]] }; }
       }
-      if (best && old && old.key === best.key && best.off < STEADY && Math.abs(turn(best.yaw, old.yaw)) > MOVING) { if (++steady === RUN && sim.world.visible(eye, best.at) && ++runs % 3 === 0) verdict.add(id, 'lock'); } else if (!best || best.off >= STEADY) steady = 0; // glued to a target that moves past, for half a second, again and again
+      if (best && old && old.key === best.key && best.off < STEADY) { if (Math.abs(turn(best.yaw, old.yaw)) > MOVING && ++steady % RUN === 0 && sim.world.visible(eye, best.at) && ++runs % 3 === 0) verdict.add(id, 'lock'); } else if (!best || best.off >= STEADY) steady = 0; // glued to a target that moves past, for half a second, again and again
       old = best;
     },
   };

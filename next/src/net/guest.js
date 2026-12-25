@@ -13,7 +13,7 @@ import { createSnapshotView } from './interp.js';
 import { NetError } from './errors.js';
 
 const AHEAD = 1.5; // spare ticks a command should have on arrival
-const STALL = 300, RELINK = 1500, CUT = 3000; // ms without a word from the host: stop walking on (or the correction gets large), try a second line, tell the player
+const AHEADOF = 16, STALL = 300, RELINK = 1500, CUT = 3000; // ms without a word from the host: stop walking on (or the correction gets large), try a second line, tell the player
 const NEAR = { shot: 3, swing: 3, throw: 3, buy: 200 }; // own events that both sides raise: how many ticks apart they may be and still be the same one
 const replace = (o, n) => { for (const k in o) if (!(k in n)) delete o[k]; return Object.assign(o, n); };
 
@@ -84,12 +84,12 @@ export async function createGuestSession(opt) {
   }
   // the host's word on everything, then our own commands it has not executed yet once more
   function reconcile() {
-    const { tick: T, s, buyDone } = latest; applied = T; const old = sim.players.get(meId), was = old && old.alive ? old.pos.slice() : null, me = old || {}; replace(sim.rules.state, clone(s.rules)); replace(me, clone(s.me));
+    const { tick: T, s, buyDone } = latest; applied = T; const from = sim.rules.state.round + sim.rules.state.phase, old = sim.players.get(meId), was = old && old.alive ? old.pos.slice() : null, me = old || {}; replace(sim.rules.state, clone(s.rules)); const moved = sim.rules.state.phase === 'freeze' && from !== sim.rules.state.round + 'freeze'; replace(me, clone(s.me)); // a new round puts everybody at his starting place
     sim.players.clear(); for (const q of [...s.others.map(clone), me].sort((a, b) => a.id - b.id)) sim.players.set(q.id, q);
     if (!tick) { tick = T + Math.ceil(stats.rtt / MS + AHEAD + 1); sim.tick = tick; sim.time = tick * TICK; cmds = []; hold = 0; }
     buys = buys.filter((b) => b.n > buyDone); for (const b of buys) tryBuy(me, b.item, false);
     cmds = cmds.filter((c) => c.tick > me.lastCmdSeq); let i = 0; for (const c of cmds) { if (++i === cmds.length) eye.mark(); predict(me, c); } sim.events = [];
-    if (was && me.alive) { const d = [0, 1, 2].map((k) => was[k] - me.pos[k]), l = Math.hypot(...d); if (l > 0.01 && l < 200) { stats.fixes++; stats.fix = l; } if (l < 64) for (let k = 0; k < 3; k++) eye.err[k] += l > 0.001 ? d[k] : 0; else eye.err.fill(0); if (Math.hypot(...eye.err) > 64) eye.err.fill(0); }
+    if (moved) eye.err.fill(0); else if (was && me.alive) { const d = [0, 1, 2].map((k) => was[k] - me.pos[k]), l = Math.hypot(...d); if (l > 0.01 && l < 200) { stats.fixes++; stats.fix = l; } if (l < 64) for (let k = 0; k < 3; k++) eye.err[k] += l > 0.001 ? d[k] : 0; else eye.err.fill(0); if (Math.hypot(...eye.err) > 64) eye.err.fill(0); }
   }
   /** Time that this page has slept through: the host has let the player stand still, so do we, and go on at the right tick. */
   function skip(n) {
@@ -98,7 +98,9 @@ export async function createGuestSession(opt) {
   }
   // the freeze time ends on a known tick, so moving off is predicted too
   function flags(t) { const st = sim.rules.state; if (st.phase === 'freeze' && t * TICK >= st.until) { sim.canMove = sim.canFire = true; } else [sim.canMove, sim.canFire] = latest.s.flags; }
-  function predict(me, c) { flags(c.tick); sim.tick = c.tick; sim.time = c.tick * TICK; playerStep(sim, me, c, { predict: true }); }
+  // whoever stands in our way is where he will be by then, if he keeps going (AHEADOF ticks at most)
+  function others(t) { const n = Math.min(AHEADOF, Math.max(0, t - applied)) * TICK; for (const q of sim.players.values()) if (q.id !== meId && q.alive) { const p = q.said || (q.said = q.pos.slice()); q.pos[0] = p[0] + q.vel[0] * n; q.pos[2] = p[2] + q.vel[2] * n; } }
+  function predict(me, c) { flags(c.tick); others(c.tick); sim.tick = c.tick; sim.time = c.tick * TICK; playerStep(sim, me, c, { predict: true }); }
   // for our own shots the others stand where the picture shows them
   function seen(shooter, viewTick, fn) { const back = []; for (const [id, o] of view.players) { const q = sim.players.get(id); if (q && q.alive) { back.push([q, poseOf(q)]); setPose(q, poseOf(o)); } } try { return fn(); } finally { for (const [q, a] of back) setPose(q, a); } }
   function tryBuy(me, item, show) { const st = sim.rules.state; let r; try { r = sim.rules.buy(me, item); } catch { r = { ok: false, why: 'closed' }; } const q = (st.queue || []).splice(0); if (show && r.ok) for (const e of q) { extra.push(e); played.push({ t: e.t, at: tick, item: e.item, cost: e.cost }); } return r; }
@@ -151,6 +153,7 @@ export async function createGuestSession(opt) {
     });
   }
 
-  const pump = createPump(S, run, opt); try { await connect(); } catch (e) { end(); throw e; }
+  const pump = createPump(S, run, opt); // a broker that does not answer or a line that hangs is often fine a moment later
+  for (let i = 0; !sim; i++) try { await connect(); } catch (e) { if (i || !['broker', 'timeout'].includes(e.code)) { end(); throw e; } await new Promise((f) => setTimeout(f, 700)); }
   status.state = sim.rules.state.wait ? 'lobby' : 'playing'; if (typeof addEventListener === 'function') addEventListener('pagehide', away); return S;
 }
