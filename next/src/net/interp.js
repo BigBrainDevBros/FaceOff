@@ -22,9 +22,10 @@ export function createSnapshotView(meId) {
     grenades: [],
     get tick() { return play === null ? 0 : play; }, get delay() { return delay; }, players: out,
     reset() { snaps.length = 0; early.length = 0; play = null; dead.clear(); },
-    add(tick, others, now, grenades = []) {
+    /** timed false: the packet lay around in a page that was stuck, its arrival time means nothing. */
+    add(tick, others, now, grenades = [], timed = true) {
       let i = snaps.length; while (i && snaps[i - 1].tick >= tick) i--; if (snaps[i] && snaps[i].tick === tick) return; snaps.splice(i, 0, { tick, others, grenades }); if (snaps.length > 96) snaps.shift();
-      if (i === snaps.length - 1) { early.push(tick - now / (TICK * 1000)); if (early.length > WINDOW) early.shift(); }
+      if (timed && i === snaps.length - 1) { early.push(tick - now / (TICK * 1000)); if (early.length > WINDOW) early.shift(); } if (!early.length) return;
       best = Math.max(...early.slice(-40)); const late = early.map((e) => best - e).sort((x, y) => x - y), gap = snaps.length > 8 ? (snaps[snaps.length - 1].tick - snaps[snaps.length - 9].tick) / 8 : 2;
       const want = Math.min(12, Math.max(2, gap + late[Math.floor((late.length - 1) * 0.96)] + 0.4)); delay += (want - delay) * (want > delay ? 0.25 : 0.03); // grows fast, shrinks slowly
     },

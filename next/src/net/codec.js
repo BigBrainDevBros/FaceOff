@@ -7,7 +7,8 @@ const DICT = ('id team name bot pos vel yaw pitch onGround duck hp armor helmet 
   + 'phase round score lossStreak winner reason liveAt played swapped mvp started bought base respawn stash rematch t weapon from dir shotIndex seq impacts n mat exit player end silenced spread predicted dur level heavy hit back '
   + 'by dmg armorDmg group kill wall head assist loud speed kind gid amount item cost sold text players rules grenades me flags tick state rest strength holes pts time r '
   + 'shot dryfire draw swing hurt death step jump land throw bounce detonate expire phase roundend matchend buy chat reloadcancel sideswap '
-  + 'warmup freeze live over elim ak47 m4a4 m4a1s awp usp glock deagle mp9 knife he flash smoke concrete plaster brick tile wood metal grate dirt sand glass flesh chest stomach arm leg none world').split(' ').filter((k, i, a) => a.indexOf(k) === i);
+  + 'warmup freeze live over elim ak47 m4a4 m4a1s awp usp glock deagle mp9 knife he flash smoke concrete plaster brick tile wood metal grate dirt sand glass flesh chest stomach arm leg none world '
+  + 'seat zone zoneBag marked open openAt owner contested set taken lost spot mark to net duel duo').split(' ').filter((k, i, a) => a.indexOf(k) === i);
 const INDEX = new Map(DICT.map((k, i) => [k, i]));
 export const dictionary = DICT.join(' ');
 

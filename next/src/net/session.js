@@ -13,6 +13,7 @@ import { createTabTransport } from './transport.tabs.js';
 export { createLocalSession } from './local.js';
 export { NetError } from './errors.js';
 export { readCode } from './transport.js';
+export { lastRoom } from './room.js';
 
 function pickTransport(opt) {
   if (opt.transport) return opt.transport; const L = globalThis.location, q = new URLSearchParams(L ? L.search : '');

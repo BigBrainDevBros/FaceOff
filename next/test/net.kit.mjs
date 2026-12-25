@@ -2,9 +2,9 @@
 import { createHostSession } from '../src/net/host.js'; import { createGuestSession } from '../src/net/guest.js'; import { createMemoryNet } from '../src/net/transport.memory.js';
 import { createRng } from '../src/sim/rng.js'; import { MAPS, DEFAULT_MAP } from '../src/maps/index.js';
 export const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
-/** o: { rtt, jitter, loss, dup, seed, hostFps, guestFps, skew: guest clock speed, profile }. World.run(seconds, hostInput, guestInput, each) */
+/** o: { rtt, jitter, loss, dup, reorder, burst, rate (see transport.memory.js), seed, hostFps, guestFps, skew: guest clock speed, profile }. World.run(seconds, hostInput, guestInput, each) */
 export async function duel(o = {}) {
-  const rng = createRng(o.seed || 1), net = createMemoryNet({ delay: (o.rtt || 0) / 2, jitter: o.jitter || 0, loss: o.loss || 0, dup: o.dup || 0, random: () => rng.next() }); let t = 0;
+  const rng = createRng(o.seed || 1), net = createMemoryNet({ delay: (o.rtt || 0) / 2, jitter: o.jitter || 0, loss: o.loss || 0, dup: o.dup || 0, reorder: o.reorder || 0, burst: o.burst || 0, rate: o.rate || 0, random: () => rng.next() }); let t = 0;
   const map = o.map || MAPS[DEFAULT_MAP], base = { map, maps: { [map.id]: map }, transport: net, ticker: null, profile: o.profile || 'casual', seed: 7 }, skew = o.skew || 1;
   const host = await createHostSession({ ...base, name: 'Host', now: () => t, ...o.host }), W = { o, host, guest: null, net, get t() { return t; }, hostEvents: [], guestEvents: [], log: null };
   const idle = () => ({ buttons: 0, yaw: 0, pitch: 0, slot: 0, fireFrac: -1 }); let ha = 0, ga = 0;
