@@ -13,7 +13,7 @@
 //   p.fire.pin             grenade in hand: 0 safe, 1 far throw ready, 2 near, 3 medium; p.fire.after > 0 right after the throw
 import { BTN, MATERIALS, TICK, clamp, dirFrom, eyeHeight, lerp } from '../shared.js';
 import { PROFILES, statsFor } from './weapons.js';
-import { rayPlayer } from './hitboxes.js';
+import { rayPlayer, reachable } from './hitboxes.js';
 import { smokeBlocks, throwGrenade } from './grenades.js';
 
 export const hitGroups = { head: 4, chest: 1, stomach: 1.25, arm: 1, leg: 0.75 };
@@ -65,41 +65,49 @@ function spreadDir(yaw, pitch, x, y) {
 }
 
 // ---------------------------------------------------------------- bullets
-const PEN_UNITS = 34, MAX_WALLS = 3; // units of "pen 1" material that a pistol bullet can cross
-/** Follows one bullet through the world and the enemies of `p`. Returns { impacts, end, hits: [{ id, group, part, pos, dist, dmg, wall }] } without changing anything. */
+const PEN_UNITS = 34, MAX_WALLS = 3, SEAM = 1 / 32; // units of "pen 1" material that a pistol bullet can cross; brushes closer than SEAM are one wall
+const penOf = (mat) => Math.max(1e-3, (MATERIALS[mat] || {}).pen ?? 0.5);
+
+/** Joins everything solid on a ray into walls: [{ t0, t1, first, last, cost }], cost = thickness in units of "pen 1" material.
+ *  How a wall is built (one brush, two that touch, three that overlap) makes no difference; where brushes overlap the hardest counts. */
+export function wallsOn(world, from, dir, range) {
+  const out = []; let w = null, parts = [];
+  const close = () => { if (!w) return; const at = [...new Set(parts.flatMap((s) => [s.t0, s.t1]))].sort((a, b) => a - b); for (let i = 1; i < at.length; i++) { const m = (at[i - 1] + at[i]) / 2; let pen = Infinity; for (const s of parts) if (s.t0 <= m && s.t1 >= m) pen = Math.min(pen, penOf(s.mat)); if (pen < Infinity) w.cost += (at[i] - at[i - 1]) / pen; } out.push(w); };
+  for (const s of world.through(from, dir, range)) {
+    if (w && s.t0 <= w.t1 + SEAM) { if (s.t1 > w.t1) { w.t1 = s.t1; w.last = s; } parts.push(s); continue; }
+    close(); w = { t0: s.t0, t1: s.t1, first: s, last: s, cost: 0 }; parts = [s];
+  }
+  close(); return out;
+}
+
+/** What damage from `a` to `q` is multiplied by: the rules decide about team-mates (0 = none). */
+export const damageScale = (sim, a, q) => (sim.rules && sim.rules.damageScale ? sim.rules.damageScale(a, q) : !a || a.id === q.id || a.team !== q.team ? 1 : 0);
+
+/** Follows one bullet through the world and the other players. Returns { impacts, end, hits: [{ id, group, part, pos, dist, dmg, wall }] } without changing anything. */
 export function traceBullet(sim, p, from, dir, S) {
-  const W = sim.world, impacts = [], hits = [], pad = S.profile.hitPad; let o = from, dist = 0, left = S.range, power = 1, walls = 0, last = null, end = null;
-  const enter = (h, thick) => { // pays for `thick` units of a material, false = the bullet stays in it
-    const max = PEN_UNITS * ((MATERIALS[h.mat] || {}).pen ?? 0.5) * S.wall; if (!(thick > 0) || thick > max || walls >= MAX_WALLS) return false;
-    walls++; power *= 0.92 - 0.72 * (thick / max); return S.damage * power * Math.pow(S.rangeMod, dist / 500) >= 1;
-  };
-  for (let guard = 0; guard < 12; guard++) {
-    let h = W.ray(o, dir, left);
-    if (h && h.brush === last && h.dist < 0.1) { o = push3(o, dir, 0.1); left -= 0.1; h = W.ray(o, dir, left); if (h && h.brush === last && h.dist < 0.1) break; }
-    const lim = h ? h.dist : left;
-    if (last && lim > 0.4) { // overlapping brushes: the last wall may have ended inside another one, which a ray from the inside does not report
-      const r = W.ray(push3(o, dir, lim - 0.05), [-dir[0], -dir[1], -dir[2]], lim - 0.2);
-      if (r && r.brush !== last) { const t = lim - 0.05 - r.dist; if (!enter(r, t)) { break; } o = push3(o, dir, t - 0.02); left -= t; dist += t; last = r.brush; end = o; impacts.push({ pos: o, n: r.n.slice(), mat: r.mat, exit: true, player: 0 }); continue; }
-    }
-    let best = null;
-    for (const q of sim.players.values()) {
-      if (q.id === p.id || q.team === p.team || !q.alive || q.hidden) continue; // hidden: a guest does not know where this enemy really is
-      const k = rayPlayer(o, dir, best ? best.dist : lim, q, pad); if (k) { best = k; best.q = q; }
+  const impacts = [], hits = [], pad = S.profile.hitPad, walls = wallsOn(sim.world, from, dir, S.range); let t = 0, power = 1, crossed = 0;
+  for (let i = 0; ; i++) {
+    const w = walls[i], lim = w ? w.t0 : S.range; let best = null;
+    if (lim > t) {
+      const o = t > 0 ? push3(from, dir, t) : from;
+      for (const q of sim.players.values()) {
+        if (q.id === p.id || !q.alive || q.hidden) continue; // hidden: a guest does not know where this enemy really is
+        const k = rayPlayer(o, dir, best ? best.dist : lim - t, q, pad, reachable(sim.world, q)); if (k) { best = k; best.q = q; }
+      }
     }
     if (best) {
-      const pos = push3(o, dir, best.dist), full = dist + best.dist, group = best.part === 'neck' && S.profile.neckIsHead ? 'head' : best.group;
+      const full = t + best.dist, pos = push3(from, dir, full), group = best.part === 'neck' && S.profile.neckIsHead ? 'head' : best.group;
       impacts.push({ pos, n: best.n, mat: 'flesh', exit: false, player: best.q.id });
-      hits.push({ id: best.q.id, group, part: best.part, pos, dist: full, wall: walls > 0, dmg: S.damage * power * Math.pow(S.rangeMod, full / 500) * (group === 'head' ? S.headMul : hitGroups[group]) });
-      end = pos; break;
+      hits.push({ id: best.q.id, group, part: best.part, pos, dist: full, wall: crossed > 0, dmg: S.damage * power * Math.pow(S.rangeMod, full / 500) * (group === 'head' ? S.headMul : hitGroups[group]) });
+      return { impacts, end: pos.slice(), hits };
     }
-    if (!h) { end = push3(o, dir, left); break; }
-    dist += h.dist; left -= h.dist; end = h.pos.slice(); impacts.push({ pos: end, n: h.n.slice(), mat: h.mat, exit: false, player: 0 });
-    const thick = S.wall ? W.exitDist(h.brush, h.pos, dir) : 0; if (!enter(h, thick)) break;
-    const out = push3(h.pos, dir, thick), back = W.ray(push3(out, dir, 0.5), [-dir[0], -dir[1], -dir[2]], 1);
-    impacts.push({ pos: out, n: back ? back.n.slice() : dir.slice(), mat: h.mat, exit: true, player: 0 });
-    o = push3(out, dir, -0.02); dist += thick; left -= thick; last = h.brush; end = out; if (left <= 0) break;
+    if (!w) return { impacts, end: push3(from, dir, S.range), hits };
+    const at = push3(from, dir, w.t0); if (w.first.n0) impacts.push({ pos: at, n: w.first.n0, mat: w.first.mat, exit: false, player: 0 });
+    const share = S.wall ? w.cost / (PEN_UNITS * S.wall) : 2; // of what this bullet can cross
+    if (share > 1 || crossed >= MAX_WALLS || !w.last.n1) return { impacts, end: at.slice(), hits };
+    crossed++; power *= 0.92 - 0.72 * share; t = w.t1; if (S.damage * power * Math.pow(S.rangeMod, t / 500) < 1) return { impacts, end: at.slice(), hits };
+    impacts.push({ pos: push3(from, dir, t), n: w.last.n1, mat: w.last.mat, exit: true, player: 0 });
   }
-  return { impacts, end: end || push3(from, dir, S.range), hits };
 }
 
 /** Splits damage between health and armour. Legs have none; the head needs a helmet. */
@@ -131,7 +139,7 @@ function shoot(sim, p, cmd, S, w, from, yaw, pitch, predict) {
   const dir = spreadDir(yaw + p.punch[1], pitch + p.punch[0], Math.cos(ta) * a + Math.cos(tb) * b, Math.sin(ta) * a + Math.sin(tb) * b);
   const shotIndex = Math.round(f.idx), T = rewound(sim, p, cmd, () => traceBullet(sim, p, from, dir, S));
   sim.events.push({ t: 'shot', id: p.id, weapon: w.id, from: from.slice(), dir, shotIndex, seq: cmd.seq, impacts: T.impacts, end: T.end, silenced: !!S.silenced, spread: +(c[0] + c[1]).toFixed(2), predicted: predict });
-  if (!predict) for (const h of T.hits) dealDamage(sim, sim.players.get(h.id), p, { dmg: h.dmg, group: h.group, weapon: w.id, armorPen: S.armorPen, pos: h.pos, dir, wall: h.wall, tag: S.damage / 33, dist: Math.round(h.dist), smoke: smokeBlocks(sim, from, h.pos), blind: p.blind > 0.6, noscope: !!S.scope && !p.scope, air: !p.onGround });
+  if (!predict) for (const h of T.hits) dealDamage(sim, sim.players.get(h.id), p, { dmg: h.dmg * damageScale(sim, p, sim.players.get(h.id)), group: h.group, weapon: w.id, armorPen: S.armorPen, pos: h.pos, dir, wall: h.wall, tag: S.damage / 33, dist: Math.round(h.dist), smoke: smokeBlocks(sim, from, h.pos), blind: p.blind > 0.6, noscope: !!S.scope && !p.scope, air: !p.onGround });
   // recoil: walk one step along the pattern, starting from wherever the spray has recovered to
   const R = S.recoil, n = R.length - 1, at = (i) => { const k = Math.min(n, Math.floor(i)), u = Math.min(1, i - k), q = R[Math.min(n, k + 1)]; return [lerp(R[k][0], q[0], u), lerp(R[k][1], q[1], u)]; }, A = at(Math.min(n, f.idx)), B = at(Math.min(n, f.idx + 1));
   f.tgt[0] += B[0] - A[0]; f.tgt[1] += B[1] - A[1]; for (const i of [0, 1]) p.punch[i] += (f.tgt[i] - p.punch[i]) * 0.3;
@@ -143,7 +151,7 @@ function swing(sim, p, cmd, S, w, heavy, from, predict) {
   const T = rewound(sim, p, cmd, () => {
     let best = null;
     for (const q of sim.players.values()) {
-      if (q.id === p.id || q.team === p.team || !q.alive || q.hidden) continue;
+      if (q.id === p.id || !q.alive || q.hidden || !damageScale(sim, p, q)) continue;
       const k = rayPlayer(from, dir, M.reach, q, 1) || rayPlayer(from, dir, M.reach - 6, q, S.melee.width); if (!k || (best && k.dist >= best.dist)) continue;
       const pos = push3(from, dir, k.dist), wall = sim.world.ray(from, dir, Math.max(0, k.dist - 1)); if (wall) continue;
       const dx = q.pos[0] - p.pos[0], dz = q.pos[2] - p.pos[2], l = Math.hypot(dx, dz) || 1, v = dirFrom(q.yaw, 0); best = { q: q.id, dist: k.dist, pos, group: k.group === 'head' ? 'chest' : k.group, back: (dx * v[0] + dz * v[2]) / l > 0.475 };
@@ -152,7 +160,7 @@ function swing(sim, p, cmd, S, w, heavy, from, predict) {
   });
   const h = T ? null : sim.world.ray(from, dir, M.reach), first = f.since > M.cycle + 0.45;
   sim.events.push({ t: 'swing', id: p.id, heavy, hit: T ? 'player' : h ? 'world' : 'none', pos: T ? T.pos : h ? h.pos.slice() : null, n: h ? h.n.slice() : null, mat: h ? h.mat : '', back: !!(T && T.back), dir });
-  if (T && !predict) dealDamage(sim, sim.players.get(T.q), p, { dmg: T.back ? M.back : first ? M.first : M.next, group: T.group, weapon: w.id, armorPen: S.armorPen, pos: T.pos, dir, tag: 1, back: T.back });
+  if (T && !predict) dealDamage(sim, sim.players.get(T.q), p, { dmg: (T.back ? M.back : first ? M.first : M.next) * damageScale(sim, p, sim.players.get(T.q)), group: T.group, weapon: w.id, armorPen: S.armorPen, pos: T.pos, dir, tag: 1, back: T.back });
   return M.cycle;
 }
 

@@ -153,6 +153,17 @@ export function createWorld(map) {
     }
     rayOut = leave; return enter < 0 ? -1 : enter;
   }
+  // the whole way of a ray through brush b: entry and exit distance with their faces, false when it misses; an entry behind the start counts as 0
+  const cut = { t0: 0, t1: 0, f0: 0, f1: 0 };
+  function chord(b, ox, oy, oz, dx, dy, dz, max) {
+    let t0 = 0, t1 = max, f0 = -1, f1 = -1;
+    for (let i = first[b] * 4, e = i + real[b] * 4; i < e; i += 4) {
+      const a = P[i] * ox + P[i + 1] * oy + P[i + 2] * oz - P[i + 3], dn = P[i] * dx + P[i + 1] * dy + P[i + 2] * dz;
+      if (dn > -1e-12 && dn < 1e-12) { if (a > 0) return false; continue; }
+      const t = -a / dn; if (dn < 0) { if (t > t0) { t0 = t; f0 = i; } } else if (t < t1) { t1 = t; f1 = i; } if (t0 > t1) return false;
+    }
+    cut.t0 = t0; cut.t1 = t1; cut.f0 = f0; cut.f1 = f1; return true;
+  }
   const inv = (v) => 1 / (Math.abs(v) < 1e-300 ? 1e-300 : v);
   let hitB = -1, hitF = 0, hitT = 0;
   function cast(ox, oy, oz, dx, dy, dz, max, mask, any) {
@@ -175,6 +186,19 @@ export function createWorld(map) {
     map, brushes: B, sweep, GAP,
     /** First surface a bullet meets; d must be a unit vector. A brush that contains the start is ignored. */
     ray(o, d, max) { if (!cast(o[0], o[1], o[2], d[0], d[1], d[2], max, 2, false)) return null; const b = B[hitB]; return { dist: hitT, pos: [o[0] + d[0] * hitT, o[1] + d[1] * hitT, o[2] + d[2] * hitT], n: [P[hitF], P[hitF + 1], P[hitF + 2]], mat: b.mat, brush: b }; },
+    /** Everything solid for bullets on a ray, sorted by distance: [{ t0, t1, mat, n0, n1 }] with outward normals. t0 = 0 and n0 = null when the
+     *  ray starts inside, t1 = max and n1 = null when it ends inside. Brushes may overlap or touch: whoever pays for walls joins them. */
+    through(o, d, max) {
+      const out = []; if (!N) return out; const ox = o[0], oy = o[1], oz = o[2], ix = inv(d[0]), iy = inv(d[1]), iz = inv(d[2]); let sp = 0; stack[sp++] = 0;
+      while (sp) {
+        const i = stack[--sp], q = i * 6; let a = (bounds[q] - ox) * ix, b = (bounds[q + 3] - ox) * ix, t0 = a < b ? a : b, t1 = a < b ? b : a;
+        a = (bounds[q + 1] - oy) * iy; b = (bounds[q + 4] - oy) * iy; if (a > b) { const c = a; a = b; b = c; } if (a > t0) t0 = a; if (b < t1) t1 = b;
+        a = (bounds[q + 2] - oz) * iz; b = (bounds[q + 5] - oz) * iz; if (a > b) { const c = a; a = b; b = c; } if (a > t0) t0 = a; if (b < t1) t1 = b;
+        if (t0 > t1 + 1e-6 || t1 < 0 || t0 > max) continue; if (!count[i]) { stack[sp++] = start[i]; stack[sp++] = i + 1; continue; }
+        for (let k = start[i], e = k + count[i]; k < e; k++) { const c = list[k]; if (kind[c] & 2 && chord(c, ox, oy, oz, d[0], d[1], d[2], max)) out.push({ t0: cut.t0, t1: cut.t1, mat: B[c].mat, n0: cut.f0 < 0 ? null : [P[cut.f0], P[cut.f0 + 1], P[cut.f0 + 2]], n1: cut.f1 < 0 ? null : [P[cut.f1], P[cut.f1 + 1], P[cut.f1 + 2]] }); }
+      }
+      return out.sort((a, b) => a.t0 - b.t0 || a.t1 - b.t1);
+    },
     /** Way through one brush from an entry point. */
     exitDist(b, p, d) { const i = index.get(b); if (i === undefined) return 0; rayOut = 0; const k = 0.01; rayBrush(i, p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k, d[0], d[1], d[2], Infinity); return rayOut > 0 && rayOut < Infinity ? rayOut + k : 0; },
     /** Sweep a hull (origin = centre of the feet). opt.shot: collide like a bullet or grenade, i.e. ignore clip brushes. */

@@ -56,18 +56,28 @@ export function rayCapsule(o, d, a, b, r) {
 }
 function sphere(x, y, z, d, r) { const b = d[0] * x + d[1] * y + d[2] * z, c = x * x + y * y + z * z - r * r, h = b * b - c; if (h < 0) return -1; const t = -b - Math.sqrt(h); return t >= 0 ? t : c <= 0 ? 0 : -1; }
 
-/** First body part on a ray: { dist, part, group, n } or null. `pad` widens every capsule. A head or chest behind a raised arm counts as head or chest. */
-export function rayPlayer(o, d, max, p, pad = 0) {
+/** First body part on a ray: { dist, part, group, n } or null. `pad` widens every capsule. A head or chest behind a raised arm counts as head or chest.
+ *  open(point): optional, says whether a point of the body really is on this side of the walls (see `reachable`). */
+export function rayPlayer(o, d, max, p, pad = 0, open = null) {
   // quick reject: the body fits a vertical cylinder of radius 34
   const cx = p.pos[0] - o[0], cz = p.pos[2] - o[2], cy = p.pos[1] + 36 - o[1], t = cx * d[0] + cy * d[1] + cz * d[2], ex = cx - d[0] * t, ey = cy - d[1] * t, ez = cz - d[2] * t;
   if (ex * ex + ey * ey + ez * ez > 50 * 50 || t < -50 || t > max + 50) return null;
   let best = null, head = null, chest = null; const a = [0, 0, 0], b = [0, 0, 0];
   for (const [part, group, na, nb, r] of C) {
     const k = rayCapsule(o, d, nodeAt(p, na, a), nodeAt(p, nb, b), r + pad); if (k < 0 || k > max) continue;
+    if (open && !open([o[0] + d[0] * k, o[1] + d[1] * k, o[2] + d[2] * k])) continue;
     if (part === 'head') head = { dist: k, part, group }; else if (group === 'chest' && part !== 'neck' && !chest) chest = { dist: k, part, group };
     if (!best || k < best.dist) best = { dist: k, part, group };
   }
   if (best && best.group === 'arm') best = head || chest || best;
   if (best) best.n = d.map((v) => -v);
   return best;
+}
+/** Hands and feet reach further than the hull that keeps a player out of walls. A part that pokes through a wall cannot be hit from the other side:
+ *  the straight way from the body's middle line to the point has to be free. */
+export function reachable(world, p) {
+  return (v) => {
+    const x = v[0] - p.pos[0], z = v[2] - p.pos[2]; if (Math.abs(x) <= 16 && Math.abs(z) <= 16) return true;
+    const l = Math.sqrt(x * x + z * z); return !world.ray([p.pos[0], v[1], p.pos[2]], [x / l, 0, z / l], l);
+  };
 }
