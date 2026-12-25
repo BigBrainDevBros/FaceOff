@@ -7,9 +7,11 @@ import { RELOAD, marks } from '../src/viewmodel/clips.js';
 import { createViewmodel } from '../src/viewmodel/viewmodel.js';
 import { createCharacter } from '../src/viewmodel/character.js';
 import { hitboxesFor } from '../src/sim/hitboxes.js';
+import { WEAPONS } from '../src/sim/weapons.js';
 
 const finite = (o) => [...o.position.toArray(), ...o.quaternion.toArray()].every(Number.isFinite);
 const player = (o = {}) => ({ id: 1, alive: true, team: 0, slot: 1, weapons: { 1: { id: 'ak47', mag: 30 }, 2: { id: 'usp', mag: 0 }, 3: { id: 'knife', mag: 0 }, 4: ['he'] }, pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, duck: 0, onGround: true, punch: [0, 0], scope: 0, ...o });
+const GUNS = Object.keys(WEAPONS).filter((id) => WEAPONS[id].slot < 3);
 const vmCam = () => new THREE.PerspectiveCamera(45, 16 / 9, 0.01, 10);
 
 test('weapons: finite, outward-facing, within the triangle budget', () => {
@@ -29,7 +31,7 @@ test('reload clips: ordered keys, start and end in the idle pose', () => {
 test('viewmodel: all events, switching in the middle, parts back in place after a reload', () => {
   const vm = createViewmodel({ vmScene: new THREE.Scene(), vmCamera: vmCam(), gl: null }, { get: () => undefined }), me = player(), ctx = { me, meId: 1, view: { yaw: 0, pitch: 0 } }; let last = null, jump = 0;
   const run = (s) => { for (let t = 0; t < s; t += 1 / 60) { ctx.view.yaw += 0.01; vm.update(1 / 60, ctx); assert.ok(finite(vm.dev.gun) && finite(vm.dev.arms.left.group) && finite(vm.dev.arms.right.group)); const p = vm.dev.arms.left.group.position; if (last && vm.dev.arms.left.group.visible) jump = Math.max(jump, p.distanceTo(last)); last = p.clone(); } };
-  run(1); for (const w of ['ak47', 'm4a4', 'm4a1s', 'awp', 'mp9', 'usp', 'glock', 'deagle']) for (const mag of [5, 0]) { const slot = ['usp', 'glock', 'deagle'].includes(w) ? 2 : 1; me.slot = slot; me.weapons[slot] = { id: w, mag }; vm.onEvent({ t: 'draw', id: 1, weapon: w, dur: 0.8 }, ctx); run(1); last = null; jump = 0; vm.onEvent({ t: 'reload', id: 1, weapon: w, dur: 2.4 }, ctx); run(2.3); assert.ok(jump < 0.09, `${w} hand jumps ${jump.toFixed(3)} m in one frame`); me.weapons[slot].mag = 20; run(0.3); assert.equal(vm.busy, ''); const m = buildWeapon(w).userData.parts.mag.userData.rest; void m; }
+  run(1); for (const w of GUNS) for (const mag of [5, 0]) { const slot = WEAPONS[w].slot; me.slot = slot; me.weapons[slot] = { id: w, mag }; vm.onEvent({ t: 'draw', id: 1, weapon: w, dur: 0.8 }, ctx); run(1); last = null; jump = 0; vm.onEvent({ t: 'reload', id: 1, weapon: w, dur: 2.4 }, ctx); run(2.3); assert.ok(jump < 0.09, `${w} hand jumps ${jump.toFixed(3)} m in one frame`); me.weapons[slot].mag = 20; run(0.3); assert.equal(vm.busy, ''); const m = buildWeapon(w).userData.parts.mag.userData.rest; void m; }
   me.slot = 1; me.weapons[1] = { id: 'ak47', mag: 30 }; vm.onEvent({ t: 'reload', id: 1, weapon: 'ak47', dur: 2.4 }, ctx); run(0.8); me.slot = 3; vm.onEvent({ t: 'draw', id: 1, weapon: 'knife', dur: 0.8 }, ctx); run(0.2); assert.equal(vm.weapon, 'knife'); for (const e of [{ t: 'swing', heavy: false, hit: 'world' }, { t: 'swing', heavy: true, hit: 'player' }]) { vm.onEvent({ id: 1, ...e }, ctx); run(1); } vm.inspect(); run(0.5); assert.equal(vm.busy, 'inspect'); run(4);
   me.slot = 4; vm.onEvent({ t: 'draw', id: 1, weapon: 'he', dur: 0.6 }, ctx); run(0.7); vm.onEvent({ t: 'pin', id: 1, kind: 'he' }, ctx); run(0.6); vm.onEvent({ t: 'throw', id: 1, kind: 'he', strength: 1 }, ctx); run(0.02); assert.equal(vm.dev.gun.children[0].visible, false, 'grenade leaves the hand at once'); me.weapons[4] = []; run(0.6); assert.equal(vm.visible, false);
   me.slot = 1; vm.onEvent({ t: 'draw', id: 1, weapon: 'ak47', dur: 0.8 }, ctx); run(0.9); assert.equal(vm.visible, true); for (let i = 0; i < 30; i++) { vm.onEvent({ t: 'shot', id: 1, weapon: 'ak47', shotIndex: i }, ctx); run(0.1); } assert.ok(vm.dev.gun.position.length() < 0.6, 'spray keeps the weapon in place');

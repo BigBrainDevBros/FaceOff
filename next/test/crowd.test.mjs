@@ -33,6 +33,17 @@ test('players who start in the same place slide apart in well under a second, al
   }
 });
 
+test('team mates: two who meet in a doorway pass each other, an enemy stays a wall, and everyone ends up apart', () => {
+  const duel = (wide, mate) => {
+    const w = createWorld({ brushes: [floor, box(-300, 0, -8, -wide / 2, 200, 8), box(wide / 2, 0, -8, 300, 200, 8)] }), a = player(0, [0, 0, 120]), b = player(1, [0, 0, -120], Math.PI), L = [a, b]; let deep = 0;
+    for (let i = 0; i < 128; i++) for (const p of L) { const q = p === a ? b : a; moveStep(w, p, { buttons: Math.abs(p.pos[2]) > 200 && i > 40 ? 0 : FWD }, 240, TICK, null, [{ x: q.pos[0], y: q.pos[1], z: q.pos[2], h: 72, mate }]); assert.ok(w.fits(p.pos, HULL.half, 72)); deep = Math.max(deep, inside(a, b)); }
+    return { through: a.pos[2] < -60 && b.pos[2] > 60, deep };
+  };
+  for (const wide of [56, 64, 80, 120]) { const R = duel(wide, true); assert.ok(R.through, `stuck in a door of ${wide}`); assert.ok(R.deep <= 12.01, `${R.deep} deep`); const E = duel(wide, false); assert.ok(!E.through && E.deep === 0, 'enemies'); }
+  const w = createWorld({ brushes: [floor] }), L = [0, 1, 2, 3].map((i) => player(i, [i & 1, 0, i >> 1], i)), go = (p, k) => moveStep(w, p, { buttons: k }, 240, TICK, null, L.filter((q) => q !== p).map((q) => ({ x: q.pos[0], y: q.pos[1], z: q.pos[2], h: hullHeight(q), mate: true })));
+  for (let i = 0; i < 64; i++) for (const p of L) go(p, 0); assert.ok(pairs(L).every(([a, b]) => inside(a, b) === 0)); const s = L.map((p) => p.pos.slice()); for (let i = 0; i < 30; i++) for (const p of L) go(p, 0); assert.deepEqual(L.map((p) => p.pos), s, 'then they stand still');
+});
+
 test('nobody stands up into a player on top, and gets up as soon as the way is free', () => {
   const w = createWorld({ brushes: [floor] }), a = player(0, [0, 0, 0]), b = player(1, [0, 54.02, 0]), L = [a, b]; a.duck = 1; for (let i = 0; i < 40; i++) for (const p of L) step(w, L, p, 0); assert.equal(a.duck, 1); assert.ok(b.onGround && inside(a, b) === 0);
   for (let i = 0; i < 80; i++) { step(w, L, b, FWD); step(w, L, a, 0); assert.ok(inside(a, b) < 0.01); } assert.equal(a.duck, 0); assert.ok(b.pos[1] < 1);

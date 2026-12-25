@@ -133,7 +133,7 @@ export function dealDamage(sim, q, by, info) {
   const { dmg: raw, group, weapon, armorPen = 1, pos, dir, wall = false, tag = 1, ...extra } = info, split = armorSplit(q, raw, group, armorPen);
   const dmg = Math.max(1, Math.floor(split[0] + 1e-6)), armorDmg = Math.min(q.armor, Math.ceil(split[1])), real = Math.min(q.hp, dmg), P = PROFILES[sim.profile] || PROFILES.casual, me = by && by.id !== q.id;
   const armoured = armorDmg > 0; q.armor -= armorDmg; q.hp = Math.max(0, q.hp - dmg); const kill = q.hp <= 0;
-  if (me) { by.stats.damage += real; q.fire.dmgBy[by.id] = (q.fire.dmgBy[by.id] || 0) + real; }
+  if (me && by.team !== q.team) { by.stats.damage += real; q.fire.dmgBy[by.id] = (q.fire.dmgBy[by.id] || 0) + real; }
   if (tag > 0) q.tagMul = Math.min(q.tagMul ?? 1, lerp(1, P.tag, clamp(tag, 0, 1)));
   if (P.flinch && group !== 'leg') { const r = shotRandom(q.id, by ? by.lastCmdSeq : 0, dmg), k = (group === 'head' ? 2.4 : 1.1) * (armoured ? 0.3 : 1) * DEG * P.flinch; q.fire.tgt[0] += k * (0.6 + 0.4 * r[0]); q.fire.tgt[1] += k * (r[1] - 0.5); }
   sim.events.push({ t: 'hurt', id: q.id, by: by ? by.id : 0, weapon, dmg, armorDmg, hp: q.hp, group, pos: pos.slice(), dir: dir.slice(), kill, wall, armored: armoured, ...extra });

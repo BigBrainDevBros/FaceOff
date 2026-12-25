@@ -5,7 +5,7 @@ import { makeEnvironment } from './materials.js';
 import { gripsFor } from './grips.js';
 import { createArms, lerpPose, RELAX } from './arms.js';
 import { Spring, keys, handTrack, smooth, basis } from './spring.js';
-import { RELOAD, DRAW, SWING, PIN, THROW, INSPECT, CYCLE, POSE, familyOf } from './clips.js';
+import { RELOAD, DRAW, SWING, PIN, THROW, INSPECT, CYCLE, STILL, POSE, familyOf } from './clips.js';
 import { clamp } from '../shared.js';
 import { renderIcon } from './icons.js';
 
@@ -19,7 +19,7 @@ export function createViewmodel(renderer, settings) {
   const arms = createArms(0); root.add(arms.root); root.visible = false;
   // view-fixed key (over the left shoulder) and rim light keep the hands readable when the sun is ahead; dimmed with the ambient light of the place
   const keyL = new THREE.DirectionalLight('#ffeedd', 1), rimL = new THREE.DirectionalLight('#dbe8ff', 1); keyL.position.set(-0.9, 1.3, 1.1); rimL.position.set(1.2, 0.9, -0.9); scene.add(keyL, rimL);
-  const rigs = new Map(); let rig = null, id = '', team = -1, clip = null, clipT = 0, clipDur = 1, pending = null, hidden = false, lastSwing = 'b', shotN = 0, slideCyc = 0, trig = 0, triggerHeld = 0, slideLock = 0, pinned = false, bobPhase = 0, bobAmp = 0, yaw0 = 0, pitch0 = 0, first = true, airT = 0, idleT = 0, magDrop = -1, hitI = 0, moveX = 0, moveZ = 0, nearThrow = false, blend = 1, wasKeyI = false;
+  const rigs = new Map(); let rig = null, id = '', team = -1, clip = null, clipT = 0, clipDur = 1, pending = null, hidden = false, lastSwing = 'b', shotN = 0, slideCyc = 0, trig = 0, triggerHeld = 0, slideLock = 0, pinned = false, bobPhase = 0, bobAmp = 0, yaw0 = 0, pitch0 = 0, first = true, airT = 0, idleT = 0, magDrop = -1, hitI = 0, moveX = 0, moveZ = 0, nearThrow = false, blend = 1, wasKeyI = false, holdK = 0, holdC = null;
   const kick = new Spring(6, 5, 0.6), sway = new Spring(4, 2.6, 0.72), body = new Spring(5, 2.3, 0.55), jolt = new Spring(6, 7.5, 0.4), from = { p: new V3(), q: new Q4(), lp: new V3(), lq: new Q4(), rp: new V3(), rq: new Q4(), ok: false };
   const tmp = { v: new V3(), q: new Q4(), q2: new Q4(), e: new THREE.Euler(0, 0, 0, 'YXZ'), m: new THREE.Matrix4(), m2: new THREE.Matrix4(), inv: new Q4() }, LH = { p: new V3(), q: new Q4(), pose: RELAX }, RH = { p: new V3(), q: new Q4(), pose: RELAX };
 
@@ -60,7 +60,7 @@ export function createViewmodel(renderer, settings) {
         case 'shot': {
           if (modelId(e.weapon) !== id) equip(modelId(e.weapon)); if (!rig) break; const k = rig.pose.kick, n = ++shotN, s = 1 - Math.min(0.25, (e.shotIndex || 0) * 0.03), w = kick.w; if (clip && clip.kind !== 'draw') { clip = null; restParts(); }
           kick.v[0] += k[0] * w * 1.5; kick.v[1] += k[1] * w * 1.35 * s * (1 + 0.18 * rnd(n)); kick.v[2] += k[2] * w * rnd(n + 50); kick.v[3] += k[3] * w * (0.5 * rnd(n + 90) + 0.8 * (n % 2 ? 1 : -1)); kick.v[4] += k[0] * 0.25 * w * rnd(n + 7); slideCyc = 1; trig = 1;
-          const w0 = me.weapons && me.weapons[me.slot]; if (rig.fam === 'pistol' && w0 && w0.mag === 0) slideLock = 1; if (id === 'awp') play({ ...CYCLE, kind: 'cycle', keepMag: true }, 1.3); break; }
+          const w0 = me.weapons && me.weapons[me.slot]; if (rig.fam === 'pistol' && w0 && w0.mag === 0) slideLock = 1; if (CYCLE[id]) play({ ...CYCLE[id], kind: 'cycle' }, CYCLE[id].dur); break; }
         case 'dryfire': trig = 1; jolt.v[1] += 0.25; break;
         case 'reload': { const R = RELOAD[modelId(e.weapon)]; if (!R) break; if (modelId(e.weapon) !== id) equip(modelId(e.weapon)); const w = me.weapons && me.weapons[me.slot], empty = slideLock || !!(w && w.mag === 0); play({ ...R[empty ? 'empty' : 'full'], kind: 'reload', empty }, e.dur); break; }
         case 'reloadcancel': if (clip && clip.kind === 'reload') play(null, 0.2); break;
@@ -88,6 +88,8 @@ export function createViewmodel(renderer, settings) {
       let t = 1; if (clip) { clipT += dt; t = Math.min(1, clipT / clipDur); if (clip.hits) while (hitI < clip.hits.length && clip.hits[hitI][0] <= t) { const [, k, s] = clip.hits[hitI++]; jolt.v[0] += (k === 'boltback' ? 0.25 : -0.06) * s; jolt.v[1] += (k === 'magin' || k === 'tap' ? 0.5 : k === 'magout' ? -0.45 : 0.14) * s; jolt.v[2] += 0.7 * s * (k === 'magin' ? 1 : -0.5); jolt.v[3] += 1.1 * s * (k === 'magin' ? 1 : -0.6); jolt.v[4] += (k === 'magin' ? 0.9 : -0.5) * s; } }
       if (setTimeoutHit > 0 && (setTimeoutHit -= dt) <= 0) { jolt.v[0] += 0.5; jolt.v[2] += 1.6; jolt.v[4] -= 1.2; }
       const G = clip && clip.gun ? keys(clip.gun, t, 6) : pinned ? PIN.gun[PIN.gun.length - 1].slice(1) : [0, 0, 0, 0, 0, 0];
+      // shells go in one by one: the tilt stays from the first to the last
+      if (clip && clip.hold) holdC = clip.hold; holdK = clamp(holdK + (clip && clip.hold ? dt / 0.22 : -dt / (clip && clip.kind === 'draw' ? 0.01 : 0.2)), 0, 1); if (holdK > 0) { const k = smooth(holdK); for (let i = 0; i < 6; i++) G[i] += holdC[i] * k; }
 
       // ---- springs ----
       const v = ctx.view, sp = Math.hypot(me.vel[0], me.vel[2]), ground = me.onGround !== false; let dy = v.yaw - yaw0, dp = v.pitch - pitch0; yaw0 = v.yaw; pitch0 = v.pitch; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (first || Math.abs(dy) > 1.2) { dy = dp = 0; first = false; }
@@ -103,10 +105,10 @@ export function createViewmodel(renderer, settings) {
       tmp.e.set(B.r[0] + G[3] + K[1] + S[1] * 0.9 + Bd[1] * 0.6 + J[2] * 0.03 + climb + idle2 * 0.002 + br * br * 0.012 * bob, B.r[1] + G[4] + K[2] + S[0] * 0.9 + J[4] * 0.02 + br * 0.012 * bob, B.r[2] + G[5] + K[3] + S[2] * 0.9 - moveX * 0.045 + J[3] * 0.03 - d * 0.05 + br * 0.016 * bob, 'YXZ'); gun.quaternion.setFromEuler(tmp.e); if (knife) gun.quaternion.multiply(KNIFE_Q);
 
       // ---- moving parts ----
-      slideCyc = Math.max(0, slideCyc - dt / 0.075); trig = Math.max(0, trig - dt / 0.12); const P = rig.parts, cyc = Math.sin(Math.min(1, slideCyc) * Math.PI) * (slideCyc > 0 ? 1 : 0); let slide = cyc, bolt = clip && clip.bolt ? keys(clip.bolt, t, 1)[0] : rig.fam === 'rifle' && id !== 'awp' && id !== 'm4a4' && id !== 'm4a1s' ? cyc : 0;
+      slideCyc = Math.max(0, slideCyc - dt / 0.075); trig = Math.max(0, trig - dt / 0.12); const P = rig.parts, cyc = Math.sin(Math.min(1, slideCyc) * Math.PI) * (slideCyc > 0 ? 1 : 0); let slide = cyc, bolt = clip && clip.bolt ? keys(clip.bolt, t, 1)[0] : rig.fam === 'rifle' && !STILL.has(id) ? cyc : 0;
       if (clip && clip.kind === 'reload' && clip.slideOpen) { const s = clip.slideOpen; slide = t < s ? (t > s - 0.05 ? 1 : slideLock ? 0.92 : 0) : 0; if (t >= s) slideLock = 0; } else if (slideLock) slide = Math.max(slide, slideCyc > 0.5 ? slide : 0.92);
       if (P.slide) P.slide.position.set(P.slide.userData.rest[0], P.slide.userData.rest[1], P.slide.userData.rest[2] + slide * rig.travel.slide[2]);
-      if (P.bolt) { const r = P.bolt.userData.rest, tv = rig.travel.bolt, turn = clip && clip.turn ? keys(clip.turn, t, 1)[0] : 0; P.bolt.position.set(r[0], r[1], r[2] + bolt * tv[2]); P.bolt.quaternion.setFromAxisAngle(tmp.v.set(0, 0, 1), turn * 1.05); if (id === 'awp') { rig.boltM ||= new THREE.Matrix4(); tmp.m.makeTranslation(-r[0], -r[1], -r[2]); rig.boltM.compose(P.bolt.position, P.bolt.quaternion, tmp.v.set(1, 1, 1)).multiply(tmp.m); } }
+      if (P.bolt) { const r = P.bolt.userData.rest, tv = rig.travel.bolt, turn = clip && clip.turn ? keys(clip.turn, t, 1)[0] : 0; P.bolt.position.set(r[0], r[1], r[2] + bolt * tv[2]); P.bolt.quaternion.setFromAxisAngle(tmp.v.set(0, 0, 1), turn * 1.05); if (rig.grips.bolt) { rig.boltM ||= new THREE.Matrix4(); tmp.m.makeTranslation(-r[0], -r[1], -r[2]); rig.boltM.compose(P.bolt.position, P.bolt.quaternion, tmp.v.set(1, 1, 1)).multiply(tmp.m); } }
       if (P.trigger) P.trigger.rotation.x = -0.24 * trig; if (P.hammer) P.hammer.rotation.x = slide > 0.15 || slideLock ? 0.75 : slideCyc > 0 ? 0.4 : 0;
 
       // ---- hands ----
@@ -121,7 +123,7 @@ export function createViewmodel(renderer, settings) {
       if (rig.fam === 'grenade') { const out = clip && clip.kind === 'throw'; if (P.pin) { const off2 = pinned && (!clip || clip.kind !== 'pin' || t > 0.62); P.pin.visible = !off2 && !out; if (clip && clip.kind === 'pin' && t > PIN.pull) { P.pin.position.x = P.pin.userData.rest[0] - smooth((t - PIN.pull) / 0.14) * 0.05; } } rig.model.visible = !out; } else rig.model.visible = true;
       if (blend < 1) { blend = Math.min(1, blend + dt / 0.13); const k = smooth(blend); if (from.ok) { LH.p.lerpVectors(from.lp, LH.p, k); LH.q.slerpQuaternions(from.lq, LH.q.clone(), k); RH.p.lerpVectors(from.rp, RH.p, k); RH.q.slerpQuaternions(from.rq, RH.q.clone(), k); if (from.lpose && k < 1) LH.pose = lerpPose(from.lpose, LH.pose, k); const op = tmp.v.lerpVectors(from.p, gun.position, k); gun.position.copy(op); gun.quaternion.slerpQuaternions(from.q, gun.quaternion.clone(), k); } }
       from.seen = true; arms.place('right', RH.p, RH.q, RH.pose); arms.left.group.visible = !!showLeft; if (showLeft) arms.place('left', LH.p, LH.q, LH.pose);
-      if (clip && t >= 1) { const k = clip.kind; clip = null; restParts(); if (k === 'throw') { hidden = true; if (mid !== id) equip(null); } }
+      if (clip && t >= 1) { const k = clip.kind, soft = clip.soft; if (soft) play(null, 0.2); clip = null; restParts(); if (k === 'throw') { hidden = true; if (mid !== id) equip(null); } }
       if (hidden) { root.visible = false; }
     },
     // world position of the muzzle: same screen point and depth as the drawn weapon

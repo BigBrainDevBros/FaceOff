@@ -33,7 +33,7 @@ export function createFx(renderer, world) {
 
   // ---------------------------------------------------------------- guns
   function muzzleFlash(p, dir, S, local, at) {
-    const k = local ? 1 : 2.1, quiet = S && S.silenced, big = S && S.damage > 60 ? 1.7 : S && S.slot === 2 ? 0.8 : S && S.id === 'mp9' ? 0.8 : 1, M = local ? { muzzle: true } : {}, x = local ? 0 : at[0], y = local ? 0 : at[1], z = local ? 0 : at[2];
+    const k = local ? 1 : 2.1, quiet = S && S.silenced, big = S && (S.damage > 60 || S.pellets) ? 1.7 : S && (S.slot === 2 || S.shellSize < 0.9) ? 0.8 : 1, M = local ? { muzzle: true } : {}, x = local ? 0 : at[0], y = local ? 0 : at[1], z = local ? 0 : at[2];
     if (quiet) { parts.add(x, y, z, 0, 0, 0, { life: 0.035, size: 1.4 * k, cell: CELL.glow, color: [2.4, 1.6, 0.9], alpha: 0.5, add: 1, fade: 3, ...M }); }
     else {
       const s = rnd(0.8, 1.25) * big * k; parts.add(x, y, z, 0, 0, 0, { life: 0.05, size: 7.5 * s, size2: 9.5 * s, cell: pick([CELL.starA, CELL.starB]), color: FLASH, alpha: 0.55, add: 1, fade: 4, ...M });
@@ -44,10 +44,10 @@ export function createFx(renderer, world) {
     for (let i = 0; i < count(quiet ? 1 : 2); i++) { const v = around(dir, 0.3, rnd(18, 60)); parts.add(at[0] + dir[0] * 2, at[1] + dir[1] * 2, at[2] + dir[2] * 2, v[0], v[1] + 8, v[2], { life: rnd(0.35, 0.7), drag: 2.5, gravity: -14, size: 1.6 * k, size2: rnd(6, 10) * k, spin: rnd(-1, 1), cell: pick([CELL.puffA, CELL.puffB]), color: [0.6, 0.6, 0.6], alpha: local ? 0.1 : 0.16, fade: 1 }); }
   }
   function impact(im, dir, S, first) {
-    const m = im.mat, n = im.n, p = im.pos, b = lit([p[0] + n[0] * 3, p[1] + n[1] * 3, p[2] + n[2] * 3]), c = (DUST[m] || DUST.concrete).map((v) => v * b), kind = (MATERIALS[m] || {}).decal || 'stone', heavy = S ? Math.min(1.8, 0.65 + S.damage / 90) : 1, out = im.exit;
+    const m = im.mat, n = im.n, p = im.pos, b = lit([p[0] + n[0] * 3, p[1] + n[1] * 3, p[2] + n[2] * 3]), c = (DUST[m] || DUST.concrete).map((v) => v * b), kind = (MATERIALS[m] || {}).decal || 'stone', heavy = S ? (S.pellets ? 0.62 : Math.min(1.8, 0.65 + S.damage / 90)) : 1, out = im.exit;
     const x = p[0] + n[0] * 0.6, y = p[1] + n[1] * 0.6, z = p[2] + n[2] * 0.6, dn = dir[0] * n[0] + dir[1] * n[1] + dir[2] * n[2], r = out ? n : [0, 1, 2].map((i) => n[i] * 0.75 + (dir[i] - 2 * dn * n[i]) * 0.35);
     const hole = { stone: [out || heavy > 1.4 ? MARK.crater : MARK.stone, 5.4], wood: [MARK.wood, 5.2], metal: [MARK.metal, 4.4], dirt: [MARK.dirt, 8], glass: [MARK.glass, 15] }[kind]; decals.add(p, n, { cell: pick(hole[0]), size: hole[1] * heavy * rnd(0.85, 1.2) * (out ? 1.25 : 1), angle: kind === 'wood' ? rnd(-0.2, 0.2) : undefined, alpha: 0.96, color: TINT[m] });
-    if (!first && amount < 0.7) return;
+    if (!first && (amount < 0.7 || first === 0)) return; // first: true, false, or 0 = only the hole
     const puff = (k, sp, life, s0, s1, a) => { for (let i = 0; i < count(k); i++) { const v = around(r, 0.55, rnd(0.3, 1) * sp); parts.add(x, y, z, v[0], v[1], v[2], { life: life * rnd(0.7, 1.3), drag: 5.5, gravity: 22, size: s0, size2: s1 * rnd(0.7, 1.25) * heavy, spin: rnd(-1.4, 1.4), cell: pick([CELL.puffA, CELL.puffB]), color: c.map((v2) => v2 * rnd(0.82, 1.05)), alpha: a, fade: 0.8 }); } };
     const chips = (k, cell, s, sp, col) => { const f = floorAt([x, y, z]); for (let i = 0; i < count(k); i++) { const v = around(r, 0.75, rnd(0.35, 1) * sp); parts.add(x, y, z, v[0], v[1] + 30, v[2], { life: rnd(0.5, 1), drag: 0.6, gravity: 800, size: s * rnd(0.6, 1.3), spin: rnd(-22, 22), cell, color: col.map((v2) => v2 * rnd(0.6, 1)), alpha: 1, fade: 6, floor: f }); } };
     const sparks = (k, sp, s) => { for (let i = 0; i < count(k); i++) { const v = around(r, 0.8, rnd(0.25, 1) * sp); parts.add(x, y, z, v[0], v[1], v[2], { life: rnd(0.1, 0.34), drag: 2.4, gravity: 620, size: s, stretch: 0.016, cell: CELL.streak, color: SPARK, alpha: 1, add: 1, fade: 1.5 }); } };
@@ -72,12 +72,12 @@ export function createFx(renderer, world) {
     if (!local || !ctx.view.thirdPerson) muzzleFlash(e, d, S, local, at);
     const L = Math.hypot(e.end[0] - at[0], e.end[1] - at[1], e.end[2] - at[2]), show = S && S.tracer !== false;
     if (L > 60 && show) { if (S.scope) tracers.add(at, e.end, { speed: 0, len: 0.38, width: 0.5, bright: local ? 0.16 : 0.42, warm: 0.1 }); if (!local || e.shotIndex % 2 === 0) tracers.add(at, e.end, { speed: local ? 14000 : 11000, len: local ? 230 : 280, width: local ? 0.28 : 0.5, bright: local ? 0.75 : 1.6, warm: 1 }); }
-    let first = true; for (const im of e.impacts) { if (im.player) { if (im.player !== ctx.meId) flesh(im.pos, d, S && S.damage > 60 ? 1.35 : 1); } else impact(im, d, S, first); first = false; }
+    let first = true, dust = S && S.pellets ? 3 : 99, blood = S && S.pellets ? 3 : 99; for (const im of e.impacts) { if (im.player) { if (im.player !== ctx.meId && blood-- > 0) flesh(im.pos, d, S && S.damage > 60 ? 1.35 : 1); } else impact(im, d, S, dust-- > 0 ? first : 0); first = false; }
     if (S && S.slot < 3) { // brass
       const r = [cy, 0, -sy], f = dirFrom(ctx.view.yaw, 0); let o, v;
       if (local) { const w = ctx.me.vel || [0, 0, 0]; o = [0, 1, 2].map((i) => ctx.view.pos[i] + d[i] * 15 + r[i] * 5.4 - (i === 1 ? 4.2 : 0)); v = [0, 1, 2].map((i) => r[i] * rnd(70, 115) - f[i] * rnd(5, 30) + w[i] + (i === 1 ? rnd(60, 105) : 0)); }
       else { const q = ctx.remotes && ctx.remotes.get(e.id); if (!q) return; const y = q.yaw; o = nodeAt(q, 'handR'); v = [Math.cos(y) * rnd(60, 110), rnd(60, 100), -Math.sin(y) * rnd(60, 110)]; }
-      if (S.id !== 'awp') shells.add(o, v, S.shellSize); else late.push({ t: 0.55, o, v, s: S.shellSize });
+      const wait = { awp: 0.55, ssg08: 0.47, nova: 0.33 }[S.id]; if (!wait) shells.add(o, v, S.shellSize); else late.push({ t: wait, o, v, s: S.shellSize }); // the case leaves when the action is worked
     }
   }
   const late = [];

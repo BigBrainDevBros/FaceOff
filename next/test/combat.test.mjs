@@ -131,6 +131,7 @@ test('state survives JSON in the middle of a spray', () => {
 test('lag compensation wraps the hit test, assists are remembered, numbers from the hash are even', () => {
   const A = arena({ dist: 500 }); let seen = null; A.sim.rewind = (p, tick, fn) => { seen = [p.id, tick]; const x = A.b.pos; A.b.pos = [0, 0, -500]; const r = fn(); A.b.pos = x; return r; }; A.b.pos = [300, 0, -500]; A.aim([0, 47, -500]); A.go(1, { buttons: BTN.FIRE, viewTick: 77.5 }); assert.deepEqual(seen, [1, 77.5]); assert.equal(A.hurts().length, 1);
   const C = arena({}), third = { ...C.a, id: 7, stats: { ...C.a.stats } }; C.sim.players.set(7, third); dealDamage(C.sim, C.b, third, { dmg: 60, group: 'chest', weapon: 'usp', pos: [0, 0, 0], dir: [0, 0, 1] }); dealDamage(C.sim, C.b, C.a, { dmg: 60, group: 'chest', weapon: 'usp', pos: [0, 0, 0], dir: [0, 0, 1] }); assert.equal(C.sim.deaths[0].assist, 7); assert.equal(C.a.stats.damage, 40);
+  const D = arena({}), hit = { dmg: 60, group: 'chest', weapon: 'usp', pos: [0, 0, 0], dir: [0, 0, 1] }; D.a.team = D.b.team; dealDamage(D.sim, D.b, D.a, hit); assert.ok(D.b.hp < 100); assert.equal(D.a.stats.damage, 0, 'damage to a team mate does not count'); assert.deepEqual(D.b.fire.dmgBy, {});
   const s = [0, 0, 0, 0]; for (let i = 0; i < 4000; i++) shotRandom(1, i, i).forEach((v, k) => (s[k] += v / 4000)); for (const v of s) assert.ok(Math.abs(v - 0.5) < 0.03, s.join());
 });
 
