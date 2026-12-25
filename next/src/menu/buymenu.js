@@ -33,7 +33,7 @@ export function createBuyMenu(root, app) {
     const me = app.me, R = rules(), q = quote(id), owned = !gift && (q.why === 'owned' || (q.why === 'limit' && (me.weapons[4] || []).includes(id)));
     const count = gift ? 0 : (me.weapons[4] || []).filter((g) => g === id).length, sell = !gift && R.sellable(me, id) && !(id === 'armor' && me.helmet), name = nameOf(id, me.team);
     const mark = count > 1 ? `×${count}` : owned || count ? ico('check') : '';
-    return `<div class="fxb-cell"><button type="button" class="${cls('fxb-item', (owned || count > 0) && 'is-owned', q.why === 'money' && 'is-poor', !q.ok && !owned && 'is-no')}" data-buy="${id}" data-f="buy-${id}" ${q.ok ? '' : 'aria-disabled="true"'} title="${esc(q.ok ? name : `${name}: ${whyText(q.why)}`)}">
+    return `<div class="fxb-cell"><button type="button" class="${cls('fxb-item', (owned || count > 0) && 'is-owned', q.why === 'money' && 'is-poor', !q.ok && !owned && 'is-no')}" data-buy="${id}" data-f="buy-${id}" ${q.ok ? '' : 'aria-disabled="true"'} title="${esc([name, q.ok ? aboutItem(id) : whyText(q.why)].filter(Boolean).join(t('：', ': ')))}">
         ${weaponIcon(id)}<span class="fxb-line">${key ? `<span class="fx-key">${key}</span>` : ''}<span class="fxb-name">${esc(name)}</span><b class="fxb-price fx-num">${num(q.cost)}</b></span>${mark ? `<span class="fxb-mark">${mark}</span>` : ''}</button>
       ${sell ? `<button type="button" class="fxb-sell" data-sell="${id}" data-f="sell-${id}" title="${esc(t('退掉', 'Refund'))}" aria-label="${esc(t('退掉 {n}', 'Refund {n}', { n: name }))}">${ico('undo')}</button>` : ''}</div>`;
   }

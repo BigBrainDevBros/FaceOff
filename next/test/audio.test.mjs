@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { SR, SOUNDS, GUNS, variants, render, gunSpec, gunshot, gunTail, fireLoop, loudness, peak } from '../src/audio/synth.js';
-import { stepGain, shotGain, passBy, createAudio } from '../src/audio/audio.js';
+import { stepGain, shotGain, passBy, createAudio, reloadSounds } from '../src/audio/audio.js'; import { kindOfWeapon } from '../src/hud/weaponicon.js'; import { WEAPONS } from '../src/sim/weapons.js';
 const energy = (o, f0, f1) => { let e = 0; for (let f = f0; f < f1; f *= 1.06) { let a = 0, b = 0; for (let i = 0; i < Math.min(o.length, 8192); i++) { const w = 2 * Math.PI * f * i / SR; a += o[i] * Math.cos(w); b += o[i] * Math.sin(w); } e += (a * a + b * b) * f; } return e; };
 const clean = (o, n) => { for (const v of o) if (!Number.isFinite(v)) assert.fail('not finite: ' + n); assert.ok(peak(o) <= 0.96, 'clips: ' + n); assert.ok(Math.abs(o[o.length - 1]) < 1e-3, 'ends with a click: ' + n); };
 
@@ -20,5 +20,8 @@ test('fire loop has no seam', () => { const o = fireLoop(); let m = 0; for (let 
 test('distance and near misses', () => {
   assert.equal(stepGain(1400), 0); let p = 2; for (let d = 0; d < 1300; d += 100) { assert.ok(stepGain(d) < p); p = stepGain(d); } assert.ok(shotGain(4000) > 0.1); assert.equal(shotGain(2300, true), 0);
   const m = passBy([0, 0, 0], [0, 0, -100], [10, 0, -50]); assert.ok(Math.abs(m.d - 10) < 1e-9 && Math.abs(m.k - 0.5) < 1e-9); assert.ok(passBy([0, 0, 0], [0, 0, -100], [0, 0, 50]).k < 0);
+});
+test('reload sounds: every gun has its own, in order, inside the reload; only an empty gun is cocked, bolt guns always', () => {
+  for (const id in WEAPONS) { const S = WEAPONS[id]; if (S.slot > 2) continue; assert.ok(GUNS[id], id); const k = kindOfWeapon(id); for (const empty of [false, true]) { const L = reloadSounds(id, k, empty, S.reload); assert.ok(L.length > 0, id); for (const [n, t] of L) { assert.ok(SOUNDS[n], n); assert.ok(t >= 0 && t < S.reload, `${id} ${n} ${t}`); } if (k !== 'shotgun' && k !== 'sniper') assert.equal(L.some(([n]) => /^(bolt|boltfwd|slide)$/.test(n)), empty, id); } }
 });
 test('without a browser every call is harmless', () => { const a = createAudio({ get: () => 0.5, on() {} }); a.onEvent({ t: 'jump', id: 1 }, {}); a.update(0.016, {}); a.music('off'); assert.equal(a.stats().state, 'none'); });

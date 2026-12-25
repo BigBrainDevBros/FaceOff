@@ -63,7 +63,7 @@ export function createCharacter(renderer, team = 0) {
   const api = { group, mesh, team,
     onEvent(e, ctx, pid) {
       if (e.id !== pid) return;
-      if (e.t === 'shot') { const s = fam === 'pistol' ? 1.6 : id === 'awp' ? 2.4 : 1; kick.v[0] += 26 * s; kick.v[1] += 1.1 * s; if (clip && clip.kind === 'reload') clip = null; }
+      if (e.t === 'shot') { const s = fam === 'pistol' ? 1.6 : id === 'awp' ? 2.4 : id === 'nova' || id === 'ssg08' ? 2 : 1; kick.v[0] += 26 * s; kick.v[1] += 1.1 * s; if (clip && clip.kind === 'reload') clip = null; }
       else if (e.t === 'reload' && RELOAD[modelId(e.weapon)]) { clip = { ...RELOAD[modelId(e.weapon)].full, kind: 'reload' }; clipT = 0; clipDur = e.dur; }
       else if (e.t === 'reloadcancel') clip = null;
       else if (e.t === 'swing') { swing = swing === 'a' ? 'b' : 'a'; const c = e.heavy ? SWING.stab : SWING[swing]; clip = { gun: c.gun, kind: 'swing' }; clipT = 0; clipDur = c.dur; }

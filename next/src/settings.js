@@ -42,7 +42,7 @@ const CROSSHAIR = {
 
 export const SCHEMA = {
   profile: select('aim', 'casual', [
-    opt('casual', '休闲', 'Casual', { hint: L('首发必准、散布更小、后坐力约六成，准星跟随后坐力', 'First shot exact, less random spread, about 60% recoil, crosshair follows recoil') }),
+    opt('casual', '休闲', 'Casual', { hint: L('首发必准、散布更小、后坐力约七成，准星跟随后坐力', 'First shot exact, less random spread, about 70% recoil, crosshair follows recoil') }),
     opt('competitive', '竞技', 'Competitive', { hint: L('数值接近 CS2 公开数据：后坐力和散布完整，需要压枪和急停', 'Close to public CS2 numbers: full recoil and spread, control your spray and counter-strafe') }),
   ], L('手感模式', 'Gunplay profile')),
   sensitivity: range('aim', 1.6, 0.1, 10, 0.01, L('灵敏度', 'Sensitivity'), { hint: L('与 CS 系列同一刻度：每个鼠标计数 0.022 度 × 灵敏度', 'CS-style scale: 0.022 degrees per count x sensitivity') }),

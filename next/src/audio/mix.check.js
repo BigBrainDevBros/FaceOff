@@ -13,7 +13,7 @@ async function scene(name, sec, events, wall) {
 }
 const sh = (id, weapon, x = 0, o) => ({ t: 'shot', id, weapon, from: [x, 64, 0], dir: [0, 0, -1], end: [x, 64, -900], impacts: [{ pos: [x, 64, -900], n: [0, 0, 1], mat: 'concrete', exit: false, player: 0 }], ...o });
 const spray = (id, w, x) => Array.from({ length: 12 }, (_, i) => [i * 0.1, sh(id, w, x)]);
-for (const w of ['ak47', 'm4a4', 'm4a1s', 'awp', 'deagle', 'usp', 'glock', 'mp9', 'nova']) await scene('own ' + w, 1.6, [[0, sh(1, w)]]);
+for (const w of ['ak47', 'm4a4', 'm4a1s', 'awp', 'deagle', 'usp', 'glock', 'mp9', 'nova', 'p250', 'mac10', 'ump45', 'p90', 'galil', 'famas', 'ssg08']) await scene('own ' + w, 1.6, [[0, sh(1, w)]]);
 await scene('own ak spray', 2.4, spray(1, 'ak47')); await scene('foe ak 600 right', 1.6, [[0, sh(2, 'ak47', 600)]]); await scene('foe ak 600 wall', 1.6, [[0, sh(2, 'ak47', 600)]], true); await scene('foe ak 2500', 2, [[0, sh(2, 'ak47', 2500)]]);
 const st = (d, o) => [[0, { t: 'step', id: 2, pos: [-d, 0, 0], mat: 'concrete', loud: true, ...o }]];
 await scene('foe step 200 left', 0.6, st(200)); await scene('foe step 600 left', 0.6, st(600)); await scene('foe step 600 wall', 0.6, st(600), true); await scene('foe step 1000', 0.6, st(1000)); await scene('foe walk 200', 0.6, st(200, { loud: false })); await scene('own step', 0.6, [[0, { t: 'step', id: 1, pos: [0, 0, 0], mat: 'concrete', loud: true }]]);

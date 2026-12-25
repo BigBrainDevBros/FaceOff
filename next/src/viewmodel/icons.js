@@ -18,5 +18,3 @@ export function renderIcon(id, { w = 256, h = 96, silhouette = false } = {}) {
   } catch { url = ''; }
   CACHE.set(key, url); return url;
 }
-// free the extra WebGL context once every icon has been drawn
-export function releaseIconRenderer() { if (R) { R.gl.dispose(); R.gl.forceContextLoss(); R.mat.dispose(); R = null; } }
