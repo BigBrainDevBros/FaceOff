@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { fmtTime, initials, hudScale, crosshairRects, spreadPx, hitAngle, flashAlpha, createLedger, calloutAt, hsPct } from '../src/hud/model.js';
+import { fmtTime, initials, hudScale, crosshairRects, spreadPx, hitAngle, flashAlpha, createLedger, calloutAt, hsPct, project, keepIn, roundsFor } from '../src/hud/model.js';
 import { ICONS, icon } from '../src/ui/icons.js'; import { THEME_CSS } from '../src/ui/theme.css.js';
 
 test('time, initials, percentages', () => {
@@ -35,4 +35,17 @@ test('callout: smallest region wins', () => { const map = { callouts: [{ name: '
 test('icons and theme are well formed', () => {
   for (const n in ICONS) { const s = icon(n); assert.match(s, /^<svg [^>]*viewBox="0 0 24 24"/); assert.ok(!/NaN|undefined/.test(s)); assert.equal((s.match(/<g/g) || []).length, (s.match(/<\/g>/g) || []).length, n); }
   assert.equal((THEME_CSS.match(/{/g) || []).length, (THEME_CSS.match(/}/g) || []).length);
+});
+test('points of the world on the picture', () => {
+  const v = { pos: [0, 64, 0], yaw: 0, pitch: 0, fov: 90 }, c = project(v, 1280, 720, [0, 64, -500]); assert.ok(c.front && Math.abs(c.x) < 1e-9 && Math.abs(c.y) < 1e-9 && c.dist === 500);
+  assert.ok(project(v, 1280, 720, [100, 64, -500]).x > 0); assert.ok(project(v, 1280, 720, [0, 164, -500]).y < 0); assert.equal(project(v, 1280, 720, [0, 64, 500]).front, false);
+  const turned = project({ ...v, yaw: Math.PI / 2 }, 1280, 720, [-500, 64, 0]); assert.ok(turned.front && Math.abs(turned.x) < 1e-6, 'yaw 90 degrees looks along -X');
+  assert.ok(Math.abs(project({ ...v, pitch: 0.3 }, 1280, 720, [0, 64 + 500 * Math.tan(0.3), -500]).y) < 1e-6);
+  assert.equal(keepIn(c, 400, 200).out, false);
+  for (const p of [[900, 64, -100], [-900, 64, 500], [10, 64, 500], [0, 900, -100]]) { const k = keepIn(project(v, 1280, 720, p), 400, 200); assert.ok(k.out && Math.abs(Math.hypot(k.x / 400, k.y / 200) - 1) < 1e-9); }
+  assert.ok(keepIn(project(v, 1280, 720, [50, 64, 500]), 400, 200).x > 0 && keepIn(project(v, 1280, 720, [50, 64, 500]), 400, 200).y > 0, 'behind and to the right: lower right');
+});
+test('finished rounds as one team sees them', () => {
+  const h = [{ team: 0, reason: 'elim' }, { team: 1, reason: 'zone' }, { team: -1, reason: 'time' }, { team: 0, reason: 'unknown' }];
+  assert.deepEqual(roundsFor(h, 0), [{ won: 1, icon: 'elim' }, { won: -1, icon: 'zoneheld' }, { won: 0, icon: 'time' }, { won: 1, icon: 'elim' }]); assert.equal(roundsFor(h, 1)[1].won, 1);
 });

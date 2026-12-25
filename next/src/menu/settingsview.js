@@ -4,7 +4,7 @@ import { keyName, encodeCrosshair, decodeCrosshair, CROSSHAIR_COLORS } from '../
 import { drawCrosshair } from '../hud/crosshair.js';
 import { t, tt, esc, ico, cls } from './dom.js';
 
-const PAGE_ICON = { aim: 'mouse', keys: 'keyboard', crosshair: 'crosshair', video: 'display', audio: 'sound', interface: 'sliders' };
+const PAGE_ICON = { aim: 'mouse', keys: 'keyboard', crosshair: 'crosshair', video: 'display', audio: 'sound', interface: 'edit' };
 const digits = (step) => (step < 0.1 ? 2 : step < 1 ? 1 : 0);
 const show = (f, v) => (f.percent ? `${Math.round(v * 100)}%` : (+v).toFixed(digits(f.step)));
 const fill = (f, v) => ((v - f.min) / (f.max - f.min)).toFixed(4);
