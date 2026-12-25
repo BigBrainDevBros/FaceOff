@@ -136,7 +136,7 @@ box(-1100, -1036, 48, 112, -60, 4, 'wood', WOOD, { model: 'crate' }); box(-748, 
 box(-872, -804, 0, 92, -96, 0, 'planks', '#a9835a', { model: 'stack' }); // sawn timber: splits the lane in the middle
 box(-1100, -1052, 48, 96, 300, 364, 'wood', '#b08e60', { model: 'sacks' }); box(-1100, -1052, 48, 100, -420, -340, 'paint', BLUE, { model: 'barrels' });
 clip(-980, -870, 150, 430, 130, 420); clip(-798, -700, 164, 430, -530, -290);
-box(-1060, -996, 48, 166, -206, -136, 'planks', '#5f7f86', { model: 'booth' }); clip(-1064, -992, 166, 430, -210, -132); // ticket kiosk: breaks the view along the platform edge
+box(-1040, -996, 48, 166, -206, -136, 'planks', '#5f7f86', { model: 'booth' }); clip(-1044, -992, 166, 430, -210, -132); // ticket kiosk: breaks the view along the platform edge
 box(-976, -874, 0, 150, -760, -600, 'paint', '#5b6f52', { model: 'wagon' }); clip(-976, -874, 150, 430, -760, -600);
 // platform roof on posts against the wall
 box(-1100, -1010, 196, 206, -300, 300, 'paint', '#8b8f8c', { model: 'sheetroof' });

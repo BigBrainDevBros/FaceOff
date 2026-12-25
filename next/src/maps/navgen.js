@@ -62,7 +62,10 @@ export function buildNav(map, seeds, spacing = 146) {
     const y = W.walk(a, b, 70); if (y === null || Math.abs(y - b[1]) > 4 || W.walk(a, b) !== null) continue;
     links.push([i, j, 'drop']); if (h <= 56 && flat < 150) links.push([j, i, 'jump']);
   }
-  return { nodes, links };
+  // keep only what can be reached and left again: a gap behind a crate must not become a goal for a bot
+  const reach = (dir) => { const seen = new Set([0]), q = [0]; while (q.length) { const c = q.pop(); for (const [i, j, k] of links) for (const [f, t] of k === 'walk' ? [[i, j], [j, i]] : dir ? [[i, j]] : [[j, i]]) if (f === c && !seen.has(t)) { seen.add(t); q.push(t); } } return seen; };
+  const out = reach(1), back = reach(0), keep = nodes.map((_, i) => i).filter((i) => out.has(i) && back.has(i)), at = new Map(keep.map((i, n) => [i, n]));
+  return { nodes: keep.map((i) => nodes[i]), links: links.filter(([i, j]) => at.has(i) && at.has(j)).map(([i, j, k]) => [at.get(i), at.get(j), k]), dropped: nodes.filter((_, i) => !at.has(i)) };
 }
 
 // ---- routes ---------------------------------------------------------------------------------------------------------
