@@ -37,7 +37,7 @@ export function createSenses(B) {
     if (best) {
       if (!see.vis) {
         if (now - mem.seenAt > 0.5 || see.id !== best.id) {
-          const off = Math.abs(wrap(yawTo(eye, bestPoint) - aim.yaw)), expected = off < 0.18 && now - Math.max(mem.seenAt, mem.heardAt) < 4;
+          const off = Math.abs(wrap(yawTo(eye, bestPoint) - aim.yaw)), expected = off < 0.18 && now - Math.max(mem.seenAt, mem.heardAt, (B.team && B.team.callFor(p)?.seen) || -99) < 4;
           const t = L.reaction * rand(0.88, 1.18) * (off > 0.6 ? 1.3 : 1) * (expected ? 0.88 : 1);
           mem.reactAt = now + Math.max(0.18, t); mem.acqAt = mem.reactAt; mem.contactNo++;
           // caught by surprise, the flick goes to the body more often than to the head

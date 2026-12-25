@@ -6,8 +6,29 @@ import { preferred } from './hands.js';
 
 export function createQuiet(B, { goTo, dropGoal }, { enemySpawn, pickRoam, coverFor, startHold, holdCover }) {
   const { sim, lv, L, aim, rand, chance } = B;
-  /** Writes into A what the hands and feet should do this tick. f: { p, eye, now, w, S, rules, contactPos, contactAge, hurry, retreating } */
-  return function quiet(A, { p, eye, now, w, S, rules, contactPos, contactAge, hurry, retreating }) {
+  /** Something more important than chasing him: the zone, or a post that he has to come past anyway. */
+  function stays(p, task, contactPos, now) {
+    if (!task || lv === 0) return false; const d = dist2d(p.pos, contactPos), heard = now - B.mem.seenAt > 2.5; if (task.urgent) return d > 260;
+    if (heard && (task.kind === 'help' || d > 800)) return true; // a noise far away is no reason to leave the plan
+    return (task.kind === 'cover' || task.kind === 'setup') && B.st.hold && B.st.hold.phase !== 'go' && d > 350;
+  }
+  /** One tick of a team task: the way there, then the post or the spot in the zone. Returns { target, lookAt }. */
+  function follow(A, p, task, now, contact) {
+    const { nav, st } = B; st.mode = task.kind; st.roam = null;
+    if (st.task !== task) { st.task = task; st.hold = null; dropGoal(); st.watch = null; st.watchAt = 0; }
+    if (now >= st.watchAt) { st.watchAt = now + rand(1.6, 4); st.watch = task.watch && task.watch.length ? task.watch[Math.floor(B.rng.next() * task.watch.length)] : null; }
+    const call = B.team.callFor(p), lookAt = contact || (call ? call.pos : null) || st.watch;
+    while (task.via[task.k] && dist2d(p.pos, task.via[task.k]) < 130) { task.k++; dropGoal(); }
+    if (task.via[task.k]) return { target: task.via[task.k], lookAt: contact || (call && dist2d(call.pos, p.pos) < 1100 ? call.pos : null) };
+    if (task.post) {
+      if (!st.hold) startHold(p, now, task.post); if (st.hold.phase !== 'go') st.hold.until = now + 1; else st.hold.until = now + 9;
+      const h = holdCover(p, now); A.wish = h.wish; A.duck = h.duck; A.jump = !!st.hold && nav.jump && st.hold.phase === 'go'; return { target: null, lookAt: st.hold && st.hold.phase === 'go' ? null : lookAt };
+    }
+    if (dist2d(p.pos, task.target) < (task.kind === 'take' ? 30 : 60) && Math.abs(p.pos[1] - task.target[1]) < 60) { dropGoal(); A.duck = task.steady && lv >= 2 && !contact; return { target: null, lookAt }; }
+    return { target: task.target, lookAt: contact || (call && task.kind === 'help' ? call.pos : null) };
+  }
+  /** Writes into A what the hands and feet should do this tick. f: { p, eye, now, w, S, rules, contactPos, contactAge, hurry, retreating, task } */
+  return function quiet(A, { p, eye, now, w, S, rules, contactPos, contactAge, hurry, retreating, task }) {
     const { mem, nav, st } = B;
     st.fire = false; st.onFor = 0; st.scopeAt = 0;
     const known = contactPos && contactAge < (hurry ? 4 : 9) && rules.phase !== 'end';
@@ -16,10 +37,10 @@ export function createQuiet(B, { goTo, dropGoal }, { enemySpawn, pickRoam, cover
     if (st.order) { // told where to go (tests, scripted scenes)
       st.mode = 'roam'; target = st.order;
       if (dist2d(p.pos, target) < 48 && Math.abs(p.pos[1] - target[1]) < 48) { st.order = null; target = null; dropGoal(); }
-    } else if (retreating) {
+    } else if (retreating && !(task && task.urgent)) {
       st.mode = 'retreat'; target = st.retreatNode;
       if (contactPos) lookAt = contactPos;
-    } else if (known) {
+    } else if (known && !stays(p, task, contactPos, now)) {
       st.mode = 'hunt'; st.roam = null; st.hold = null;
       // a strong player sometimes waits for the enemy to step out again
       if (lv >= 2 && st.peekFor !== mem.contactNo && contactAge < 0.6 && mem.seenAt >= mem.heardAt && !hurry) { st.peekFor = mem.contactNo; st.peekUntil = chance(L.hold) ? now + rand(0.8, 2.2) : 0; }
@@ -28,6 +49,8 @@ export function createQuiet(B, { goTo, dropGoal }, { enemySpawn, pickRoam, cover
       if (st.walkFor !== mem.contactNo) { st.walkFor = mem.contactNo; st.walk = chance(L.walk); }
       A.walk = st.walk && !hurry && dist3d(p.pos, contactPos) < 900;
       if (target && dist2d(p.pos, contactPos) < 90 && Math.abs(p.pos[1] - contactPos[1]) < 80) { mem.seenAt = mem.heardAt = -99; dropGoal(); st.roam = null; }
+    } else if (task) {
+      ({ target, lookAt } = follow(A, p, task, now, known ? contactPos : null));
     } else {
       st.mode = 'roam';
       if (st.hold && (hurry || rules.phase === 'end')) st.hold = null;

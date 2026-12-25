@@ -6,7 +6,7 @@ import { lob, nadeList, preferred } from './hands.js';
 
 export function createNades(B, { progressOf }) {
   const { sim, lv, L, rng, aim, chance } = B;
-  function choose({ p, now, rules, contactAt, contactPos }) {
+  function choose({ p, now, rules, contactAt, contactPos, task }) {
     const { st } = B;
     // grenades: one try per contact, and sometimes one early in the round at a spot he is likely to pass
     if (!st.nade && L.nades && nadeList(p).length && p.onGround && rules.phase === 'live') {
@@ -15,6 +15,8 @@ export function createNades(B, { progressOf }) {
         st.nadeFor = key;
         const d = dist2d(p.pos, contactPos);
         if (d > 380 && d < 1400 && chance(L.nades)) st.nade = { at: now, stage: 0, t: 0, target: contactPos.slice() };
+      } else if (task && task.retake && st.nadeTask !== task && dist2d(p.pos, task.target) > 380 && dist2d(p.pos, task.target) < 1100) { // they sit in the zone: throw first, then go in
+        st.nadeTask = task; if (chance(L.nades)) st.nade = { at: now, stage: 0, t: 0, target: task.target.slice() };
       } else if (st.mode === 'roam' && st.openAt && now > st.openAt) {
         st.openAt = 0;
         const spots = graphOf(sim.map).nodes.filter((n) => { const d = dist2d(p.pos, n), k = progressOf(p, n); return d > 450 && d < 1200 && k > 0.45 && k < 0.8; });

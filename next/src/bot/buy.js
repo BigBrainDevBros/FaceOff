@@ -5,6 +5,12 @@ const RIFLES = ['ak47', 'm4a1s', 'm4a4', 'm4a1', 'aug', 'sg553', 'galil', 'galil
 const SMGS = ['mac10', 'mp9', 'mp7', 'mp5sd', 'ump45', 'p90', 'bizon', 'mp5'];
 const PISTOLS = ['deagle', 'p250', 'fiveseven', 'tec9', 'cz75a', 'cz75', 'elite', 'dualies'];
 
+/** Money left over buys a gun for a mate who has none. Bots only do this for the mates of their own side, like people would. */
+export function helpOut(sim, p, level, rng) {
+  const quote = sim.rules && sim.rules.giftQuote; if (!quote || level < 1 || !p.weapons[1]) return;
+  for (const id of [...(rng.next() < 0.7 ? RIFLES : []), ...SMGS]) { if (!WEAPONS[id]) continue; const q = quote(p, id); if (q.ok && p.money - q.cost >= 1000) { sim.rules.buy(p, 'gift:' + id); return; } }
+}
+
 export function shop(sim, p, level, rng) {
   const rules = sim.rules; if (!rules || !rules.buy || !rules.quote) return;
   const can = (id) => { const q = rules.quote(p, id); return !!(q && q.ok); };

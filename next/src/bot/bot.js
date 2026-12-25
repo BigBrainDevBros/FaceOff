@@ -8,7 +8,7 @@ import { statsFor } from '../sim/weapons.js';
 import { LEVELS } from './levels.js';
 import { graphOf, dist2d, dist3d } from './nav.js';
 import { createAim, wrap, yawTo } from './aim.js';
-import { shop } from './buy.js';
+import { helpOut, shop } from './buy.js';
 import { gun, nadeList, preferred } from './hands.js';
 import { createSenses } from './senses.js'; import { createTravel } from './travel.js'; import { createPlaces } from './places.js';
 import { createFight } from './fight.js'; import { createQuiet } from './quiet.js'; import { createNades } from './nades.js';
@@ -16,12 +16,13 @@ import { createFight } from './fight.js'; import { createQuiet } from './quiet.j
 // forward, then clockwise in steps of 45 degrees
 const OCTANTS = [BTN.FWD, BTN.FWD | BTN.RIGHT, BTN.RIGHT, BTN.BACK | BTN.RIGHT, BTN.BACK, BTN.BACK | BTN.LEFT, BTN.LEFT, BTN.FWD | BTN.LEFT];
 
-export function createBot(sim, id, level = 1) {
+/** teamOf(player): the shared head of his side (team.js), when he plays in a crew. */
+export function createBot(sim, id, level = 1, teamOf = null) {
   const lv = clamp(Math.round(level) || 0, 0, 3), L = LEVELS[lv];
   const rng = createRng((Math.imul((sim.rng.s ^ 0x9e3779b9) >>> 0, 0x85ebca6b) ^ Math.imul(id + 1, 0xc2b2ae35) ^ lv) >>> 0);
   const aim = createAim(rng), rand = (a, b) => a + rng.next() * (b - a), chance = (p) => rng.next() < p;
   // B is the bot's whole memory. see, mem: what it knows about the enemy; nav, st: where it is going and what it is doing. All four start anew with every life.
-  const B = { sim, id, lv, L, rng, aim, rand, chance, seq: 0, last: 0, see: null, mem: null, nav: null, st: null };
+  const B = { sim, id, lv, L, rng, aim, rand, chance, team: null, seq: 0, last: 0, see: null, mem: null, nav: null, st: null };
   const senses = createSenses(B), travel = createTravel(B), places = createPlaces(B, travel, senses), fight = createFight(B, senses, travel), quiet = createQuiet(B, travel, places), nades = createNades(B, places);
   let tickSeen = -1, roundSeen = null, wasAlive = false;
 
@@ -52,13 +53,14 @@ export function createBot(sim, id, level = 1) {
     const now = sim.time, rules = sim.rules.state || {}, fresh = sim.tick !== tickSeen; tickSeen = sim.tick;
     if (!p.alive || rules.phase === 'over') { wasAlive = false; return idle(p, aim.yaw, aim.pitch); }
     if (!wasAlive || rules.round !== roundSeen || dist3d(p.pos, B.nav.lastPos) > 700) { wasAlive = true; roundSeen = rules.round; newLife(p); }
-    const { see, mem, nav, st } = B;
+    const { see, mem, nav, st } = B; B.team = teamOf ? teamOf(p) : null;
     if (fresh) senses.listen(p, now);
     if (p.blind > 0.45) mem.blindUntil = now + 0.05; // flashed: the white screen
     const eye = [p.pos[0], p.pos[1] + eyeHeight(p) + ((p.move && p.move.stepOffset) || 0), p.pos[2]];
 
     // buying: a moment after the round starts, like a person opening the menu
     if ((rules.phase === 'freeze' || rules.phase === 'warmup') && st.boughtRound !== rules.round && now >= st.buyAt) { st.boughtRound = rules.round; shop(sim, p, lv, rng); }
+    else if (rules.phase === 'freeze' && B.team && st.giftRound !== rules.round && now > st.buyAt + 1.2) { st.giftRound = rules.round; helpOut(sim, p, lv, rng); }
 
     if ((sim.tick + id) % (see.vis || now - mem.seenAt < 1 ? 2 : 4) === 0) senses.look(p, eye, now);
     if (see.vis && now < mem.blindUntil) see.vis = false;
@@ -77,7 +79,7 @@ export function createBot(sim, id, level = 1) {
 
     const contactAt = Math.max(mem.seenAt, mem.heardAt), contactAge = now - contactAt;
     const contactPos = mem.seenAt >= mem.heardAt - 0.3 ? mem.seenPos : mem.heardPos;
-    const hurry = rules.phase === 'live' && rules.until - now < 30;
+    const task = B.team && B.team.taskFor(p), hurry = rules.phase === 'live' && rules.until - now < 30 && !task;
     const w = gun(p, p.slot), S = w ? statsFor(w.id, sim.profile) : null;
     const speed = Math.hypot(p.vel[0], p.vel[2]), maxSpeed = (S && ((p.scope > 0 && S.speedScoped) || S.speed)) || 245;
     const A = { wish: null, jump: false, duck: false, walk: false, fire: false, alt: false, reload: false, slot: 0, goalYaw: aim.yaw, goalPitch: 0, omega: L.omega * 0.6 }; // what hands and feet do this tick
@@ -91,7 +93,7 @@ export function createBot(sim, id, level = 1) {
 
     if (st.nade && (engaged || now - st.nade.at > 3.5 || !nadeList(p).length && st.nade.stage < 2)) st.nade = null;
 
-    const f = { p, q, eye, now, w, S, speed, maxSpeed, rules, contactAt, contactPos, contactAge, hurry, retreating, engaged };
+    const f = { p, q, eye, now, w, S, speed, maxSpeed, rules, contactAt, contactPos, contactAge, hurry, retreating, engaged, task };
     if (engaged) fight(A, f); else { quiet(A, f); nades.choose(f); }
     nades.act(A, f);
 
@@ -138,6 +140,6 @@ export function createBot(sim, id, level = 1) {
     /** Walk there (ignoring the usual roaming) until something more important happens. */
     moveTo(pos) { const { st } = B; if (st) { st.order = pos.slice(); st.hold = null; st.roam = null; } },
     // for tests and debug overlays
-    get state() { const { see, nav, st } = B; return st && { mode: st.mode, sees: see.vis, stuck: nav.stuck, target: nav.goalPos, path: nav.path, k: nav.k, order: st.order, holding: !!st.hold }; },
+    get state() { const { see, nav, st } = B; return st && { mode: st.mode, sees: see.vis, stuck: nav.stuck, target: nav.goalPos, path: nav.path, k: nav.k, order: st.order, holding: !!st.hold, task: B.team && B.team.taskFor(sim.players.get(id)) }; },
   };
 }

@@ -12,7 +12,7 @@ export function createFight(B, { clearSight, headPoint, chestPoint }, { dropGoal
     st.mode = 'fight'; st.roam = null; st.hold = null; dropGoal(); st.lookOff = 0;
     const d = dist3d(eye, q.pos), knife = p.slot === 3, sniper = !!(w && SNIPER.test(w.id)), auto = !!(S && S.auto);
     if (now >= st.headAt) { st.head = chance(L.headP); st.headAt = now + rand(0.8, 1.6); }
-    A.omega = L.omega;
+    A.omega = L.omega; const mate = B.team && !knife && B.team.mateInLine(p, eye, q.pos);
     const chest = chestPoint(q), head = headPoint(q);
     let point = st.head && !knife ? head : chest;
     if (see.partHead) point = head; else if (point === head && !clearSight(eye, head)) point = chest;
@@ -40,6 +40,7 @@ export function createFight(B, { clearSight, headPoint, chestPoint }, { dropGoal
     }
     A.duck = st.crouch && st.fire && d > 250 && d < 1500;
 
+    if (mate) { st.fire = false; st.onFor = 0; if (roomTo(p, strafeLeft[0], strafeLeft[1])) A.wish = strafeLeft; else st.strafeDir = -st.strafeDir; return; } // never through a mate: step out from behind him
     if (!knife && w && S) {
       if (w.mag === 0) { st.fire = false; const other = preferred(p, lv, true, d); if (other !== p.slot) A.slot = other; else A.reload = true; }
       else {
