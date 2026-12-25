@@ -86,8 +86,9 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
 (async () => {
   let b = boot(), { M, A } = b;
   // names
-  ok(A.nameError('a') !== '', 'one character is too short');
-  ok(A.nameError('has space') !== '', 'spaces are refused');
+  ok(A.nameError('  ') !== '', 'an empty name is refused');
+  for (const n of ['a', '猫', 'has space', 'a.b-c', '小明·二号']) eq(A.nameError(n), '', 'a valid name: ' + n);
+  for (const n of ['.a', 'a-', 'a--b', 'a@b', 'a/b', '<b>']) ok(A.nameError(n) !== '', 'refused: ' + n);
   ok(A.nameError('a'.repeat(25)) !== '', '25 characters are too long');
   eq(A.nameError('a'.repeat(24)), '', '24 characters are allowed');
   eq(A.nameError('DEV'), '', 'DEV is a valid name');
@@ -170,7 +171,7 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
   r = await A.signIn('小明', 'password1'); await tick();
   M.data.shells = 77; M.save(); await A.push();
   const ming = A.state.session.uid;
-  r = await A.rename('x'); ok(!r.ok, 'a name that is too short is refused here');
+  r = await A.rename('-x-'); ok(!r.ok, 'a name that breaks the rule is refused here');
   r = await A.rename('傻瓜'); ok(!r.ok && /不能用/.test(r.msg), 'a bad word is refused by the server');
   r = await A.rename('dev'); ok(!r.ok && /有人用/.test(r.msg), 'a name in use is refused');
   srv.down = true; r = await A.rename('大明'); ok(!r.ok && /连不上/.test(r.msg) && A.name() === '小明', 'no connection: the name stays'); srv.down = false;
