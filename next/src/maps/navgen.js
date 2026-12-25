@@ -88,8 +88,8 @@ export function buildNav(map, seeds, spacing = map.navSpacing || 146, most = 145
   for (let i = nodes.length - 1; i >= 0; i--) if (!state.keep.includes(i)) cut(i);
   state = connect();
   const without = (adj, from, to, skip, limit) => { const cost = new Map([[from, 0]]), open = [from]; while (open.length) { open.sort((a, b) => cost.get(b) - cost.get(a)); const c = open.pop(); if (c === to) return cost.get(c); for (const [t, l] of adj[c]) { const n = cost.get(c) + l; if (t !== skip && n < limit && n < (cost.get(t) ?? Infinity)) { cost.set(t, n); if (!open.includes(t)) open.push(t); } } } return Infinity; };
-  const fixed = new Set();
-  while (nodes.length > most) {
+  const fixed = new Set(), missing = () => nodes.map((n) => [n, twin(n)]).filter(([n, q]) => { const f = q === n ? null : W.floor(q[0], q[2], q[1]); return f !== null && Math.abs(f - q[1]) < 1 && same(q, 24) < 0; }).map((x) => x[1]);
+  while (nodes.length + missing().length > most) {
     const adj = nodes.map(() => []); for (let i = 0; i < nodes.length; i++) for (let j = 0; j < i; j++) if (ok[i][j]) { const l = d(nodes[i], nodes[j]); adj[i].push([j, l]); adj[j].push([i, l]); }
     const edge = new Set(state.links.filter((l) => l[2] !== 'walk').flatMap((l) => l.slice(0, 2))), next = nodes.map(() => []); for (const [i, j, k] of state.links) if (k === 'walk') { next[i].push(j); next[j].push(i); }
     const order = nodes.map((n, i) => ({ i, n, l: Math.min(...adj[i].map((a) => a[1])) })).filter((o) => o.i && !edge.has(o.i) && !fixed.has(o.n)).sort((a, b) => a.l - b.l); let done = false;
@@ -100,6 +100,9 @@ export function buildNav(map, seeds, spacing = map.navSpacing || 146, most = 145
     }
     if (!done) break;
   }
+  // corners found on the way and thinning can leave one half richer: give every node its twin again where a player can stand there
+  nodes.push(...missing());
+  state = connect();
   const { links, keep } = state, at = new Map(keep.map((i, n) => [i, n]));
   return { nodes: keep.map((i) => nodes[i]), links: links.filter(([i, j]) => at.has(i) && at.has(j)).map(([i, j, k]) => [at.get(i), at.get(j), k]), dropped };
 }
