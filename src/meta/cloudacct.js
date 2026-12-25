@@ -9,8 +9,8 @@
  *     signing in switches the base game to it, and the local account tools (new, switch,
  *     rename, import) are switched off;
  *   - it is sent with the rest of the progress (profiles.data.acct) after every change
- *     and read back on signing in and on every start; of two copies the one with more
- *     matches wins, then the newer one;
+ *     and read back on signing in and on every start; two copies that both went on are
+ *     joined (cloudsave.js): the one with more matches, plus the matches only the other has;
  *   - the first online account used in a browser takes over the rank that browser had
  *     (once), so nobody loses progress; a second account starts from zero.
  * The public site also asks for an account before anything can be played (the gate). If
@@ -36,6 +36,7 @@
     if (am !== bm) return am > bm ? a : b;
     return (a.updatedAt || 0) >= (b.updatedAt || 0) ? a : b;
   }
+  function same(a, b) { var f = function (s) { s = pack(s); delete s.updatedAt; return s; }; return !!(M.cloudsave && M.cloudsave.same(f(a), f(b))); }
   // the copy that is uploaded: without the match in progress, and short enough for the row.
   // rank.rp has to equal rank.base.rp plus all history deltas, so dropped entries go into the base.
   function pack(save) {
@@ -45,24 +46,25 @@
   }
   function snapshot() { var a = acc(); if (!a || !S.id || a.me().id !== S.id) return null; try { return pack(a.save()); } catch (e) { return null; } }
 
-  // switch the base game to the rank save of this online account. `cloud` = the copy from the server
-  function enter(uid, name, cloud) {
+  // switch the base game to the rank save of this online account. `cloud` = the copy from the server;
+  // with `joined` it already contains this browser's matches (cloudsave.js) and is taken as it is
+  function enter(uid, name, cloud, joined) {
     var a = acc(); if (!a || !a.store || !uid || a.inMatch) return false;
     wrap(a);
     var id = idFor(uid), was = a.me().id, db = a.store, local = null, r;
     S.uid = uid;
     if (was === id) local = a.save();
     else if ((r = db.index()) && r.list.some(function (x) { return x.id === id; })) local = db.load(id).save;
-    var best = better(cloud, local), taken = "";
+    var best = joined && good(cloud) ? cloud : better(cloud, local), taken = "";
     try { taken = store ? store.getItem(ADOPTED) || "" : ""; } catch (e) {}
     if (!best && !taken && was.indexOf("l:c") !== 0 && was !== "l:signedout" && was.indexOf("l:temp") !== 0) best = a.save(); // what this browser had before accounts went online
     try { if (store && !taken) store.setItem(ADOPTED, id); } catch (e) {}
     var save;
     if (best) { save = JSON.parse(JSON.stringify(best)); if (!save.sk) save.sk = a.save().sk; }
     else save = db.create({ kind: "local", id: id, name: name });
-    save.id = id; save.kind = "local"; save.bili = null; save.face = save.face || ""; save.pending = null; if (name) save.name = String(name).slice(0, 16);
+    save.id = id; save.kind = "local"; save.bili = null; save.face = save.face || ""; save.pending = null; if (name) save.name = String(name).slice(0, 24);
     var keep = save.updatedAt; db.write(save, { rotate: false }); if (keep) save.updatedAt = keep;
-    if (was === id) { if (best && best !== local) { S.open = true; a.applyCloud(save); S.open = false; } else if (name && a.me().name !== save.name) { S.open = true; a.rename(save.name); S.open = false; } }
+    if (was === id) { if (best && best !== local && !(joined && local && same(best, local) && (!name || local.name === save.name))) { S.open = true; a.applyCloud(save); S.open = false; } else if (name && a.me().name !== save.name) { S.open = true; a.rename(save.name); S.open = false; } }
     else { S.open = true; a.switchTo(id); S.open = false; }
     S.id = id;
     return a.me().id === id;
@@ -83,7 +85,7 @@
       a[k] = function () { if (S.id && !S.open) return k === "applyImport" ? { ok: false, reason: "cloud" } : false; return f.apply(a, arguments); };
     });
     // replace the save that is in use (a newer copy came from the server): go through another id and back
-    a.applyCloud = function (save) { var t = a.store.create({ kind: "local", name: "-" }); a.switchTo(t.id); a.store.write(save, { rotate: false }); a.switchTo(save.id); a.store.markMerged(t.id, save.id); };
+    a.applyCloud = function (save) { var t = a.store.create({ kind: "local", id: "l:swap", name: "-" }); a.switchTo(t.id); a.store.write(save, { rotate: false }); a.switchTo(save.id); a.store.markMerged(t.id, save.id); };
     var begin = a.beginMatch;
     a.beginMatch = function (o) { if (S.temp && o && !o.unscored) o.unscored = "offline"; return begin.apply(a, arguments); };
     a.on(function (ev) { if (S.id && M.account && M.account.signedIn()) M.account.touch(); });

@@ -37,6 +37,9 @@ alter table public.profiles drop constraint if exists profiles_data_size;
 alter table public.profiles add constraint profiles_data_size check (pg_column_size(data) < 65536);
 
 -- a profile row is made when a user registers; the user name comes from the sign-up form.
+-- Renaming (function bb_rename) is shared by all games of bbarcade.fun and lives in that repository:
+-- supabase/bb-rename.sql replaces this function with one that also keeps a given-up name free for
+-- 30 days. After running this file on a project that has it, run that file again.
 -- The account named DEV is the developer account (register it first).
 create or replace function public.handle_new_user()
 returns trigger
@@ -51,7 +54,7 @@ begin
     uname := 'player_' || substr(new.id::text, 1, 8);
   end if;
   insert into public.profiles (id, username, is_dev)
-  values (new.id, left(uname, 16), lower(uname) = 'dev');
+  values (new.id, left(uname, 24), lower(uname) = 'dev');
   return new;
 end;
 $$;
@@ -498,7 +501,7 @@ begin
   end if;
   if p_ticket is not null then select user_id into who from public.tickets where id = p_ticket; end if;
   insert into public.cheat_reports (reporter, suspect, suspect_name, kind, score, room, detail)
-  values (uid, who, left(coalesce(p_name, ''), 16), p_kind, least(greatest(coalesce(p_score, 0), 0), 100), left(coalesce(p_room, ''), 64),
+  values (uid, who, left(coalesce(p_name, ''), 24), p_kind, least(greatest(coalesce(p_score, 0), 0), 100), left(coalesce(p_room, ''), 64),
           case when p_detail is not null and pg_column_size(p_detail) < 8192 then p_detail else '{}'::jsonb end);
   return jsonb_build_object('ok', true);
 end;

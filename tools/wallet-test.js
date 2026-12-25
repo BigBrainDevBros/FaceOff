@@ -93,8 +93,10 @@ function fakeFetch(url, opt) {
   if (u.pathname === '/rest/v1/profiles') {
     if (!uid) return res(401, {});
     const row = srv.rows[uid];
-    if (opt.method === 'GET') return res(200, [{ username: row.username, is_dev: row.is_dev, data: row.data }]);
-    row.data = body.data; return res(204, null);
+    row.updated_at = row.updated_at || '2026-01-01T00:00:00+00:00';
+    if (opt.method === 'GET') return res(200, [{ username: row.username, is_dev: row.is_dev, data: row.data, updated_at: row.updated_at }]);
+    if (u.searchParams.get('updated_at') !== 'eq.' + row.updated_at) return res(200, []);
+    row.data = body.data; row.updated_at = body.updated_at; return res(200, [{ updated_at: row.updated_at }]);
   }
   if (u.pathname.startsWith('/rest/v1/rpc/')) {
     const fn = u.pathname.split('/').pop();
@@ -120,7 +122,7 @@ function boot(storage) {
   globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
   globalThis.fetch = fakeFetch;
   globalThis.setInterval = undefined; globalThis.addEventListener = undefined;
-  for (const f of ['account', 'wallet', 'skins']) { const p = path.join(root, 'src/meta/' + f + '.js'); delete require.cache[p]; require(p); }
+  for (const f of ['cloudsave', 'account', 'wallet', 'skins']) { const p = path.join(root, 'src/meta/' + f + '.js'); delete require.cache[p]; require(p); }
   return { M, A: M.account, Wl: M.wallet, mem, toasts, modals, install: () => reg.forEach((m) => m.install && m.install()) };
 }
 const tick = (n = 8) => new Promise((r) => setTimeout(r, n));
