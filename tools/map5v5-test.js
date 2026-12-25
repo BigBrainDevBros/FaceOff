@@ -1,12 +1,17 @@
 #!/usr/bin/env node
-// Deterministic verification for the dedicated 5v5 Airfield map, 10-player gameplay, AI coordination, penetration, and performance.
-// Usage: node tools/map5v5-test.js [--game PATH] [--maps DIR]
+/** @module tools/map5v5-test.js — Map5v5 Test module. */
+
+// --- Constants & State ---
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 const args = process.argv.slice(2);
+
+// --- Internal Helpers ---
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+
+// --- Constants & State ---
 const gamePath = path.resolve(opt('--game', 'build/unpacked/assets/game.js'));
 const mapsDir = path.resolve(opt('--maps', path.dirname(gamePath)));
 
@@ -14,6 +19,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'map5v5-'));
 const src = fs.readFileSync(gamePath, 'utf8');
 const i0 = src.indexOf('var Nr={');
 const i1 = src.indexOf('var av={');
+
+// --- Module Execution ---
 if (i0 < 0 || i1 < 0) {
   console.error('sim section markers not found in ' + gamePath);
   process.exit(2);
@@ -22,10 +29,14 @@ fs.writeFileSync(
   path.join(tmp, 'simmod.js'),
   src.slice(i0, i1) + '\nmodule.exports={Bi,vT,IT,Td,TT,sv5v5,ov,_foMode,_foCanBuy};\n'
 );
+
+// --- Constants & State ---
 const { Bi, vT, IT, Td, TT, sv5v5, ov, _foMode, _foCanBuy } = require(path.join(tmp, 'simmod.js'));
 
 let passed = 0;
 let failed = 0;
+
+// --- Internal Helpers ---
 function assert(cond, msg) {
   if (cond) passed++;
   else {
@@ -34,17 +45,25 @@ function assert(cond, msg) {
   }
 }
 
-// 1. Exclusive Map Registry Check
+// --- Constants & State ---
 const idx = JSON.parse(fs.readFileSync(path.join(mapsDir, 'maps', 'index.json'), 'utf8'));
 const afEntry = idx.maps.find((m) => m.id === 'airfield');
+
+// --- Module Execution ---
 assert(!!afEntry, 'airfield registered in maps/index.json');
 assert(Array.isArray(afEntry.modes) && afEntry.modes.length === 1 && afEntry.modes[0] === '5v5', 'airfield is exclusively tagged for 5v5 mode');
 assert(_foMode('5v5') === '5v5' && _foCanBuy('5v5') === true, '5v5 mode and economy buy rules active');
 
-// 2. Map Geometry, Spawns, Sightlines, Penetration & Navmesh Connectivity
+// --- Constants & State ---
 const mapRaw = JSON.parse(fs.readFileSync(path.join(mapsDir, 'maps', 'airfield', 'map.json'), 'utf8'));
+
+// --- Module Execution ---
 assert(mapRaw.spawns.attack.length === 5 && mapRaw.spawns.defend.length === 5, 'airfield has exactly 5 spawns per side');
+
+// --- Constants & State ---
 let minSpawnSpacing = 999;
+
+// --- Module Execution ---
 for (const side of ['attack', 'defend']) {
   const sp = mapRaw.spawns[side];
   for (let i = 0; i < sp.length; i++) {
@@ -56,16 +75,21 @@ for (const side of ['attack', 'defend']) {
 }
 assert(minSpawnSpacing >= 5.5, `5v5 spawns generously spaced to prevent congestion (${minSpawnSpacing.toFixed(2)}m >= 5.5m)`);
 
+// --- Constants & State ---
 const map = Td(mapRaw);
 const players = sv5v5(Bi, { spectate: true, seed: 77 });
+
+// --- Module Execution ---
 assert(players.length === 10, 'sv5v5 creates exactly 10 players');
 assert(players.filter((p) => p.team === 0).length === 5 && players.filter((p) => p.team === 1).length === 5, 'sv5v5 balances 5 players per team');
 
+// --- Constants & State ---
 const sim = vT({ data: Bi, map, seed: 77, players, options: { firstAttackTeam: 0, gameMode: '5v5' } });
 const w = sim.world;
 
-// Spawn-to-spawn fairness: no direct spawn-to-spawn LOS at eye height
 let directSpawnSight = 0;
+
+// --- Module Execution ---
 for (const a of mapRaw.spawns.attack) {
   for (const d of mapRaw.spawns.defend) {
     if (sim.sightClear([a.pos[0], a.pos[1] + 1.62, a.pos[2]], [d.pos[0], d.pos[1] + 1.62, d.pos[2]])) {
@@ -75,7 +99,6 @@ for (const a of mapRaw.spawns.attack) {
 }
 assert(directSpawnSight === 0, `zero direct spawn-to-spawn sightlines (${directSpawnSight})`);
 
-// Penetration & vision consistency on airfield
 assert(!sim.sightClear([-23.3, 1.2, 7.2], [-23.3, 1.2, 9.0]), 'west thin metal screen blocks vision');
 assert(ov(w, [-23.3, 1.2, 7.2], [-23.3, 1.2, 9.0], 2, 0.35) === -1, 'west thin metal screen blocks USP/MAC-10');
 assert(ov(w, [-23.3, 1.2, 7.2], [-23.3, 1.2, 9.0], 2, 0.55) === 1, 'west thin metal screen allows AK-47 penetration');
@@ -84,24 +107,32 @@ assert(ov(w, [-1.65, 2.0, -1.0], [-1.65, 2.0, 1.0], 2, 0.35) >= 1, 'central glas
 assert(ov(w, [22.8, 0.9, 6.8], [22.8, 0.9, 10.2], 2, 0.55) >= 1, 'east wood cargo pallet allows rifle wallbang');
 assert(ov(w, [0, 0.8, -4], [0, 0.8, 4], 2, 0.75) === -1, 'central solid concrete island base blocks AWP');
 
-// Navmesh connectivity & 64-bit LOS bitmask check
+// --- Constants & State ---
 const g = TT(sim.map.nav, w);
+
+// --- Module Execution ---
 assert(g.N === 46 && g.N <= 64, `airfield navmesh (${g.N} nodes) fits in 64-bit LOS bitmask`);
+
+// --- Constants & State ---
 const vis = new Set([0]);
 const q = [0];
+
+// --- Module Execution ---
 while (q.length) {
   const cur = q.shift();
   for (const eg of g.adj[cur]) if (!vis.has(eg[0])) { vis.add(eg[0]); q.push(eg[0]); }
 }
 assert(vis.size === g.N, `airfield navmesh is 100% single connected component (${vis.size}/${g.N})`);
 
-// 3. Live 10-Player 5v5 Simulation & AI Coordination Benchmark (5x Pro vs 5x Hard)
+// --- Constants & State ---
 const bots = IT(sim, {
   botIds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
   difficulty: ['pro', 'pro', 'pro', 'pro', 'pro', 'hard', 'hard', 'hard', 'hard', 'hard'],
   seed: 77,
 });
 let totalShots = 0, illegalPen = 0, ffHE = 0;
+
+// --- Module Execution ---
 sim.events.on('weapon:fire', (ev) => {
   totalShots++;
   const wDef = Bi.weapons[ev.weapon];
@@ -120,9 +151,12 @@ sim.events.on('player:damage', (ev) => {
   }
 });
 
+// --- Constants & State ---
 const TICKS = 3000;
 const t0 = performance.now();
 let maxIntelSeen = 0;
+
+// --- Module Execution ---
 for (let t = 0; t < TICKS && sim.state.match.phase !== 'matchEnd'; t++) {
   sim.step(bots.commands({}));
   if (t % 60 === 0) {
@@ -130,12 +164,15 @@ for (let t = 0; t < TICKS && sim.state.match.phase !== 'matchEnd'; t++) {
     if (k > maxIntelSeen) maxIntelSeen = k;
   }
 }
+
+// --- Constants & State ---
 const dtMs = performance.now() - t0;
 const msPerTick = dtMs / TICKS;
 const dbg = bots.debug();
 const totalStuck = dbg.reduce((acc, b) => acc + (b.stats ? b.stats.stuck : 0), 0);
 const tb0 = bots.blackboards[0], tb1 = bots.blackboards[1];
 
+// --- Module Execution ---
 assert(totalShots > 20, `10-player 5v5 combat actively engaged (${totalShots} shots)`);
 assert(illegalPen === 0, `zero illegal penetrations in 5v5 match (${illegalPen})`);
 assert(ffHE === 0, `zero friendly-fire HE incidents in 5v5 match (${ffHE})`);
@@ -143,7 +180,6 @@ assert(totalStuck === 0, `zero stuck bots across all 10 players (${totalStuck})`
 assert(tb0.threat && tb1.threat && maxIntelSeen >= 1, `5v5 shared team threat map and intel active (peak intel=${maxIntelSeen})`);
 assert(msPerTick < 6.0, `10-player 5v5 tick performance smooth (${msPerTick.toFixed(2)} ms/tick)`);
 
-// 4. Airfield Geometry Integrity: 0 Degenerate & 0 Coplanar Z-Fighting Pairs
 {
   const col = mapRaw.collision;
   const verts = col.vertices, idx = col.indices;
@@ -196,31 +232,25 @@ assert(msPerTick < 6.0, `10-player 5v5 tick performance smooth (${msPerTick.toFi
   assert(zfight === 0, `zero coplanar Z-fighting triangle pairs on airfield (${zfight})`);
 }
 
-// 5. Visual Rendering & Lighting Pipeline Verification in game.js
 assert(src.includes('function _foMakeTex(') && src.includes('function _foAddAirfieldEnv('), 'procedural texture generator and Airfield environmental details present');
 assert(src.includes('airfield:{sunAz:24,sunEl:46'), 'dedicated SE.airfield lighting preset registered');
 assert(src.includes('Ae.hemi=new _p(') && src.includes('shadow.normalBias=.028'), 'HemisphereLight bounce fill and shadow bias tuning active');
 assert(src.includes('polygonOffsetFactor=-3') && src.includes('smoothstep( 0.9968, 0.9982, sd )'), 'GLB decal anti-Z-fight offset and atmospheric sky shader present');
 
-// 6. AI Geometry-Accurate visProfile & Multi-Lane Squad Coordination
 {
   const simV = vT({ data: Bi, map: Td(mapRaw), seed: 99, players: sv5v5(Bi), options: { firstAttackTeam: 0, gameMode: '5v5' } });
   const obs = simV.state.players[0], tgt = simV.state.players[5];
   obs.alive = tgt.alive = true; obs.crouched = tgt.crouched = false;
   obs.flashUntil = tgt.flashUntil = -1;
-  // Open runway sightline: ratio === 1
   obs.pos = [0, 0, -14]; tgt.pos = [0, 0, -6];
   const pOpen = simV.visProfile(obs, tgt);
   assert(pOpen.vis && pOpen.ratio === 1 && pOpen.head && pOpen.chest && pOpen.legs, `visProfile full open sightline (${pOpen.ratio})`);
-  // Behind solid concrete bunker (y=1.55): head exposed, chest/legs blocked -> partial visibility
   obs.pos = [-7.8, 0, -14]; tgt.pos = [-7.8, 0, -7.8];
   const pHead = simV.visProfile(obs, tgt);
   assert(pHead.vis && pHead.head && !pHead.legs && pHead.ratio > 0 && pHead.ratio < 0.6, `visProfile detects partial head-glitch cover (${pHead.ratio.toFixed(2)})`);
-  // Behind solid 2.5m blast deflector: completely occluded
   obs.pos = [0, 0, 23]; tgt.pos = [0, 0, 16];
   const pWall = simV.visProfile(obs, tgt);
   assert(!pWall.vis && pWall.ratio === 0, `visProfile blocks solid concrete wall (${pWall.ratio})`);
-  // Multi-lane distribution check in 5v5 sim
   const lanesSeen = new Set();
   for (const pl of sim.state.players) {
     const ln = pl.pos[0] < -9 ? 0 : pl.pos[0] > 9 ? 2 : 1;

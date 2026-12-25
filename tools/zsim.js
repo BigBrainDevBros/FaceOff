@@ -1,9 +1,5 @@
-// Headless zombie-mode harness shared by the zombie tools (dry run, balance sim,
-// daily-challenge determinism test, benchmark).
-//   const H = require('./zsim.js'); const env = H.load({ game, maps });
-//   const run = env.create({ map: 'range', seed: 1, players: 1 });  run.sim.step(cmds)
-// The sim slice of game.js ("var Nr={" .. "var av={") is turned into a temp module
-// like tools/regress.js does. Math.random / Date.now are not used by zombie code.
+/** @module tools/zsim.js — Zsim module. */
+
 const fs = require('fs'), os = require('os'), path = require('path');
 
 function load(opts = {}) {
@@ -39,7 +35,6 @@ function load(opts = {}) {
   return { S, Z, create, mapJson };
 }
 
-// minimal command object
 function cmd(o = {}) { return Object.assign({ yaw: 0, pitch: 0, fwd: 0, strafe: 0, buttons: 0, select: null, buy: null }, o); }
 
 module.exports = { load, cmd };

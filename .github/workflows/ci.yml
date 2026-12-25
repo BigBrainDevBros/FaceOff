@@ -44,7 +44,7 @@ jobs:
 
       - name: Verify Lowercase Filenames
         run: |
-          if git ls-files | grep -v '^CNAME$' | grep '[A-Z]'; then
+          if git ls-files | grep -vE '^(CNAME|AGENTS\.md|\.github/CODEOWNERS)$' | grep '[A-Z]'; then
             echo "Error: uppercase tracked files found"
             exit 1
           fi

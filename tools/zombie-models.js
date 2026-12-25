@@ -1,9 +1,6 @@
 #!/usr/bin/env node
-// Triangle counts and bounds of the hand-built zombie-mode models
-// (src/zombie/client/modelkit.js). With --obj DIR it also writes one .obj per
-// model (vertex colours as "v x y z r g b") for a look in any mesh viewer.
-// usage: node tools/zombie-models.js [--obj DIR] [--check]
-//   --check  exit 1 if a model is over its triangle budget or has bad numbers
+/** @module tools/zombie-models.js — Zombie Models module. */
+
 const fs = require('fs'), path = require('path');
 require('../src/zombie/client/modelkit.js');
 const kit = globalThis._foZ.modelkit;

@@ -14,6 +14,8 @@
 
 [English](readme.md) · [在线游玩](https://bigbraindevbros.github.io/FaceOff/) · [操作与工具](#操作与工具) · [本地开发](#本地开发) · [MIT 许可](license)
 
+[AMFI World](https://amfi-disable.github.io/) · [AMFI Arcade](https://amfi-disable.github.io/#arcade)
+
 </div>
 
 ---

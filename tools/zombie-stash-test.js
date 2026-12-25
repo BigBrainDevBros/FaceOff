@@ -1,18 +1,23 @@
 #!/usr/bin/env node
-// Deterministic CI test suite for Zombie mode combat penetration, knife headshots,
-// Armory Stash, Armory Car zone restriction, Pro AI purchasing/tactical orders,
-// and voluntary-leave Save & Resume snapshot round-trip.
-// usage: node tools/zombie-stash-test.js [--game build/unpacked/assets/game.js]
+/** @module tools/zombie-stash-test.js — Zombie Stash Test module. */
+
+// --- Constants & State ---
 const fs = require("node:fs");
 const path = require("node:path");
 const H = require("./zsim.js");
 
 const args = process.argv.slice(2);
+
+// --- Internal Helpers ---
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+
+// --- Constants & State ---
 const env = H.load({ game: opt("--game") });
 const { Z } = env;
 
 let passes = 0, fails = 0;
+
+// --- Internal Helpers ---
 function ok(cond, msg) { if (cond) passes++; else { fails++; console.error("FAIL " + msg); } }
 function eq(a, b, msg) { ok(a === b, msg + " (got " + JSON.stringify(a) + ", want " + JSON.stringify(b) + ")"); }
 
@@ -40,7 +45,7 @@ function newRun(map = "range", seed = 42, players = 1) {
   return { sim, p, step, buy, into };
 }
 
-// 1. All-firearm bullet penetration (USP=2, P90=2, Deagle=3 (legacy), Dual Berettas=2, AK47=3, Negev=4; boss stops)
+// --- Module Execution ---
 for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], ["ak47", 3], ["negev", 4]]) {
   const { sim, p, step } = newRun("range", 101);
   while (sim.state.match.phase !== "combat") step(1);
@@ -66,7 +71,6 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], 
   eq(zs.filter((z) => z.hp < 500).length, want, wid + " penetrates " + want + " normal zombies");
   eq(traces[0].penetrated, false, wid + " first hit not marked penetrated");
   ok(traces[1] && traces[1].penetrated === true && traces[1].damage < traces[0].damage, wid + " second hit penetrated with falloff");
-  // Boss stops non-AWP bullets
   sim.state.enemies.length = 0;
   const bPos = [base[0] + fx * 3, base[1], base[2] + fz * 3], nPos = [base[0] + fx * 4.5, base[1], base[2] + fz * 4.5];
   const boss = Z.zombies.spawn(sim, "boss", { pos: bPos, yaw: 0, kind: "rear" });
@@ -77,7 +81,6 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], 
   eq(behind.hp, 500, wid + " stops on boss");
 }
 
-// 2. Knife headshot instant kill on normal, armored, and boss (body slash remains normal)
 {
   const { sim, p, step } = newRun("range", 102);
   while (sim.state.match.phase !== "combat") step(1);
@@ -101,7 +104,6 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], 
   ok(boss.st !== "dead" && boss.hp > 0, "knife body slash on boss is not instant kill");
 }
 
-// 3. Armory Stash, Armory Car zone restriction (train), quick-switch, and banked ammo
 {
   const { sim, p, step, buy } = newRun("train", 103);
   p.pos = [45.5, 0, -0.5]; p.money = 15000;
@@ -116,7 +118,6 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], 
   eq(stash.weapons.length, 1, "1 weapon in stash");
   eq(stash.ammo.awp, 5, "5 AWP rounds banked");
 
-  // Outside Armory car -> blocked with armoryOnly
   const failsOut = [];
   sim.events.on("eco:buyFailed", (e) => failsOut.push(e.reason));
   p.pos = [33, 0, 0];
@@ -124,7 +125,6 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], 
   eq(p.inv.primary, "ak47", "stash cycle blocked outside Armory car");
   eq(failsOut.slice(-2).join(","), "armoryOnly,armoryOnly", "outside Armory car emits armoryOnly");
 
-  // Back inside Armory car -> quick-switch cycles & auto-pulls banked ammo
   p.pos = [45.5, 0, -0.5];
   sim.step({ 0: H.cmd({ yaw: p.yaw, pitch: p.pitch, buy: ["!stash_cycle"] }) });
   eq(p.inv.primary, "awp", "quick-switch cycles to AWP inside Armory car");
@@ -133,7 +133,6 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], 
   ok(akStored && akStored.mag === 20 && akStored.reserve === 30, "swapped AK preserved mag/reserve");
 }
 
-// 4. Pro AI wave-aware purchasing & smart perk ranking
 {
   const { sim } = newRun("range", 104, 2);
   const mate = sim.state.players[1];
@@ -151,7 +150,6 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], 
   ok(cmd.buy && !cmd.buy.includes("!ready"), "Pro AI does not ready up while human shops");
 }
 
-// 5. Voluntary-leave Save & Resume full snapshot round-trip
 {
   const store = {};
   globalThis.localStorage = {
@@ -192,7 +190,6 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], 
   eq(Z.client.loadSave(), null, "clearSave removes snapshot");
 }
 
-// 6. Stash Sell (+50%), Discard, Top Up All Carried Ammo, and AI Tactical Radio Orders
 {
   const { sim, p, buy } = newRun("train", 106, 2);
   p.pos = [45.5, 0, -0.5]; p.money = 12000;
@@ -208,7 +205,6 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], 
   buy("!stash_drop_" + p90Entry.id);
   eq(stash.weapons.length, 0, "stash discard removes weapon");
 
-  // Top up all carried ammo (primary AK-47 + starting secondary USP)
   p.ammo.ak47.reserve = 0; p.ammo.usp.reserve = 0;
   const moneyBeforeTop = p.money;
   buy("!stash_ammo_topup");
@@ -216,7 +212,6 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], 
   eq(p.ammo.usp.reserve, Z.cfg.weapons.usp.reserveMax, "topup fills secondary reserve");
   ok(p.money < moneyBeforeTop, "topup deducts magazine cost");
 
-  // Tactical radio orders (!order_hold / !order_follow / !order_clear)
   const orders = [];
   sim.events.on("zombie:order", (e) => orders.push(e.order));
   buy("!order_hold");
@@ -228,9 +223,7 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], 
   eq(orders.join(","), "hold,follow,clear", "zombie:order events emitted cleanly");
 }
 
-// 7. Phase 2 P0-P3: Difficulty presets, Station Mod reroll, Pump Shotgun nova, nav pool, net hash, profile save code
 {
-  // Difficulty presets & Station Mod reroll ($400)
   const { sim, p, buy } = newRun("train", 107);
   p.pos = [45.5, 0, -0.5]; p.money = 5000;
   Z.waves.setDifficulty(sim, "nightmare");
@@ -252,7 +245,6 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], 
   buy("!perk_reroll");
   eq(p.money, moneyAfterFirst, "second reroll in same station is blocked");
 
-  // Pump Shotgun (nova): buy, 8 pellets, stash buy & banked ammo
   buy("nova", "am_nova", "!stash_buy_nova", "!stash_ammo_buy_nova");
   eq(p.inv.primary, "nova", "Pump Shotgun nova equips in primary");
   eq(sim.data.weapons.nova.pellets, 8, "nova fires 8 pellets");
@@ -261,7 +253,6 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], 
   ok(st7.weapons.some((w) => w.weapon === "nova"), "nova can be bought directly into Armory Stash");
   eq(st7.ammo.nova, 8, "nova banked ammo stores 8 shells");
 
-  // nav.js pooled heap + outDist reuse determinism
   const g = sim._zr.g;
   const f1 = Z.nav.field(g, [0]);
   const f2 = new Float64Array(g.N);
@@ -270,11 +261,9 @@ for (const [wid, want] of [["usp", 2], ["p90", 2], ["deagle", 3], ["elite", 2], 
   for (let i = 0; i < g.N; i++) if (f1[i] !== f2[i]) { navMatch = false; break; }
   ok(navMatch, "nav.field pooled heap & outDist reuse matches fresh allocation");
 
-  // net.js stateHash determinism
   (0, eval)(fs.readFileSync(path.join(__dirname, "..", "src/zombie/client/net.js"), "utf8"));
   eq(Z.net.stateHash(sim), Z.net.stateHash(sim), "net.stateHash is deterministic");
 
-  // wallet.js Profile Save Code export/import & checksum validation
   const metaStore = {};
   globalThis.localStorage = {
     getItem: (k) => (k in metaStore ? metaStore[k] : null),

@@ -14,6 +14,8 @@ Browser-based 3D tactical arena shooter built with Three.js — featuring 1v1, 3
 
 [简体中文](readme.zh-cn.md) · [Play Online](https://bigbraindevbros.github.io/FaceOff/) · [Controls](#controls-and-tools) · [Development](#development) · [MIT License](license)
 
+[AMFI World](https://amfi-disable.github.io/) · [AMFI Arcade](https://amfi-disable.github.io/#arcade)
+
 </div>
 
 ---

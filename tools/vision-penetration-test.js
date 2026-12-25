@@ -1,12 +1,17 @@
 #!/usr/bin/env node
-// Deterministic vision, visual-collision alignment, partial-cover, anti-seam, and material penetration tests across all 4 maps.
-// Usage: node tools/vision-penetration-test.js [--game PATH] [--maps DIR]
+/** @module tools/vision-penetration-test.js — Vision Penetration Test module. */
+
+// --- Constants & State ---
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 const args = process.argv.slice(2);
+
+// --- Internal Helpers ---
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+
+// --- Constants & State ---
 const gamePath = path.resolve(opt('--game', 'build/unpacked/assets/game.js'));
 const mapsDir = path.resolve(opt('--maps', path.dirname(gamePath)));
 
@@ -14,6 +19,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vis-test-'));
 const src = fs.readFileSync(gamePath, 'utf8');
 const i0 = src.indexOf('var Nr={');
 const i1 = src.indexOf('var av={');
+
+// --- Module Execution ---
 if (i0 < 0 || i1 < 0) {
   console.error('sim section markers not found in ' + gamePath);
   process.exit(2);
@@ -22,10 +29,14 @@ fs.writeFileSync(
   path.join(tmp, 'simmod.js'),
   src.slice(i0, i1) + '\nmodule.exports={Bi,vT,IT,Td,sv,ov,Ih,_foPenRule,$S,Et};\n'
 );
+
+// --- Constants & State ---
 const { Bi, vT, IT, Td, sv, ov, Ih, _foPenRule } = require(path.join(tmp, 'simmod.js'));
 
 let passed = 0;
 let failed = 0;
+
+// --- Internal Helpers ---
 function assert(cond, msg) {
   if (cond) {
     passed++;
@@ -87,7 +98,7 @@ function loadMap(id) {
   return JSON.parse(fs.readFileSync(path.join(mapsDir, 'maps', id, 'map.json'), 'utf8'));
 }
 
-// 1. Canonical Material Penetration Rules (_foPenRule)
+// --- Module Execution ---
 assert(_foPenRule('concrete', 0, 0.75) === null, 'solid concrete blocks AWP');
 assert(_foPenRule('metal', 0, 0.75) === null, 'solid metal blocks AWP');
 assert(_foPenRule('wood', 0, 0.75) === null, 'solid wood crate blocks AWP');
@@ -100,17 +111,13 @@ assert(_foPenRule('metal', 2, 0.35) === null, 'USP/MAC-10 blocked by thin metal 
 assert(_foPenRule('metal', 2, 0.55) !== null && _foPenRule('metal', 2, 0.55).maxLayers === 1, 'AK-47/Deagle penetrates 1 thin metal layer');
 assert(_foPenRule('metal', 2, 0.75) !== null && _foPenRule('metal', 2, 0.75).maxLayers === 1, 'AWP penetrates 1 thin metal layer');
 
-// 2. Visual-vs-Collision Fixes (depot steel doors & patio fountain upper column)
 {
   const depotSim = makeSimFromMap(loadMap('depot'));
   const w = depotSim.world;
-  // Left door [3.37..3.56, 0..2.61, 0.30..1.40]
   assert(!depotSim.sightClear([2.8, 1.5, 0.85], [4.2, 1.5, 0.85]), 'depot VIS_cont_3 left steel door blocks vision');
   assert(ov(w, [2.8, 1.5, 0.85], [4.2, 1.5, 0.85], 2, 0.75) === -1, 'depot VIS_cont_3 left steel door blocks AWP');
-  // Right door [5.64..5.83, 0..2.61, 0.30..1.40]
   assert(!depotSim.sightClear([5.0, 1.5, 0.85], [6.5, 1.5, 0.85]), 'depot VIS_cont_3 right steel door blocks vision');
   assert(ov(w, [5.0, 1.5, 0.85], [6.5, 1.5, 0.85], 2, 0.75) === -1, 'depot VIS_cont_3 right steel door blocks AWP');
-  // Thin metal screen on depot [0.4..2.6, 0..2, 5.5..5.58]
   assert(!depotSim.sightClear([1.5, 1.2, 4.5], [1.5, 1.2, 6.5]), 'depot thin metal screen blocks vision (opaque)');
   assert(ov(w, [1.5, 1.2, 4.5], [1.5, 1.2, 6.5], 2, 0.35) === -1, 'depot thin metal screen blocks USP/MAC-10');
   assert(ov(w, [1.5, 1.2, 4.5], [1.5, 1.2, 6.5], 2, 0.55) === 1, 'depot thin metal screen allows AK-47 penetration');
@@ -119,10 +126,8 @@ assert(_foPenRule('metal', 2, 0.75) !== null && _foPenRule('metal', 2, 0.75).max
 {
   const patioSim = makeSimFromMap(loadMap('patio'));
   const w = patioSim.world;
-  // Central fountain upper stone column [0.35..0.65, 0.80..1.85, -0.15..0.15]
   assert(!patioSim.sightClear([-0.5, 1.5, 0.0], [1.5, 1.5, 0.0]), 'patio fountain upper column blocks vision');
   assert(ov(w, [-0.5, 1.5, 0.0], [1.5, 1.5, 0.0], 2, 0.75) === -1, 'patio fountain upper column blocks AWP');
-  // Find a penetrable wood screen on patio
   const pCol = loadMap('patio').collision;
   const woodIdx = pCol.surfaces.indexOf('wood');
   assert(woodIdx >= 0 && pCol.triFlags.some((fl, i) => fl === 2 && pCol.triSurface[i] === woodIdx), 'patio has penetrable wood screens');
@@ -131,7 +136,6 @@ assert(_foPenRule('metal', 2, 0.75) !== null && _foPenRule('metal', 2, 0.75).max
 {
   const skylineSim = makeSimFromMap(loadMap('skyline'));
   const w = skylineSim.world;
-  // Glass skylight [-2.8..-0.6, 0..0.8, 4..6]
   const a = [-1.7, 1.5, 3.2];
   const b = [-1.7, 0.35, 5.0];
   assert(!w.lineClear(a, b), 'skyline glass skylight registers physical hit on lineClear');
@@ -141,21 +145,16 @@ assert(_foPenRule('metal', 2, 0.75) !== null && _foPenRule('metal', 2, 0.75).max
   assert(ov(w, a, b, 2, 0.55) >= 1, 'skyline glass skylight allows AK-47 penetration');
 }
 
-// 3. Synthetic Geometry Tests: Corner Peek, Full Cover, Hairline 1cm Seam, 20cm Window, Smoke Occlusion, Glass Cover Check
 {
-  // Solid wall blocking x <= 0.05 at z = 0 (height 0..3)
   const cornerSim = makeSimFromMap(makeBoxMesh([
     { min: [-4, 0, -0.1], max: [0.05, 3, 0.1], surface: 'concrete', flags: 0 },
   ]));
   const [p0, p1] = cornerSim.state.players;
   p0.pos = [0.0, 0, -4.0]; p0.alive = true; p0.crouched = false;
-  // Target behind full cover (x = -1.0)
   p1.pos = [-1.0, 0, 4.0]; p1.alive = true; p1.crouched = false;
   assert(!cornerSim.canSee(p0, p1), 'canSee returns false behind full solid cover');
-  // Target whose center is behind wall (x = 0.02) but right shoulder (+0.18m -> x = 0.20) peeks past x = 0.05 corner
   p1.pos = [0.02, 0, 4.0];
   assert(cornerSim.canSee(p0, p1), 'canSee detects lateral corner shoulder peek when center is hidden');
-  // Smoke placed between p0 and p1 blocks both sightClear and canSee
   p1.pos = [1.5, 0, 4.0];
   assert(cornerSim.canSee(p0, p1), 'canSee returns true on open sightline');
   cornerSim.state.smokes.push({ id: 1, pos: [0.75, 1.0, 0.0], radius: 2.5, until: 999 });
@@ -164,7 +163,6 @@ assert(_foPenRule('metal', 2, 0.75) !== null && _foPenRule('metal', 2, 0.75).max
 }
 
 {
-  // Hairline 1cm seam between two solid walls (gap y in [1.175, 1.185], height = 0.01m)
   const seamSim = makeSimFromMap(makeBoxMesh([
     { min: [-4, 0, -0.1], max: [4, 1.175, 0.1], surface: 'concrete', flags: 0 },
     { min: [-4, 1.185, -0.1], max: [4, 3.0, 0.1], surface: 'concrete', flags: 0 },
@@ -176,7 +174,6 @@ assert(_foPenRule('metal', 2, 0.75) !== null && _foPenRule('metal', 2, 0.75).max
 }
 
 {
-  // Hairline 1cm vertical slit between two solid walls (gap x in [-0.005, 0.005])
   const vSeamSim = makeSimFromMap(makeBoxMesh([
     { min: [-4, 0, -0.1], max: [-0.005, 3.0, 0.1], surface: 'concrete', flags: 0 },
     { min: [0.005, 0, -0.1], max: [4, 3.0, 0.1], surface: 'concrete', flags: 0 },
@@ -189,7 +186,6 @@ assert(_foPenRule('metal', 2, 0.75) !== null && _foPenRule('metal', 2, 0.75).max
 }
 
 {
-  // Playable 20cm vertical doorway/window opening (gap x in [-0.10, 0.10])
   const winSim = makeSimFromMap(makeBoxMesh([
     { min: [-4, 0, -0.1], max: [-0.10, 3.0, 0.1], surface: 'concrete', flags: 0 },
     { min: [0.10, 0, -0.1], max: [4, 3.0, 0.1], surface: 'concrete', flags: 0 },
@@ -201,14 +197,12 @@ assert(_foPenRule('metal', 2, 0.75) !== null && _foPenRule('metal', 2, 0.75).max
 }
 
 {
-  // Glass wall should NOT count as visual cover in Ih()
   const glassSim = makeSimFromMap(makeBoxMesh([
     { min: [-4, 0, -0.05], max: [4, 3.0, 0.05], surface: 'glass', flags: 2 },
   ]));
   assert(!Ih(glassSim.world, [0, 0, 3], [0, 1.62, -3]), 'Ih() does not treat transparent glass as visual cover');
 }
 
-// 4. Live 4-Map Simulation Invariant Audit (depot, patio, range, skyline)
 for (const mapId of ['depot', 'patio', 'range', 'skyline']) {
   const sim = makeSimFromMap(loadMap(mapId), 42);
   const bots = IT(sim, { botIds: [0, 1], difficulty: ['hard', 'hard'], seed: 42 });

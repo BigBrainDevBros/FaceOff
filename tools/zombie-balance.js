@@ -1,17 +1,20 @@
 #!/usr/bin/env node
-// Balance simulation: scripted players (tools/zbot.js) of a given skill play full
-// zombie runs; prints the wave reached, money curve, guns owned and mods per run and
-// a summary per skill / per mod.
-//   node tools/zombie-balance.js [--map range] [--skills low,mid,high] [--seeds 12]
-//        [--perk random|<mod id>] [--json out.json] [--ci] [--verbose]
-// --ci runs a small fixed set and fails when the targets of the design document are
-// clearly missed (mid skill median wave outside 6-13, high skill never past wave 10).
+/** @module tools/zombie-balance.js — Zombie Balance module. */
+
+// --- Constants & State ---
 const H = require('./zsim.js'), { makeBot } = require('./zbot.js');
+
+// --- Internal Helpers ---
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, has = (n) => args.includes(n);
+
+// --- Constants & State ---
 const env = H.load({ game: opt('--game'), maps: opt('--maps') });
 const { Z } = env;
-// --set path=json (repeatable) overrides config values for tuning experiments, e.g. --set waves.bossWaves=[]
+
+// --- Module Execution ---
 args.forEach((a, i) => { if (a !== '--set') return; const [k, v] = args[i + 1].split('='); const ks = k.split('.'); let o = Z.cfg; while (ks.length > 1) o = o[ks.shift()]; o[ks[0]] = JSON.parse(v); });
+
+// --- Constants & State ---
 const CI = has('--ci');
 const map = opt('--map', CI ? 'train' : 'range');
 const skills = opt('--skills', CI ? 'mid,high' : 'low,mid,high').split(',');
@@ -20,6 +23,7 @@ const perkArg = opt('--perk', 'random');
 const maxWave = +opt('--max-wave', 15);
 const verbose = has('--verbose');
 
+// --- Internal Helpers ---
 function runOne(skill, seed, perk) {
   const { sim } = env.create({ map, seed });
   const st = sim.state;
@@ -33,7 +37,6 @@ function runOne(skill, seed, perk) {
     waves.push({ w: e.wave, secs: Math.round(e.secs), money: p.money, hp: p.hp, gun: p.inv.primary || p.inv.secondary });
   });
   if (perk !== 'random') {
-    // force the tested mod at the first station if it is not offered
     sim.events.on('zombie:station', () => { const s = st.zm.station; if (s && s.options.indexOf(perk) < 0 && st.zm.pl[0].perks.indexOf(perk) < 0) s.options[0] = perk; });
   }
   let lastHit = null; sim.events.on('player:damage', (e) => { lastHit = e.weapon; });
@@ -52,8 +55,12 @@ function runOne(skill, seed, perk) {
 }
 
 const median = (a) => { const s = a.slice().sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; };
+
+// --- Constants & State ---
 const all = [];
 const t0 = Date.now();
+
+// --- Module Execution ---
 for (const skill of skills) {
   const rs = [];
   for (let s = 1; s <= nSeeds; s++) {

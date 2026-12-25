@@ -1,8 +1,6 @@
 #!/usr/bin/env node
-// Sim cost of N zombies on the train (no rendering): for each N, a wave with exactly
-// N zombies chasing a player who stands in the armory car; reports ms per tick.
-// The browser part (render + sim) is ?zbench=N in the game.
-//   node tools/zombie-bench.js [--game ...] [--counts 50,100,150,200] [--secs 10]
+/** @module tools/zombie-bench.js — Zombie Bench module. */
+
 const H = require('./zsim.js');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const env = H.load({ game: opt('--game') });
