@@ -28,7 +28,7 @@ function boxes(layer) {
   for (const el of layer.querySelectorAll('input, select, canvas')) { if (!shown(el)) continue; const c = clipped(el, el.getBoundingClientRect()); if (c) out.push({ el, name: el.tagName + ':' + (el.dataset.set || el.dataset.field || el.dataset.preview || ''), r: c }); }
   return out;
 }
-// intended overlaps: settings rows scroll under the pinned crosshair preview; a refund button may sit on its own card's empty corner, not on its text
+// intended overlap: settings rows scroll under the pinned crosshair preview
 const floats = (a, b) => !!a.el.closest('.fxm-preview') && !!b.el.closest('.fxm-rows') && !b.el.closest('.fxm-preview');
 function check(label) {
   const found = [], layers = [...ui.querySelectorAll('.fxm > div, .fxb')].filter((l) => getComputedStyle(l).display !== 'none');
