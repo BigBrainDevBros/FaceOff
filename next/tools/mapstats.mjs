@@ -74,7 +74,7 @@ if (!isMainThread && workerData && workerData.mapstats) { const { id, jobs } = w
 else if (process.argv[1] && process.argv[1].endsWith('mapstats.mjs')) {
   const named = process.argv.slice(2).filter((a, i, l) => MAPS[a] && l[i - 1] !== '--picture'), matches = +arg('matches', 24), level = +arg('level', 2), duo = flag('duo'), pct = (v) => `${(100 * v).toFixed(1)} %`;
   for (const id of named.length ? named : Object.keys(MAPS)) {
-    const map = MAPS[id], s = sightStats(map), cores = Math.min(os.cpus().length, matches || 1), jobs = Array.from({ length: matches }, (_, i) => ({ seed: 5000 + i * 17, level, duo }));
+    const map = MAPS[id], s = sightStats(map), cores = Math.min(os.cpus().length, matches || 1), jobs = Array.from({ length: matches }, (_, i) => ({ seed: +arg('seed', 5000) + i * 17, level, duo }));
     console.log(`\n${id}: ${map.brushes.length} brushes, ${s.spots.length} spots, ${s.area} million square units`);
     console.log(`  sight: median ${s.median}, 90 % ${s.p90}, 99 % ${s.p99}, longest ${s.longest.d} (${s.longest.from} to ${s.longest.to}); spots with a line over 1500: ${pct(s.long)}; two random spots see each other: ${pct(s.seen)}`);
     console.log(`  no cover within 170: ${pct(s.bare)}, worst [x, z, distance]: ${JSON.stringify(s.holes)}`);
