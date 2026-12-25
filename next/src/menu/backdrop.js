@@ -1,5 +1,5 @@
 // The picture behind the home pages, the room and the loading page: the chosen map as a small model with the players on it. Drawn once per
-// map, team size and window size, away from the click that asked for it, and kept.
+// map, team size and window size, away from the click that asked for it, and kept. It is drawn larger than shown: the browser shrinks it, which smooths the edges.
 import { dioramaPicture } from '../ui/diorama.js';
 
 export function createBackdrop() {
@@ -22,7 +22,7 @@ export function createBackdrop() {
     el: box,
     show(map, figures) {
       const W = box.clientWidth, H = box.clientHeight; if (!map || !W || !H) return;
-      const k = Math.min(1, 1500 / W), w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k)), key = `${map.id}|${figures}|${w}x${h}`;
+      const k = Math.min(1.8, 2600 / W), w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k)), key = `${map.id}|${figures}|${w}x${h}`;
       if (key === shown) return;
       shown = key; clearTimeout(timer);
       if (kept.has(key)) { put(kept.get(key)); return; }

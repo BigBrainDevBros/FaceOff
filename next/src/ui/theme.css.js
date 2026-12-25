@@ -43,7 +43,7 @@ export const THEME_CSS = `
 --fx-r:2px;--fx-shadow:0 12px 40px rgba(0,0,0,.45);--fx-fast:.12s;--fx-ease:cubic-bezier(.2,.7,.2,1)}
 .fx-root,.fx-root *{box-sizing:border-box}
 .fx-root{font:400 var(--fx-t2)/1.45 var(--fx-font);color:var(--fx-text);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
-.fx-root button,.fx-root input,.fx-root select,.fx-root textarea{font:inherit;color:inherit;letter-spacing:inherit}
+:where(.fx-root) :is(button,input,select,textarea){font:inherit;color:inherit;letter-spacing:inherit}
 .fx-root button{cursor:pointer}.fx-root [disabled]{cursor:not-allowed}
 .fx-root :focus{outline:none}.fx-root :focus-visible{outline:2px solid var(--fx-accent);outline-offset:2px}
 .fx-screen{position:absolute;inset:0;background:var(--fx-bg);overflow:hidden}

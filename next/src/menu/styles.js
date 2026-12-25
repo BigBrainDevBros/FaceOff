@@ -8,7 +8,7 @@ const CSS = `
 .fxm-pages{position:absolute;inset:0}.fxm-page{position:absolute;inset:0;overflow:hidden;background:radial-gradient(120% 90% at 50% 45%,rgba(7,10,18,.72),rgba(7,10,18,.93))}
 .fxm.is-scene .fxm-page{background:none}
 .fxm-back{position:absolute;inset:0;overflow:hidden;background:linear-gradient(115deg,#070a12 20%,#101a33 78%,#0c1428);display:none}.fxm.is-scene .fxm-back{display:block}
-.fxm-stage{position:absolute;inset:-2% -20% -2% 16%;transition:transform .5s var(--fx-ease)}
+.fxm-stage{position:absolute;inset:-3% -22% 3% 20%;transition:transform .5s var(--fx-ease)}
 .fxm-stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s}.fxm-stage canvas.is-on{opacity:1}
 .fxm-dusk{position:absolute;inset:0;background:linear-gradient(90deg,#070a12 0,rgba(7,10,18,.96) 24%,rgba(7,10,18,.42) 52%,rgba(7,10,18,0) 74%),linear-gradient(0deg,rgba(7,10,18,.92) 0,rgba(7,10,18,0) 24%);transition:background-color .25s}
 .fxm[data-page=loadout] .fxm-dusk,.fxm[data-page=profile] .fxm-dusk,.fxm[data-page=settings] .fxm-dusk,.fxm[data-page=about] .fxm-dusk,.fxm[data-page=ask] .fxm-dusk{background-color:rgba(7,10,18,.86)}
@@ -37,7 +37,7 @@ const CSS = `
 .fxm-brand{margin:0;font-weight:900;font-size:clamp([56],17cqh,[132]);line-height:1;letter-spacing:.02em;white-space:nowrap;color:var(--fx-text);-webkit-text-stroke:.022em currentColor;text-shadow:.028em .028em 0 #3d9bff,.056em .056em 0 #ff5a4a}
 .fxm[data-lang=en] .fxm-brand{font-size:clamp([48],14cqh,[104]);letter-spacing:-.02em}
 .fxm-under{display:flex;align-items:center;gap:[14];margin:[14] 0 [26];font-weight:700;font-size:[13];letter-spacing:.42em;color:var(--fx-dim)}.fxm-under::after{content:"";height:3px;width:[64];background:var(--fx-accent)}
-.fxm-setup{display:flex;align-items:center;gap:[8] [18];flex-wrap:wrap;min-height:[52];margin-bottom:[12]}
+.fxm-setup{display:flex;align-items:center;gap:[8] [18];flex-wrap:wrap;min-height:[60];margin-bottom:[10]}
 .fxm-vs{display:inline-flex;padding:0;border:1px solid var(--fx-line-2);border-radius:var(--fx-r);background:rgba(7,10,18,.5);overflow:hidden}
 .fxm-vs>span{display:flex;align-items:center;gap:[7];height:[34];padding:0 [12];font-weight:700;color:var(--fx-faint);transition:background var(--fx-fast),color var(--fx-fast)}.fxm-vs>span.is-on{background:rgba(61,155,255,.24);color:var(--fx-text)}.fxm-vs:hover>span{color:var(--fx-text)}
 .fxm-level{display:inline-flex;align-items:center;gap:[9];min-height:[36];color:var(--fx-dim);cursor:pointer}.fxm-level>.fx-ico{font-size:[16]}.fxm-level:hover{color:var(--fx-text)}

@@ -14,7 +14,7 @@ export function arsenalHtml(app, state) {
   const cards = items.map((id) => `<button type="button" class="${cls('fxm-card', id === sel && 'is-on')}" data-act="gun" data-id="${id}" data-f="gun-${id}" aria-pressed="${id === sel}">${weaponIcon(id)}<span class="fxm-pair"><span>${esc(nameOf(id))}</span><b class="fx-num fxm-gold">$${price(id)}</b></span></button>`).join('');
   const about = aboutItem(sel);
   return `<div class="fxm-arsenal"><nav class="fxm-nav">${nav}</nav>
-    <section class="fxm-show">${weaponIcon(sel)}<div class="fxm-pair"><h3 class="fxm-big">${esc(nameOf(sel))}</h3>${sideChip(sel)}<b class="fx-num fxm-gold">$${price(sel)}</b></div>
+    <section class="fxm-show">${weaponIcon(sel, true)}<div class="fxm-pair"><h3 class="fxm-big">${esc(nameOf(sel))}</h3>${sideChip(sel)}<b class="fx-num fxm-gold">$${price(sel)}</b></div>
       ${about ? `<p class="fx-dim">${esc(about)}</p>` : ''}<div class="fxm-bars">${statBars(sel, app.settings.get('profile'))}</div>
       ${WEAPONS[sel] ? `<span class="fxm-wait" title="${esc(t('每次击倒的奖励', 'Reward per kill'))}">${ico('skull')}<b class="fx-num">+$${killReward(sel)}</b></span>` : ''}</section>
     <div class="fxm-cards">${cards}</div></div>`;

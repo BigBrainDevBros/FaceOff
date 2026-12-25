@@ -43,7 +43,7 @@ export const sideChip = (id) => {
 };
 
 // The HUD's helper draws the model icon when there is one and a line silhouette until then.
-export const weaponIcon = (id) => `<span class="fxm-gun">${id === 'armor' || id === 'helmet' ? icon(id) : gunPicture(id)}</span>`;
+export const weaponIcon = (id, big) => `<span class="fxm-gun">${id === 'armor' || id === 'helmet' ? icon(id) : gunPicture(id, big)}</span>`;
 export { onIcons };
 
 /** The groups that have something in them. */
