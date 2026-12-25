@@ -17,7 +17,7 @@ here is made for this project, or is CC0 and listed in `credits.md`.
 - Only edit files you own (table below). Need something elsewhere? Work around it and write the request in your final
   report. Shared contract files (this file, `src/app.js`, `src/i18n.js`, `src/shared.js`) belong to the lead.
 - Performance target: 60 fps at 1080p on integrated graphics at "medium"; bundle <= 6 MB; first load < 5 s.
-- The machine has 2 cores and 8 agents. Run browser checks only through `node tools/shot.mjs` (it takes a lock),
+- Run browser checks only through `node tools/shot.mjs` (it takes a lock),
   few and short. No long busy loops. Kill only processes you started. Do not run git commands that write.
 
 ## Units and axes
@@ -39,11 +39,11 @@ stats: { kills, deaths, assists, damage, headshots, mvps }, scope (0,1,2), lastC
 addPlayer(opt), removePlayer(id), step(cmdsById), snapshot(), restore(s) }. `step` clears `events` first.
 `sim.rules.state` = { phase: 'warmup'|'freeze'|'live'|'end'|'over', until, round, score:[a,b], lossStreak:[a,b], winner, reason, wait, zone, marked }.
 
-`profile` = 'casual' (default; first shot exact, reduced random spray, recoil about 60 %, crosshair follows recoil) or
+`profile` = 'casual' (default; first shot exact, reduced random spray, recoil about 70 %, crosshair follows recoil) or
 'competitive' (values close to public CS2 numbers).
 
 ### Events (sim.events, all JSON; the same objects reach fx, audio, hud, viewmodel, characters)
-{ t:'shot', id, weapon, from[3], dir[3], shotIndex, seq, impacts:[{ pos[3], n[3], mat, exit:bool, player:id|0 }], end[3], silenced }
+{ t:'shot', id, weapon, from[3], dir[3], shotIndex, seq, impacts:[{ pos[3], n[3], mat, exit:bool, player:id|0 }], end[3], silenced, pellets? (shotguns: how many, `impacts` holds all of them) }
 { t:'dryfire', id } { t:'reload', id, weapon, dur } { t:'draw', id, weapon, dur } { t:'scope', id, level } { t:'swing', id, heavy, hit:'none'|'world'|'player', pos }
 { t:'hurt', id, by, weapon, dmg, armorDmg, hp, group:'head'|'chest'|'stomach'|'arm'|'leg', pos[3], dir[3], kill:bool, wall:bool }
 { t:'death', id, by, weapon, head, wall, pos[3], dir[3], assist }
@@ -54,11 +54,13 @@ addPlayer(opt), removePlayer(id), step(cmdsById), snapshot(), restore(s) }. `ste
 Later additions: { t:'pin', id, kind } { t:'reloadcancel', id } { t:'net', state, left } { t:'sideswap' }; roundend/matchend carry mvp; `hurt` also armored, dist, smoke, blind, noscope, air, back;
 a helmet hit is group 'head' with armored. The local player's own events carry seq. `Cmd` may carry fireYaw, firePitch (aim at the click), tick, last, cycle.
 `Player` also: tagMul, blind (seconds), move.stepOffset, face; a remote player with `hidden: true` is not known to this client.
-Session: eye(), status, on('status'|'peer'|'lost'|'ident'), chat(text), code, link, peer, net, ident, paused (local matches only).
+Session: the whole shape is the comment at the top of `src/net/session.js`; see also "Online" below.
 
 ### MapDef (`src/maps/<id>.js`, default export)
 { id, name:{zh,en}, brushes:[Brush], props:[{ kind, pos, yaw, scale, solid? }], spawns:[[{pos,yaw}...],[...]], sky, sun:{dir,color,intensity}, lights:[...],
-nav:{ nodes:[[x,y,z]...], links:[[a,b,'walk'|'jump'|'drop']...] }, callouts:[{name:{zh,en},min,max}], bounds:{min,max}, cover:[...] }
+nav:{ nodes:[[x,y,z]...], links:[[a,b,'walk'|'jump'|'drop']...] }, callouts:[{name:{zh,en},min,max}], bounds:{min,max}, cover:[...],
+  zones:[{ id, name, min, max }] (three each), routes:[...] (the ways between the spawns, for tests and tools), look (sky, clouds, hills, fog: `src/render/look.js`), twin:'mirror'|'turn' (how one half becomes the other), navSpacing }
+Maps: yard (container port), kiln (brickworks at dusk), snowline (cable car station). `kit.js` has the parts, `<id>.nav.js` is generated: run `node tools/navgen.mjs <id>` after every change to a map.
 Brush { type:'box', min, max, mat, pen? } | { type:'ramp', min, max, dir:'+x'|'-x'|'+z'|'-z' (up towards), mat } | { type:'convex', planes:[[nx,ny,nz,d]], verts, mat }
 flags: clip:true (players only, invisible), noshoot... `mat` is a key of `MATERIALS` in shared.js (sound, penetration, decal, texture).
 
@@ -77,16 +79,19 @@ remotes: Map id -> interpolated { ...Player fields } , ping, fps, profile, sessi
 | src/sim/hitboxes.js | hitboxesFor(playerPose) -> [{group,a,b,r}] capsules | gunplay |
 | src/sim/grenades.js | grenadeStep(sim), throwGrenade | gunplay |
 | src/fx/** | createFx(renderer, world) | gunplay |
-| src/match/** | createMatch(session, parts): one running match on this screen (events, camera, spectating, marks); createSpectate, aimPoint, createCover | lead |
+| src/match/** | createMatch(session, parts): one running match on this screen (events, camera, spectating, marks); createSpectate, aimPoint | lead |
 | src/sim/spot.js | sees(sim, p, q), spotStep(sim): what a team knows | lead |
 | src/view/camera.js | createCameraFeel(): recoil view, landing dip, shake, fov, scope sway | gunplay |
 | src/sim/world.js, movement.js, sim.js, rng.js | see above; moveStep(world,p,cmd,maxSpeed,dt,events) | movement+net |
 | src/net/** | createHostSession, createGuestSession, createLocalSession, prediction, interpolation, lag compensation | movement+net |
 | src/client/input.js | createInput(canvas, settings) -> { sample(): Cmd parts, locked, on } | movement+net |
-| src/viewmodel/** | createViewmodel(renderer), createCharacter(renderer, team), weapon model builders `buildWeapon(id)` (also used for icons) | models |
-| src/maps/**, src/render/** | map, createRenderer(canvas, settings), buildMapView(mapDef, renderer), materials, sky, post | map |
-| src/hud/**, src/audio/**, src/ui/theme.css.js, src/ui/icons.js | createHud(root), createAudio(settings) | ui+audio |
-| src/menu/**, src/sim/rules.js, src/sim/economy.js, src/settings.js | createMenu(root, app), createBuyMenu(root, app), settings pages, createRules(sim) | menu+rules |
+| src/viewmodel/** | createViewmodel(renderer), createCharacter(renderer, team), weapon model builders `buildWeapon(id)` (also used for icons). `kit.js`: parts every gun is made of; `weapons.js`, `arsenal.js`: one function per gun | models |
+| src/maps/**, src/render/** | map, createRenderer(canvas, settings), buildMapView(mapDef, renderer), materials, sky, post. `mapgeo.js`: map to merged geometry in chunks (hidden ones are not drawn); `scenery.js`: big props; `look.js`: sky and fog per map | map |
+| src/hud/** | createHud(root); `model.js` is its logic without DOM, `radar`, `markers`, `board`, `crosshair`, `weaponicon` one part of the screen each | ui+audio |
+| src/ui/** | `theme.css.js` design system, `icons.js` line icons, `raster.js` + `diorama.js` the map as a small model | ui+audio |
+| src/audio/** | createAudio(settings) | ui+audio |
+| src/menu/** | createMenu(root, app) -> { show, hide, loading(on), page, ... }, createBuyMenu(root, app). One page at a time; `backstack.js` is the only way back (Esc, Back, side button). Pages: `homeview`, `matchview` (room, pause, result), `arsenalview`, `accountview`, `settingsview` | menu+rules |
+| src/sim/rules.js, src/sim/economy.js, src/settings.js | createRules(sim), prices and loss bonus, the settings schema | menu+rules |
 | src/account/**, src/bot/** | createAccount(), createProgress(account), createBot(sim, id, level) | account+bots |
 | test/**, tools/**, index.html template | tests, build, shot, perf budget, ci | tests |
 
@@ -99,13 +104,20 @@ remotes: Map id -> interpolated { ...Player fields } , ping, fps, profile, sessi
 - **Seats.** Bots and people are the same Player. `sim.takeSeat(id, { name })` puts a person in a bot's place, `sim.leaveSeat(id, { name })` a bot in a person's; gun, money and score stay. `createSim({ wait: true })` holds the warm-up until `rules.begin()` (the lobby).
 - **Team play.** `rules.buy(p, 'gift:<gun>')` buys for a mate, `rules.mark(p, pos)` shows them a place, hits on a mate count `config.friendlyFire`. `spot` events carry what one mate sees to the other; radar and bots use only those.
 
+## Online (`src/net`)
+- Peer to peer: the host runs the only sim, guests send commands and predict their own player. `host.js` and `guest.js` are the two ends, `room.js` seats and coming back, `protocol.js` and `codec.js` the messages, `clock.js` and `interp.js` smoothness, `transport.*.js` the wire (PeerJS; tabs and memory for tests).
+- The host rewinds the others by at most 200 ms for a hit (`rewind`). It sends a guest only what the guest's team may know (`fog.js`).
+- **Fair play.** The host checks commands (speed, rate, aim packets), guests check the host (`watch.js`). `session.fair.level` 2 = the match is played on but does not count for rank or stats (`ctx.invalid` in progress.js).
+- **Losing the line.** A seat is kept for a player who drops, a bot plays it meanwhile; `lastRoom()` finds the match again after a page reload. `session.net.quality` 0 fine, 1 uneven, 2 bad.
+- Without a relay some home networks cannot reach each other. `opt.ice` takes TURN servers; none is set.
+
 ## Bots (`src/bot`)
 `createCrew(sim, { level })` fills the seats and gives one command per bot and tick; sessions use nothing else. One bot (`bot.js`) is a chain of small parts that share a memory `B` and the action of this tick `A`:
 `senses` (what it sees and hears), `places` (where to stand), `travel` (paths), `fight` (aim, spray, peek), `quiet` (what to do with nobody in sight), `nades`, `hands` (weapon and reload); `aim`, `buy` and `levels` are plain functions and numbers.
 `team.js` is the plan of one side: together, split over two routes or alone, then tasks (set up, take, cover, help, look at a mark). Mates tell each other what they see after a short delay that depends on the level. A bot knows nothing a person in its place would not.
 
 ## Tests and tools
-`npm test`; `node tools/soak.mjs --rules duo --maps <file> --seconds 60` plays bots against bots and checks every event and state; `tools/smoke.mjs` and `tools/shot.mjs` need a browser and skip without one. `?auto=<level>&rules=duo&map=<id>` starts a bot match without a mouse.
+`npm test` (needs `npm ci`; build, contract, models and mapgeo use the packages, everything else runs on bare Node 22.15 or newer); `node tools/soak.mjs --rules duo --maps <file> --seconds 60` plays bots against bots and checks every event and state; `node tools/mapstats.mjs` measures who wins a map and when the sides meet, `node tools/drawstats.mjs` triangles and draw calls; `tools/smoke.mjs` and `tools/shot.mjs` need a browser and skip without one. `?auto=<level>&rules=duo&map=<id>` starts a bot match without a mouse.
 
 ## Look
 Realistic, matte, slightly desaturated daylight; clean tactical UI: dark translucent panels, thin type, one accent (warm sand `#e3b341`), team A blue-grey `#7fa8d6`, team B ochre `#d9a441`.
