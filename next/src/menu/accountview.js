@@ -28,40 +28,38 @@ export function progressData(app) {
   return { ...p, shells, xp, level: 1 + Math.floor(xp / XP_PER_LEVEL), xpInto: xp % XP_PER_LEVEL };
 }
 export const shellText = (p) => (p.shells == null ? '—' : num(p.shells));
-export const xpBar = (p) => `<div class="fx-col"><div class="fx-bar"><i style="--v:${(p.xpInto / XP_PER_LEVEL).toFixed(3)}"></i></div><span class="fx-over fx-num">${p.xpInto} / ${XP_PER_LEVEL} XP</span></div>`;
+export const avatar = (name) => `<span class="fxm-avatar">${name ? esc([...name][0]) : ico('user')}</span>`;
+export const xpBar = (p) => `<div class="fxm-xp" title="${p.xpInto} / ${XP_PER_LEVEL} XP"><b class="fxm-lv fx-num">${p.level}</b><div class="fx-bar"><i style="--v:${(p.xpInto / XP_PER_LEVEL).toFixed(3)}"></i></div><b class="fxm-lv fx-num is-next">${p.level + 1}</b></div>`;
 
 export function profileHtml(app, form) {
   const a = accountState(app);
-  if (!a.signedIn) return `<div class="fx-panel fxm-fill">${signInForm(app, form, false)}</div>`;
+  if (!a.signedIn) return signInForm(app, form);
   const p = progressData(app), games = p.games || 0;
   const pct = (v) => `${Math.round((v || 0) * 100)}%`;
   const stats = [
-    [t('段位分', 'Rating'), p.rating ? (p.provisional ? t('定级中', 'Placing') : num(p.rating.r)) : '—'],
-    [t('场次', 'Matches'), num(games)], [t('胜率', 'Win rate'), games ? pct(p.winRate) : '—'], [t('击倒', 'Eliminations'), num(p.kills || 0)],
-    [t('击倒 / 阵亡', 'K / D'), (p.kd || 0).toFixed(2)], [t('爆头率', 'Headshot rate'), pct(p.hsRate)], [t('总伤害', 'Damage'), num(p.dmg || 0)],
-  ].map(([k, v]) => `<div class="fxm-stat"><span class="fx-over">${esc(k)}</span><b class="fx-num">${esc(v)}</b></div>`).join('');
-  const history = (p.history || []).slice(-8).reverse().map((h) => `<tr><td><span class="fx-chip ${h.w > 0 ? 'is-good' : h.w < 0 ? '' : 'is-bad'}">${esc(h.w > 0 ? t('胜', 'Win') : h.w < 0 ? t('平', 'Draw') : t('负', 'Loss'))}</span></td><td class="fx-num">${h.s ? `${h.s[0]} : ${h.s[1]}` : ''}</td><td class="fx-num">${h.k} / ${h.d}</td><td>${esc(h.bot ? t('人机', 'Bot') : t('联机', 'Online'))}</td></tr>`).join('');
-  return `<div class="fx-panel"><div class="fx-row fx-gap4 fx-between"><div class="fx-row fx-gap4"><span class="fxm-avatar">${esc([...a.name][0] || '?')}</span>
-      <div class="fx-col"><h2 class="fx-h2 fxm-name">${esc(a.name)}</h2><span class="fx-dim fx-num">${esc(t('等级 {n}', 'Level {n}', { n: p.level }))} · ${esc(t('贝壳 {n}', '{n} shells', { n: shellText(p) }))}</span></div></div>
-      <button type="button" class="fx-btn is-sm" data-act="signout" data-f="signout">${ico('exit')}${esc(t('退出登录', 'Sign out'))}</button></div>
-    <div style="margin-top:var(--fx-s4)">${xpBar(p)}</div></div>
-    <div class="fx-panel"><h3 class="fx-h3">${esc(t('战绩', 'Record'))}</h3><div class="fxm-stats" style="margin-top:var(--fx-s3)">${stats}</div></div>
-    <div class="fx-panel fxm-fill"><h3 class="fx-h3">${esc(t('最近对局', 'Recent matches'))}</h3>${history ? `<table class="fx-table"><tr><th>${esc(t('结果', 'Result'))}</th><th class="fx-num">${esc(t('比分', 'Score'))}</th><th class="fx-num">${esc(t('击倒/阵亡', 'K / D'))}</th><th>${esc(t('类型', 'Type'))}</th></tr>${history}</table>`
-    : `<p class="fx-dim">${esc(t('还没有记录，打一场再回来看', 'No matches yet'))}</p>`}</div>`;
+    ['trophy', t('段位分', 'Rating'), p.rating ? (p.provisional ? t('定级中', 'Placing') : num(p.rating.r)) : '—'],
+    ['flag', t('场次', 'Matches'), num(games)], ['chart', t('胜率', 'Win rate'), games ? pct(p.winRate) : '—'], ['skull', t('击倒 / 阵亡', 'K / D'), (p.kd || 0).toFixed(2)],
+    ['headshot', t('爆头率', 'Headshots'), pct(p.hsRate)], ['money', t('贝壳', 'Shells'), shellText(p)],
+  ].map(([i, k, v]) => `<div class="fxm-stat">${ico(i)}<b class="fx-num">${esc(v)}</b><span class="fx-over">${esc(k)}</span></div>`).join('');
+  const history = (p.history || []).slice(-10).reverse().map((h) => {
+    const word = h.w > 0 ? t('胜', 'Win') : h.w < 0 ? t('平', 'Draw') : t('负', 'Loss');
+    return `<li class="${h.w > 0 ? 'is-won' : h.w < 0 ? '' : 'is-lost'}" title="${esc(`${word} · ${h.bot ? t('人机', 'Bots') : t('联机', 'Online')}`)}">${ico(h.bot ? 'bot' : 'users')}<b class="fx-num">${h.s ? `${h.s[0]}:${h.s[1]}` : word}</b><span class="fx-over fx-num">${h.k} / ${h.d}</span></li>`;
+  }).join('');
+  return `<div class="fxm-profile"><div class="fxm-whoami">${avatar(a.name)}<h2 class="fxm-big">${esc(a.name)}</h2></div>${xpBar(p)}
+    <div class="fxm-stats">${stats}</div>
+    ${history ? `<ul class="fxm-history" aria-label="${esc(t('最近对局', 'Recent matches'))}">${history}</ul>` : `<p class="fx-dim">${esc(t('还没有记录，打一场再回来看', 'No matches yet'))}</p>`}</div>`;
 }
 
-// form = { mode: 'in' | 'up', name, pass, error, busy }
-export function signInForm(app, form, gate) {
-  const up = form.mode === 'up', a = accountState(app);
+// form = { mode: 'in' | 'up', name, pass, error, busy, intent }
+export function signInForm(app, form) {
+  const up = form.mode === 'up', a = accountState(app), why = form.intent === 'host' || form.intent === 'join' ? t('联机需要账号', 'Online play needs an account') : '';
   return `<form class="fxm-form" data-form="auth" autocomplete="on">
-    <h2 class="fx-h2">${esc(up ? t('注册账号', 'Create an account') : t('登录', 'Sign in'))}</h2>
     <div class="fx-seg"><button type="button" data-act="authmode" data-id="in" data-f="auth-in" class="${cls(!up && 'is-on')}">${esc(t('登录', 'Sign in'))}</button><button type="button" data-act="authmode" data-id="up" data-f="auth-up" class="${cls(up && 'is-on')}">${esc(t('注册', 'Register'))}</button></div>
-    ${gate ? `<span class="fx-hint">${esc(t('开房间、进房间和保存进度都需要账号。', 'Rooms and saved progress need an account.'))}</span>` : ''}
-    <label class="fx-col"><span class="fx-over">${esc(t('名字', 'Name'))}</span><input class="fx-input" data-field="name" data-f="auth-name" autocomplete="username" maxlength="16" required value="${esc(form.name)}"></label>
-    <label class="fx-col"><span class="fx-over">${esc(t('密码', 'Password'))}</span><input class="fx-input" type="password" data-field="pass" data-f="auth-pass" autocomplete="${up ? 'new-password' : 'current-password'}" maxlength="72" minlength="6" required value="${esc(form.pass)}"></label>
-    <div class="fxm-err" role="alert">${esc(form.error || (a.offline ? t('账号服务器连不上。人机对战仍可玩，但不保存进度。', 'The account server is unreachable. Bot matches still work, unsaved.') : ''))}</div>
-    ${gate && a.offline && form.intent === 'bots' ? `<button type="button" class="fx-btn is-block" data-act="unsaved" data-f="auth-unsaved">${esc(t('不保存进度，直接打人机', 'Play bots without saving'))}</button>` : ''}
-    <div class="fxm-btns">${gate ? `<button type="button" class="fx-btn is-ghost" data-act="close" data-f="auth-cancel">${esc(t('取消', 'Cancel'))}</button>` : ''}<button type="submit" class="fx-btn is-primary" data-f="auth-go" ${form.busy ? 'disabled' : ''}>${form.busy ? '<span class="fx-spin"></span>' : ''}${esc(up ? t('注册并登录', 'Register') : t('登录', 'Sign in'))}</button></div>
+    <label class="fxm-infield" title="${esc(t('名字', 'Name'))}">${ico('user')}<input data-field="name" data-f="auth-name" data-auto="1" autocomplete="username" maxlength="24" required placeholder="${esc(t('名字', 'Name'))}" aria-label="${esc(t('名字', 'Name'))}" value="${esc(form.name)}"></label>
+    <label class="fxm-infield" title="${esc(t('密码', 'Password'))}">${ico('lock')}<input type="password" data-field="pass" data-f="auth-pass" autocomplete="${up ? 'new-password' : 'current-password'}" maxlength="72" minlength="6" required placeholder="${esc(t('密码', 'Password'))}" aria-label="${esc(t('密码', 'Password'))}" value="${esc(form.pass)}"></label>
+    <div class="fxm-err" role="alert">${esc(form.error || (a.offline ? t('账号服务器连不上', 'The account server is unreachable') : why))}</div>
+    <button type="submit" class="fxm-go" data-f="auth-go" ${form.busy ? 'disabled' : ''}>${form.busy ? '<span class="fx-spin"></span>' : ico('enter')}<b>${esc(up ? t('注册', 'Register') : t('登录', 'Sign in'))}</b><span class="fxm-tri">${ico('play')}</span></button>
+    ${a.offline && form.intent === 'bots' ? `<button type="button" class="fx-btn is-ghost" data-act="unsaved" data-f="auth-unsaved">${esc(t('不保存，直接打', 'Play unsaved'))}</button>` : ''}
   </form>`;
 }
 

@@ -4,14 +4,14 @@ import { keyName, encodeCrosshair, decodeCrosshair, CROSSHAIR_COLORS } from '../
 import { drawCrosshair } from '../hud/crosshair.js';
 import { t, tt, esc, ico, cls } from './dom.js';
 
-const PAGE_ICON = { game: 'home', mouse: 'mouse', keys: 'keyboard', crosshair: 'crosshair', video: 'display', audio: 'sound', interface: 'settings' };
+const PAGE_ICON = { aim: 'mouse', keys: 'keyboard', crosshair: 'crosshair', video: 'display', audio: 'sound', interface: 'sliders' };
 const digits = (step) => (step < 0.1 ? 2 : step < 1 ? 1 : 0);
 const show = (f, v) => (f.percent ? `${Math.round(v * 100)}%` : (+v).toFixed(digits(f.step)));
 const fill = (f, v) => ((v - f.min) / (f.max - f.min)).toFixed(4);
 
 export function createSettingsView(app, { rerender, toast }) {
   const S = app.settings;
-  let page = 'game', listening = null, stop = null, importError = false, phase = 0;
+  let page = 'aim', listening = null, stop = null, importError = false, phase = 0;
 
   const field = (label, control, hint) => `<div class="fx-field"><span class="fx-label">${label}</span>${control}${hint ? `<span class="fx-hint">${hint}</span>` : ''}</div>`;
   function row(key, f) {
@@ -37,7 +37,7 @@ export function createSettingsView(app, { rerender, toast }) {
   function keys() {
     const b = S.get('binds'), clash = new Set(S.conflicts().flatMap(([, ids]) => ids));
     const rows = S.actions.map((a) => field(esc(tt(a.label)), `<button type="button" class="${cls('fx-key', listening === a.id && 'is-listen', clash.has(a.id) && 'is-clash')}" data-act="listen" data-id="${a.id}" data-f="bind-${a.id}">${listening === a.id ? esc(t('请按键…', 'Press a key…')) : esc(tt(keyName(b[a.id])))}</button>`)).join('');
-    return `<p class="fx-hint">${esc(t('点击按键框后按下新按键或鼠标键；Esc 取消，Delete 清除。已被占用的按键会从原来的动作上移走。', 'Click a key, then press a new key or mouse button. Esc cancels, Delete clears. A key already in use moves to the new action.'))}</p>
+    return `<p class="fx-hint">${esc(t('点一下，再按新的键。Esc 取消，Delete 清除。', 'Click, then press the new key. Esc cancels, Delete clears.'))}</p>
       ${clash.size ? `<p class="fxm-err">${esc(t('有按键重复绑定（红框）', 'Some keys are bound twice (red)'))}</p>` : ''}<div class="fxm-keys">${rows}</div>`;
   }
 
@@ -54,15 +54,15 @@ export function createSettingsView(app, { rerender, toast }) {
     if (page === 'keys') return keys();
     if (page === 'crosshair') return crosshair(S.schema.crosshair);
     const rows = Object.entries(S.schema).filter(([, f]) => f.page === page).map(([k, f]) => row(k, f)).join('');
-    return rows + (page === 'game' ? `<p class="fx-hint">${esc(t('手感模式在下一场对局开始时生效；联机时以房主为准。世界视野固定为 90。', 'The gunplay profile applies from the next match; online, the host decides. World FOV is fixed at 90.'))}</p>` : '');
+    return rows + (page === 'aim' ? `<p class="fx-hint">${esc(t('手感模式下一场生效；联机以房主为准。', 'The gunplay profile applies from the next match; online, the host decides.'))}</p>` : '');
   }
 
   function html() {
-    const nav = S.pages.map((p) => `<button type="button" class="${cls('fx-side-item', p.id === page && 'is-on')}" data-act="page" data-id="${p.id}" data-f="page-${p.id}">${ico(PAGE_ICON[p.id])}<span>${esc(tt(p.label))}</span></button>`).join('');
-    return `<div class="fxm-settings" data-lang="${getLang()}"><nav class="fx-side" data-scroll="setnav">${nav}</nav>
-      <div class="fx-panel"><div class="fxm-rows" data-scroll="rows-${page}">${body()}</div>
-      <div class="fx-panel-foot"><span class="fx-hint">${esc(t('设置自动保存在本机', 'Saved on this device automatically'))}</span><button type="button" class="fx-btn is-sm is-ghost" data-act="reset" data-f="reset">${esc(page === 'keys' ? t('恢复默认按键', 'Default keys') : t('恢复本页默认', 'Reset this page'))}</button></div></div></div>`;
+    const nav = S.pages.map((p) => `<button type="button" class="${cls('fxm-navbtn', p.id === page && 'is-on')}" data-act="page" data-id="${p.id}" data-f="page-${p.id}" title="${esc(tt(p.label))}" aria-label="${esc(tt(p.label))}" aria-current="${p.id === page}">${ico(PAGE_ICON[p.id])}</button>`).join('');
+    return `<div class="fxm-settings" data-lang="${getLang()}"><nav class="fxm-nav" data-scroll="setnav">${nav}</nav>
+      <div class="fxm-rows" data-scroll="rows-${page}"><h3>${esc(tt(S.pages.find((p) => p.id === page).label))}</h3>${body()}</div></div>`;
   }
+  const tools = () => { const l = page === 'keys' ? t('恢复默认按键', 'Default keys') : t('恢复本页默认', 'Reset this page'); return `<button type="button" class="fxm-ib" data-act="reset" data-f="reset" title="${esc(l)}" aria-label="${esc(l)}">${ico('refresh')}</button>`; };
 
   // ---- rebinding: the next key or mouse button anywhere goes to the chosen action ----
   function cancelListen() { if (stop) stop(); stop = null; listening = null; }
@@ -100,8 +100,8 @@ export function createSettingsView(app, { rerender, toast }) {
   }
 
   return {
-    html, draw, cancelListen,
-    get page() { return page; }, set page(p) { cancelListen(); page = p; importError = false; },
+    html, tools, draw, cancelListen,
+    get page() { return page; }, set page(p) { cancelListen(); if (S.pages.some((x) => x.id === p)) page = p; importError = false; },
     get listening() { return listening; },
     act(name, el, root) {
       if (name === 'page') { this.page = el.dataset.id; return true; }

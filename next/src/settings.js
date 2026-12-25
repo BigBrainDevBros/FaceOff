@@ -10,7 +10,7 @@ const select = (page, def, options, label, extra) => ({ type: 'select', page, de
 const opt = (value, zh, en, extra) => ({ value, label: L(zh, en), ...extra });
 
 export const PAGES = [
-  { id: 'game', label: L('游戏', 'Game') }, { id: 'mouse', label: L('鼠标', 'Mouse') }, { id: 'keys', label: L('按键', 'Keys') },
+  { id: 'aim', label: L('手感', 'Aim') }, { id: 'keys', label: L('按键', 'Keys') },
   { id: 'crosshair', label: L('准星', 'Crosshair') }, { id: 'video', label: L('画面', 'Video') }, { id: 'audio', label: L('声音', 'Audio') },
   { id: 'interface', label: L('界面', 'Interface') },
 ];
@@ -21,7 +21,7 @@ export const ACTIONS = [
   ['jump', 'Space', L('跳跃', 'Jump')], ['duck', 'ControlLeft', L('下蹲', 'Crouch')], ['walk', 'ShiftLeft', L('静步', 'Walk quietly')],
   ['fire', 'Mouse0', L('开火', 'Fire')], ['alt', 'Mouse2', L('开镜 / 重击', 'Scope / heavy attack')], ['reload', 'KeyR', L('换弹', 'Reload')], ['inspect', 'KeyF', L('检视武器', 'Inspect weapon')], ['use', 'KeyE', L('互动', 'Use')],
   ['primary', 'Digit1', L('主武器', 'Primary weapon')], ['secondary', 'Digit2', L('手枪', 'Pistol')], ['knife', 'Digit3', L('刀', 'Knife')], ['grenade', 'Digit4', L('投掷物', 'Grenade')], ['last', 'KeyQ', L('上一把武器', 'Last weapon')],
-  ['buy', 'KeyB', L('购买菜单', 'Buy menu')], ['scoreboard', 'Tab', L('计分板', 'Scoreboard')], ['chat', 'Enter', L('聊天', 'Chat')],
+  ['mark', 'Mouse1', L('给队友标记', 'Mark for teammates')], ['buy', 'KeyB', L('购买菜单', 'Buy menu')], ['scoreboard', 'Tab', L('计分板', 'Scoreboard')], ['chat', 'Enter', L('聊天', 'Chat')],
 ].map(([id, def, label]) => ({ id, def, label }));
 
 export const CROSSHAIR_STYLES = [opt('static', '静态', 'Static'), opt('dynamic', '动态', 'Dynamic'), opt('dot', '仅圆点', 'Dot only')];
@@ -41,15 +41,14 @@ const CROSSHAIR = {
 };
 
 export const SCHEMA = {
-  lang: select('game', 'zh', [opt('zh', '中文', 'Chinese'), opt('en', 'English', 'English')], L('语言', 'Language')),
-  profile: select('game', 'casual', [
+  profile: select('aim', 'casual', [
     opt('casual', '休闲', 'Casual', { hint: L('首发必准、散布更小、后坐力约六成，准星跟随后坐力', 'First shot exact, less random spread, about 60% recoil, crosshair follows recoil') }),
     opt('competitive', '竞技', 'Competitive', { hint: L('数值接近 CS2 公开数据：后坐力和散布完整，需要压枪和急停', 'Close to public CS2 numbers: full recoil and spread, control your spray and counter-strafe') }),
   ], L('手感模式', 'Gunplay profile')),
-  sensitivity: range('mouse', 1.6, 0.1, 10, 0.01, L('灵敏度', 'Sensitivity'), { hint: L('与 CS 系列同一刻度：每个鼠标计数 0.022 度 × 灵敏度', 'CS-style scale: 0.022 degrees per count x sensitivity') }),
-  zoomSens: range('mouse', 1, 0.1, 3, 0.01, L('开镜灵敏度倍率', 'Scoped sensitivity multiplier')),
-  invertY: toggle('mouse', false, L('反转垂直方向', 'Invert vertical look')),
-  rawInput: toggle('mouse', true, L('原始鼠标输入', 'Raw mouse input'), { hint: L('绕过系统的鼠标加速；浏览器不支持时自动关闭', 'Skips the system mouse acceleration where the browser allows it') }),
+  sensitivity: range('aim', 1.6, 0.1, 10, 0.01, L('灵敏度', 'Sensitivity'), { hint: L('与 CS 系列同一刻度：每个鼠标计数 0.022 度 × 灵敏度', 'CS-style scale: 0.022 degrees per count x sensitivity') }),
+  zoomSens: range('aim', 1, 0.1, 3, 0.01, L('开镜灵敏度倍率', 'Scoped sensitivity multiplier')),
+  invertY: toggle('aim', false, L('反转垂直方向', 'Invert vertical look')),
+  rawInput: toggle('aim', true, L('原始鼠标输入', 'Raw mouse input'), { hint: L('绕过系统的鼠标加速；浏览器不支持时自动关闭', 'Skips the system mouse acceleration where the browser allows it') }),
   quality: select('video', 'auto', [opt('auto', '自动', 'Auto'), opt('low', '低', 'Low'), opt('medium', '中', 'Medium'), opt('high', '高', 'High')], L('画质', 'Quality')),
   renderScale: range('video', 1, 0.5, 1, 0.05, L('渲染分辨率比例', 'Render scale'), { percent: true }),
   fpsCap: select('video', 0, [opt(0, '不限制', 'Unlimited'), opt(60, '60', '60'), opt(120, '120', '120'), opt(144, '144', '144'), opt(240, '240', '240')], L('帧率上限', 'Frame rate cap')),
@@ -61,6 +60,7 @@ export const SCHEMA = {
   volumeEffects: range('audio', 1, 0, 1, 0.05, L('游戏音效', 'Effects'), { percent: true }),
   volumeUi: range('audio', 0.8, 0, 1, 0.05, L('界面音效', 'Interface'), { percent: true }),
   volumeMusic: range('audio', 0.5, 0, 1, 0.05, L('音乐', 'Music'), { percent: true }),
+  lang: select('interface', 'zh', [opt('zh', '中文', 'Chinese'), opt('en', 'English', 'English')], L('语言', 'Language')),
   uiScale: range('interface', 1, 0.8, 1.25, 0.05, L('界面缩放', 'Interface scale'), { percent: true }),
   showFps: toggle('interface', false, L('显示帧率', 'Show FPS')),
   showPing: toggle('interface', true, L('显示延迟', 'Show ping')),
