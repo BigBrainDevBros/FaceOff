@@ -8,7 +8,7 @@ import { WEAPONS } from './weapons.js';
 import { TICK } from '../shared.js';
 
 // friendlyFire: share of the damage a team mate takes. zoneOpen: seconds of the round before the zone opens. zoneHold: seconds a team has to stand in it alone.
-const BASE = { winAt: 9, swapAfter: 8, freezeTime: 8, roundTime: 100, endTime: 4, buyTime: 10, buyRadius: 400, warmupRespawn: 2, friendlyFire: 0.35, zoneOpen: 25, zoneHold: 12 };
+const BASE = { winAt: 9, swapAfter: 8, freezeTime: 8, roundTime: 100, endTime: 4, buyTime: 10, buyRadius: 400, warmupRespawn: 2, friendlyFire: 0.35, zoneOpen: 12, zoneHold: 10 };
 export const MODES = { duel: { ...BASE, teamSize: 1 }, duo: { ...BASE, teamSize: 2, freezeTime: 10, roundTime: 110 } };
 const MARK_GAP = 1; // seconds between two marks of one player
 
