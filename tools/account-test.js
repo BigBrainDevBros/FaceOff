@@ -8,7 +8,7 @@ const ok = (c, m) => { if (c) passes++; else { fails++; console.error('FAIL ' + 
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' (got ' + JSON.stringify(a) + ', want ' + JSON.stringify(b) + ')');
 
 // ---- fake server -------------------------------------------------------------------
-const srv = { users: {}, rows: {}, tokens: {}, n: 0, down: false, badDomains: [], log: [] };
+const srv = { users: {}, rows: {}, tokens: {}, n: 0, down: false, badDomains: [], renamed: 0, log: [] };
 function res(status, body) { return Promise.resolve({ ok: status >= 200 && status < 300, status, text: () => Promise.resolve(body == null ? '' : JSON.stringify(body)) }); }
 function grant(u) { const a = 'acc' + (++srv.n), r = 'ref' + srv.n; srv.tokens[a] = u.id; srv.tokens[r] = u.id; return { access_token: a, refresh_token: r, expires_in: 3600, user: { id: u.id } }; }
 function fakeFetch(url, opt) {
@@ -23,7 +23,7 @@ function fakeFetch(url, opt) {
     if (srv.users[body.email]) return res(422, { error_code: 'user_already_exists', msg: 'User already registered' });
     const user = { id: 'uid' + (++srv.n), email: body.email, password: body.password, meta: body.data };
     srv.users[body.email] = user;
-    srv.rows[user.id] = { id: user.id, username: body.data.username, is_dev: body.data.username.toLowerCase() === 'dev', data: {} }; // the database trigger
+    srv.rows[user.id] = { id: user.id, username: body.data.username, is_dev: body.data.username.toLowerCase() === 'dev', data: {}, updated_at: '2026-01-01T00:00:00+00:00' }; // the database trigger
     return res(200, grant(user));
   }
   if (u.pathname === '/auth/v1/token' && u.searchParams.get('grant_type') === 'password') {
@@ -41,12 +41,25 @@ function fakeFetch(url, opt) {
     if (!uid) return res(401, { message: 'JWT missing' });
     const want = (u.searchParams.get('id') || '').replace('eq.', '');
     const row = want === uid ? srv.rows[uid] : null; // row level security: only the own row
-    if (opt.method === 'GET') return res(200, row ? [{ username: row.username, is_dev: row.is_dev, data: row.data }] : []);
+    if (opt.method === 'GET') return res(200, row ? [{ username: row.username, is_dev: row.is_dev, data: JSON.parse(JSON.stringify(row.data)), updated_at: row.updated_at }] : []);
     if (opt.method === 'PATCH') {
       if (Object.keys(body).some((k) => k !== 'data' && k !== 'updated_at')) return res(403, { message: 'permission denied for column' });
-      if (row) row.data = body.data;
-      return res(204, null);
+      const stamp = u.searchParams.get('updated_at');
+      if (!stamp) throw new Error('a save was sent without saying which copy it replaces');
+      if (!row || stamp !== 'eq.' + row.updated_at) return res(200, []); // another device was faster
+      row.data = body.data; row.updated_at = body.updated_at.replace('Z', '+00:00');
+      return res(200, [{ updated_at: row.updated_at }]);
     }
+  }
+  if (u.pathname === '/rest/v1/rpc/bb_rename') { // supabase/bb-rename.sql in the bbarcade repository
+    const uid = srv.tokens[(h.Authorization || '').replace('Bearer ', '')], name = body.p_name, row = srv.rows[uid];
+    if (!uid) return res(200, { ok: false, code: 'auth' });
+    if (/傻/.test(name)) return res(200, { ok: false, code: 'name' });
+    const mail = Object.keys(srv.users).filter((k) => srv.users[k].id === uid)[0], to = globalThis._foM.account.emailFor(name);
+    if (srv.users[to] && to !== mail) return res(200, { ok: false, code: 'taken' });
+    if (srv.renamed >= 3) return res(200, { ok: false, code: 'often', next: '2027-01-20T00:00:00Z' });
+    const user = srv.users[mail], old = row.username; delete srv.users[mail]; srv.users[to] = user; user.email = to; row.username = name; srv.renamed++;
+    return res(200, { ok: true, name, old });
   }
   return res(404, { message: 'not found' });
 }
@@ -65,8 +78,7 @@ function boot(storage) {
   globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
   globalThis.fetch = fakeFetch;
   globalThis.setInterval = undefined; globalThis.addEventListener = undefined;
-  delete require.cache[path.resolve(__dirname, '../src/meta/account.js')];
-  require(path.resolve(__dirname, '../src/meta/account.js'));
+  for (const f of ['cloudsave', 'account']) { const file = path.resolve(__dirname, '../src/meta/' + f + '.js'); delete require.cache[file]; require(file); }
   return { M, A: M.account, mem, install: () => reg.forEach((m) => m.install && m.install()) };
 }
 const tick = () => new Promise((r) => setTimeout(r, 5));
@@ -74,15 +86,19 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
 (async () => {
   let b = boot(), { M, A } = b;
   // names
-  ok(A.nameError('a') !== '', 'one character is too short');
-  ok(A.nameError('has space') !== '', 'spaces are refused');
-  ok(A.nameError('a'.repeat(17)) !== '', '17 characters are too long');
+  ok(A.nameError('  ') !== '', 'an empty name is refused');
+  for (const n of ['a', '猫', 'has space', 'a.b-c', '小明·二号']) eq(A.nameError(n), '', 'a valid name: ' + n);
+  for (const n of ['.a', 'a-', 'a--b', 'a@b', 'a/b', '<b>']) ok(A.nameError(n) !== '', 'refused: ' + n);
+  ok(A.nameError('a'.repeat(25)) !== '', '25 characters are too long');
+  eq(A.nameError('a'.repeat(24)), '', '24 characters are allowed');
   eq(A.nameError('DEV'), '', 'DEV is a valid name');
   eq(A.nameError('对枪玩家_01'), '', 'Chinese names are valid');
   eq(A.emailFor('DEV'), A.emailFor('dev'), 'names are compared without case');
   ok(A.emailFor('ab') !== A.emailFor('a_b') && A.emailFor('张三') !== A.emailFor('张四'), 'different names give different addresses');
   ok(/^[a-z0-9_-]+@[a-z0-9.-]+$/.test(A.emailFor('对枪玩家_01')), 'the made-up address is plain ASCII');
-  ok(A.emailFor('汉'.repeat(12)).split('@')[0].length <= 64, 'twelve Chinese characters fit the address');
+  eq(A.emailFor('汉'.repeat(12)).split('@')[0], 'p-' + '_6c49'.repeat(12), 'twelve Chinese characters keep the address they always had');
+  eq(A.emailFor('汉'.repeat(24)).split('@')[0], 'q-' + require('crypto').createHash('sha256').update('汉'.repeat(24)).digest('hex').slice(0, 40), 'a longer Chinese name gets a digest');
+  ok(A.emailFor('汉'.repeat(23) + 'A') === A.emailFor('汉'.repeat(23) + 'a') && A.emailFor('汉'.repeat(23)) !== A.emailFor('汉'.repeat(24)), 'also without case, and different for different names');
 
   // guest progress, then register: the new account starts with it
   M.data.shells = 120; M.data.paints.push('ember'); M.save();
@@ -102,7 +118,7 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
   M.data.shells = 300; M.data.knives.push('butterfly'); M.save();
   ok(A.state.dirty, 'saving marks the progress as changed');
   await A.push(); eq(srv.rows[uid].data.shells, 300, 'push stores the progress');
-  ok(srv.rows[uid].is_dev === true && Object.keys(srv.rows[uid]).sort().join() === 'data,id,is_dev,username', 'push writes the data column only');
+  ok(srv.rows[uid].is_dev === true && Object.keys(srv.rows[uid]).sort().join() === 'data,id,is_dev,updated_at,username', 'push writes the data column and its time only');
 
   // the new version keeps its progress in the same column
   srv.rows[uid].data.next = { v: 1, games: 4 };
@@ -149,6 +165,24 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
   r = await A.register('fallback', 'password1'); ok(r.ok, 'registration falls back to the second domain: ' + r.msg);
   await A.signOut(); srv.badDomains = [];
   r = await A.signIn('fallback', 'password1'); ok(r.ok, 'sign-in finds the account under the second domain');
+  await A.signOut();
+
+  // renaming: progress, password and session stay; the old name no longer signs in
+  r = await A.signIn('小明', 'password1'); await tick();
+  M.data.shells = 77; M.save(); await A.push();
+  const ming = A.state.session.uid;
+  r = await A.rename('-x-'); ok(!r.ok, 'a name that breaks the rule is refused here');
+  r = await A.rename('傻瓜'); ok(!r.ok && /不能用/.test(r.msg), 'a bad word is refused by the server');
+  r = await A.rename('dev'); ok(!r.ok && /有人用/.test(r.msg), 'a name in use is refused');
+  srv.down = true; r = await A.rename('大明'); ok(!r.ok && /连不上/.test(r.msg) && A.name() === '小明', 'no connection: the name stays'); srv.down = false;
+  M.ctx = { game: { inMatch: true } }; r = await A.rename('大明'); ok(!r.ok && srv.rows[ming].username === '小明', 'not in the middle of a match'); M.ctx = null;
+  r = await A.rename('一个很长很长很长很长很长很长的中文名字_2026'); await tick();
+  ok(r.ok && A.name() === '一个很长很长很长很长很长很长的中文名字_2026' && A.state.session.uid === ming && A.state.session.exp > Date.now(), 'renamed, still signed in: ' + r.msg);
+  ok(await A.push(), 'saving goes on under the new name'); eq(srv.rows[ming].data.shells, 77, 'the progress is still there');
+  await A.signOut();
+  r = await A.signIn('小明', 'password1'); ok(!r.ok, 'the old name no longer signs in');
+  r = await A.signIn('一个很长很长很长很长很长很长的中文名字_2026', 'password1'); await tick(); ok(r.ok && M.data.shells === 77, 'the new name does, with the progress');
+  r = await A.rename('大明'); r = await A.rename('小明'); ok(r.ok, 'and back'); r = await A.rename('中明'); ok(!r.ok && /2027-01-20/.test(r.msg), 'the fourth time says when it is possible again');
   await A.signOut();
 
   // rank saves (cloudacct.js): which copy is kept, and the id

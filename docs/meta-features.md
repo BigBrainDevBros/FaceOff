@@ -15,7 +15,9 @@ These features live in `src/meta/` and are packed into the main packs as `assets
 - `maptex.js`: photo textures on the shipped 1v1 maps.
 - `stairs.js`: draws players standing on the step under their feet (the stairs collide as smooth ramps); picture only.
 - `refund.js`: the Refund button in the 1v1 buy menu (`R`, or right-click the gun) for a gun bought this round and never fired.
-- `account.js`: online accounts (register, sign in, progress sync).
+- `account.js`: online accounts (register, sign in, change the user name, progress sync).
+- `cloudsave.js`: joins the progress of two devices.
+- `signal.js`: how two browsers find each other before an online match.
 - `touch.js`: touch controls and phone layout.
 - `src/zombie/campmap.js`, `src/zombie/course.js`, `src/zombie/client/campview.js`: the training camp and the two courses (in the lazy zombie pack).
 
@@ -60,11 +62,23 @@ The "Account" chip in the menu dock opens registration and sign-in with a user n
 
 - Backend: a Supabase project, reached with plain `fetch`. Supabase Auth keeps the passwords (hashed); this code sends them to the auth endpoint over HTTPS and stores them nowhere. Supabase identifies users by e-mail, so a user name is turned into a made-up address that players never see, and e-mail confirmation is off. No mail is sent, and there is no password recovery.
 - Database: `tools/accounts.sql` creates `public.profiles` (user name, `is_dev`, a JSON copy of the progress) with row level security: a user reads only their own row and can change only the progress column. A trigger makes the row at registration.
-- Synced with the account: shells, sign-in streak, paints, knives, tutorials and career numbers. Look, outline and touch settings stay with the device. Signing in to an account that has progress replaces the local progress; the guest progress is set aside and returns on signing out. A new account starts with the guest's progress.
+- Synced with the account: shells, sign-in streak, paints, knives, tutorials and career numbers. Look, outline and touch settings stay with the device. Zombie records, daily results and the run in progress follow the account as well. Signing in to an account that has progress replaces the local progress; the guest progress is set aside and returns on signing out. A new account starts with the guest's progress.
+- Several devices: a write goes through only if the row is still the version this device read (`updated_at`). Otherwise the row is read again and the two are joined against the last state both agreed on (`cloudsave.js`): counters add up both gains, lists are joined without doubles, a setting follows the side that changed it. Each write leaves a mark in `data.sync`, so a write whose answer was lost is not counted twice.
+- User names have 1 to 24 characters, with single spaces, dots or hyphens allowed between them. Names that differ only in those count as the same (`bb_name_key` in the database). The made-up address holds 62 characters of the encoded name; a longer one is replaced by a digest. bbarcade.fun (`site-kit/bb-auth.js`) and the database (`bb_name_local`) use the same rule: change all three together. The pencil in the account panel calls `bb_rename` (repository bbarcade, `supabase/bb-rename.sql`; run it again after `tools/accounts.sql`).
 - The developer account is the account named `DEV`: its row has `is_dev = true`, which makes every paint and knife usable. No password is in the source.
 - The key in `account.js` is the project's publishable key and is meant to be public. The secret key must never be committed.
 - Limits: the progress is written by the client, so a determined player can edit their own; do not base rankings on it. If the server cannot be reached, the game continues as a guest. Reachability from mainland China and from inside the Bilibili Toy host is untested. Free Supabase projects are paused after a week without activity.
-- `tools/account-test.js` runs the module against an in-memory stand-in for the two endpoints.
+- `tools/account-test.js` runs the module against an in-memory stand-in for the endpoints, `tools/cloudsave-test.js` several devices on one account.
+
+## Finding Each Other Online
+
+A match runs directly between two browsers (WebRTC). A server is needed only to introduce them. `signal.js` does that over a Supabase Realtime channel per peer (`fo-sig:<peer id>`) and over the PeerJS broker at the same time; whichever answers is used, and a copy that arrives second is dropped. One introduction takes about five of the project's messages.
+
+- The match itself cannot go through Supabase: it sends about 64 messages a second each way, and the free plan allows 100 a second for the whole project (bbarcade.fun shares it) and 200 connections.
+- Room codes and the lobby have one holder: the id is claimed on Supabase first, then on PeerJS.
+- The channels are public. Who knows a room code can listen to its introduction (network addresses, as with any broker), but not to the match.
+- `window.FACEOFF_NET = { peer: ... }` (your own broker) is not touched; `{ signal: "peerjs" }` switches `signal.js` off.
+- `tools/signal-test.js` runs it against a pretend Realtime server and a pretend broker, with each of them blocked, full or failing.
 
 ## Touch Controls
 
@@ -103,4 +117,4 @@ All extension states persist cleanly across browser reloads (`src/meta/core.js`)
 - **Gifts**: a row in the `gifts` table (amount, who may claim it by registration date, when it ends). A gold chip in the player card shows a claimable gift; `2026-12-veterans` gives 1000 shells to accounts registered before 16 December 2026 12:00 (Beijing), until the end of 23 December.
 - **Warnings**: a text written to `profiles.warning` from the dashboard is shown to that account once, the next time its wallet loads outside a match; closing it calls `fo_ack_warning`. The text stays in the row as a record.
 - **`src/meta/knife.js` (knife hand and motion, bundle patch P41)**: while a knife is out, the half-open glove of the first-person arms (which have no finger bones) is closed into a fist round the handle by moving its finger vertices onto a curled centre line, and the knife is held in a hammer grip with a straight wrist. Motion is a smooth curve through key poses: draw, a forehand and a backhand cut that alternate, a stab (a rising hook for the karambit), a hit-stop and camera knock on a hit, a bounce off walls, and an F inspect with something of its own for each knife (fingers settle, a spin on the index finger, a fan). The sim's damage, range and timing are unchanged (`tools/knife-check.js`, 136 assertions).
-- **`src/meta/cloudacct.js` (online accounts only)**: rank, placement, match history and statistics used to live in the browser (`faceoff.acct.v1`); they are now sent as `profiles.data.acct` and follow the account. Of two copies the one with more matches is kept, then the newer one. The public site needs an account to play; when the server cannot be reached a visit without saving or rank is offered. On localhost the gate is off unless the address has `?gate`.
+- **`src/meta/cloudacct.js` (online accounts only)**: rank, placement, match history and statistics used to live in the browser (`faceoff.acct.v1`); they are now sent as `profiles.data.acct` and follow the account. Two copies are joined by `cloudsave.js`: the matches of both count, each once. The public site needs an account to play; when the server cannot be reached a visit without saving or rank is offered. On localhost the gate is off unless the address has `?gate`.

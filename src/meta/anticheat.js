@@ -78,7 +78,7 @@
     if (!signedIn() || !M.account.rpc) return;
     var who = self ? (M.account.name ? M.account.name() : "") : ((P.verified && P.verified.name) || peerName());
     try {
-      M.account.rpc("fo_report", { p_ticket: self ? null : (P.peerTicket || null), p_name: String(who || "").slice(0, 16), p_kind: kind, p_score: Math.round(score) | 0,
+      M.account.rpc("fo_report", { p_ticket: self ? null : (P.peerTicket || null), p_name: String(who || "").slice(0, 24), p_kind: kind, p_score: Math.round(score) | 0,
         p_room: String(roomKey()).slice(0, 64), p_detail: detail || {} }).then(function () {}, function () {});
     } catch (e) {}
   }
