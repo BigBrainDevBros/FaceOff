@@ -41,9 +41,9 @@ function playerCard(app) {
 export function homeHtml(app, state) {
   const a = accountState(app), lock = !a.signedIn ? ico('lock') : ico('play'), need = a.signedIn ? '' : `title="${esc(t('需要登录', 'Sign-in needed'))}"`;
   return `<div class="fxm-page fxm-home">
-    <nav class="fxm-icons">${iconBtn('go:loadout', 'rack', t('装备库', 'Weapons'))}${iconBtn('lang', 'globe', t('English', '中文'))}${iconBtn('go:settings', 'sliders', t('设置', 'Settings'))}</nav>
+    <nav class="fxm-icons">${iconBtn('go:loadout', 'rifle', t('装备库', 'Weapons'))}${iconBtn('lang', 'globe', t('English', '中文'))}${iconBtn('go:settings', 'sliders', t('设置', 'Settings'))}</nav>
     <main class="fxm-lead">${logo()}
-      ${goBtn('bots', state.rules === 'duo' ? 'duo' : 'duel', t('开打', 'Play'))}
+      ${state.rejoin ? goBtn('rejoin', 'refresh', t('回到刚才那局', 'Back to the match')) : goBtn('bots', state.rules === 'duo' ? 'duo' : 'duel', t('开打', 'Play'))}
       <div class="fxm-setup">${modeControl(state.rules)}${levelControl(state.level)}${mapControl(app, state)}</div>
       <button type="button" class="fxm-line" data-act="host" data-f="host" ${need}>${ico('door')}<b>${esc(t('开房间', 'Open a room'))}</b><span class="fxm-tri">${lock}</span></button>
       <form class="fxm-line" data-form="join" ${need}>${ico('enter')}<input data-field="code" data-f="code" maxlength="200" spellcheck="false" autocomplete="off" placeholder="${esc(t('输入房间号', 'Room code'))}" value="${esc(state.code)}" aria-label="${esc(t('朋友的房间号', "A friend's room code"))}"><button type="submit" class="fxm-tri" data-f="join" title="${esc(t('加入', 'Join'))}" aria-label="${esc(t('加入', 'Join'))}">${lock}</button></form>

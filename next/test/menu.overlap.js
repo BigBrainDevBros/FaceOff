@@ -1,6 +1,8 @@
 // Page script for tools/shot.mjs: walks every menu screen and reports text or controls that intersect or spill out.
 //   node tools/shot.mjs --name menu --size 1024x576 --wait 1 --q "s=home" --eval test/menu.overlap.js      (or test/ui.preview.html?check=menu)
 // s = the screen left up for the picture: home|loadout|profile|guest|signin|about|settings:<page>|load|ask|room|pause|result|buy
+// pages are measured at rest, not while they slide in
+document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '.fxm *,.fxb *{animation:none!important;transition:none!important}' }));
 const { app } = __next, D = app.menu.debug, want = new URLSearchParams(location.search).get('s') || 'home', report = {};
 const ui = document.getElementById('ui');
 
@@ -59,6 +61,7 @@ async function result(rules) {
 }
 const screens = {
   home: () => { app.leave(); D.open('home'); }, loadout: () => D.open('loadout'), profile: () => D.open('profile'), about: () => D.open('about'),
+  rejoin: () => { sessionStorage.setItem('fonext-room', JSON.stringify({ code: 'K7Q2M', token: 'x', at: Date.now() })); D.open('home'); sessionStorage.removeItem('fonext-room'); },
   guest: () => { sign(false); D.open('home'); }, signin: () => { sign(false); D.open('profile'); },
   ...Object.fromEntries(pages.map((p) => [`settings:${p}`, () => D.open('settings', { page: p })])),
   load: () => D.open('load'),

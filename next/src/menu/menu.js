@@ -5,6 +5,7 @@
 //   home > loadout | profile | settings | about     load (starting a match)     lobby > settings     pause > settings | ask     result     ask (one question)
 import { setLang, getLang } from '../i18n.js';
 import { readCode } from '../net/transport.js';
+import { lastRoom } from '../net/room.js';
 import { createMotion } from './motion.js';
 import { injectStyles } from './styles.js';
 import { t, tt, esc, ico, paint } from './dom.js';
@@ -16,7 +17,7 @@ import { lobbyHtml, pauseHtml, resultHtml, askHtml, rulesOf } from './matchview.
 import { arsenalHtml } from './arsenalview.js';
 import { accountState, probe, profileHtml, submitAuth } from './accountview.js';
 
-const SUB = { loadout: ['rack', ['装备库', 'Weapons']], profile: ['user', ['个人资料', 'Profile']], settings: ['sliders', ['设置', 'Settings']], about: ['info', ['关于', 'About']] };
+const SUB = { loadout: ['rifle', ['装备库', 'Weapons']], profile: ['user', ['个人资料', 'Profile']], settings: ['sliders', ['设置', 'Settings']], about: ['info', ['关于', 'About']] };
 const RULES = ['duel', 'duo'];
 
 export function createMenu(root, app) {
@@ -28,7 +29,7 @@ export function createMenu(root, app) {
   const pageBox = layer('fxm-pages'), noteBox = layer('fxm-notes');
   root.appendChild(el);
 
-  const state = { rules: 'duel', level: 1, map: '', code: '', joinError: '', category: 'rifle', item: '' };
+  const state = { rules: 'duel', level: 1, map: '', code: '', joinError: '', category: 'rifle', item: '', rejoin: '' };
   const form = { mode: 'in', name: '', pass: '', error: '', busy: false, intent: '', run: null };
   const recall = (k, ok) => { const v = S.get(k); return ok(v) ? v : undefined; };
   state.level = recall('botLevel', (v) => v >= 0 && v < LEVELS.length) ?? 1;
@@ -76,10 +77,14 @@ export function createMenu(root, app) {
     return !app.input?.locked && !auto && r && r.phase !== 'over' ? line('mouse', t('点一下继续', 'Click to play')) : '';
   }
 
+  // a page that was reloaded in the middle of a match: for the few seconds the place is kept, the big button leads back to it
+  let looking = 0;
+  function findRoom() { state.rejoin = lastRoom(); clearTimeout(looking); if (state.rejoin) looking = setTimeout(() => { if (top() === 'home') render(); }, 1000); }
+
   const motion = createMotion(el, pageBox);
   let shown = '';
   function render() {
-    const page = top(), note = noteHtml();
+    const page = top(), note = noteHtml(); if (page === 'home') findRoom();
     if (page || !motion.leaving) {
       const fresh = page !== shown || (page && motion.leaving); shown = page;
       paint(pageBox, page ? PAGE[page]() : '');
@@ -203,7 +208,7 @@ export function createMenu(root, app) {
     rules: () => { state.rules = state.rules === 'duo' ? 'duel' : 'duo'; S.set('rules', state.rules); },
     map: () => { const l = mapsFor(app, state.rules); state.map = l[(l.indexOf(mapOf(app, state)) + 1) % l.length].id; S.set('map', state.map); },
     cat: (b) => { state.category = b.dataset.id; state.item = ''; }, gun: (b) => { state.item = b.dataset.id; },
-    bots, host,
+    bots, host, rejoin: () => { if (state.rejoin) gate('join', () => start({ mode: 'join', code: state.rejoin })); },
     authmode: (b) => { form.mode = b.dataset.id; form.error = ''; },
     signout: async () => { await app.account.signOut?.(); pop(); },
     unsaved: () => { const run = form.run; pop(); run?.(); },

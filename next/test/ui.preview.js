@@ -88,7 +88,7 @@ async function match(rules) { // round 8, everybody armed, one kill in the feed
   if (mate) ev({ t: 'mark', id: mate.id, team: me.team, pos: [250, 40, -60] }); if (foes[1]) ev({ t: 'spot', id: foes[1].id, by: mate?.id, team: me.team, pos: foes[1].pos.slice() });
 }
 const scenes = {
-  home: () => D.open('home'), loadout: () => D.open('loadout'), profile: () => D.open('profile'), about: () => D.open('about'), settings: () => D.open('settings', { page: Q.get('page') || 'aim' }), load: () => D.open('load'),
+  home: () => D.open('home'), rejoin: () => { sessionStorage.setItem('fonext-room', JSON.stringify({ code: 'K7Q2M', token: 'x', at: Date.now() })); D.open('home'); }, loadout: () => D.open('loadout'), profile: () => D.open('profile'), about: () => D.open('about'), settings: () => D.open('settings', { page: Q.get('page') || 'aim' }), load: () => D.open('load'),
   ask: () => D.open('ask', { title: ['离开比赛？', 'Leave the match?'], text: ['这局不会保留。', 'It will not be kept.'], ok: ['离开', 'Leave'], danger: true }),
   hud: () => match('duel'), duo: () => match('duo'),
   async spectate() { await match('duo'); const me = app.me, mate = [...app.sim.players.values()].find((p) => p.team === me.team && p !== me); me.alive = false; me.hp = 0; game.edit = (ctx) => { ctx.spectating = mate.id; }; },

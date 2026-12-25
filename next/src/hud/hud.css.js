@@ -60,7 +60,7 @@ export const HUD_CSS = `
 .p-info{display:flex;flex-direction:column;gap:3px;align-items:flex-start;width:max-content;max-width:180px;padding-left:4px}
 .p-place{font-size:13px;color:var(--fx-text);opacity:.85;max-width:172px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .p-cash{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800;color:var(--fx-gold);line-height:28px}.p-cash small{font-size:14px;font-weight:700}.p-cash .is-plus{color:#7bd08a}.p-cash .is-minus{color:#ff8a7a}
-.p-buy{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600}.p-net{font-size:12px;color:var(--fx-dim);white-space:pre}
+.p-buy{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600}.p-net{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--fx-dim);white-space:pre}.p-net.is-uneven{color:#ffb03a}.p-net.is-bad{color:#ff6450}
 .h-key{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border:1.5px solid currentColor;border-radius:4px;font-size:13px;font-weight:700;line-height:1}
 .h-feed{position:absolute;right:14px;top:12px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;max-width:340px}
 .f-row{display:flex;align-items:center;gap:7px;height:28px;padding:0 10px;background:rgba(7,10,18,.62);font-size:13px;font-weight:700;white-space:nowrap;max-width:100%}

@@ -202,14 +202,15 @@ export function createHud(root, settings) {
 
   function corner(dt, ctx, me, sim, R) {
     const radarOn = settings.get('showRadar') !== false; show('radar', radarOn); if (radarOn) radar.update(dt, ctx, W / H, settings.get('radarRotate') !== false, marks);
-    const net = [settings.get('showFps') ? `${Math.round(ctx.fps / 2) * 2} fps` : '', settings.get('showPing') && ctx.ping > 0 ? `${Math.round(ctx.ping / 2) * 2} ms` : ''].filter(Boolean).join('   '); show('net', !!net); text('net', net);
+    const net = [settings.get('showFps') ? `${Math.round(ctx.fps / 2) * 2} fps` : '', settings.get('showPing') && ctx.ping > 0 ? `${Math.round(ctx.ping / 2) * 2} ms` : ''].filter(Boolean).join('   '); const bad = session && session.net && session.net.quality || 0; // 1 uneven, 2 bad: the sign shows even when the numbers are off
+    show('net', !!net || bad > 0); html('net', `${bad}|${net}`, () => `${bad ? ico('cutoff') : ''}${net}`); cls('net', 'is-uneven', bad === 1); cls('net', 'is-bad', bad === 2);
     const place = me.alive && calloutAt(sim.map, me.pos); show('place', !!place); if (place) text('place', tt(place.name));
     const bs = R.buyStatus ? R.buyStatus(me) : { ok: R.canBuy && R.canBuy(me), left: 0 };
     if (moneyShown == null) moneyShown = me.money;
     if (me.money !== moneyShown) { moneyMsg = { d: me.money - moneyShown, until: now + 2.5 }; moneyShown = me.money; }
     if (moneyMsg && now > moneyMsg.until) moneyMsg = null;
-    show('money', bs.ok || moneyMsg || board); html('money', `${me.money}${moneyMsg ? moneyMsg.d : ''}`, () => `<span>$${me.money}</span>${moneyMsg ? `<small class="${moneyMsg.d > 0 ? 'is-plus' : 'is-minus'}">${moneyMsg.d > 0 ? '+' : ''}${moneyMsg.d}</small>` : ''}`);
-    show('buy', bs.ok); if (bs.ok) { const s = isFinite(bs.left) ? Math.ceil(bs.left) : '', k = bind('buy', 'KeyB'); html('buy', k + s, () => `${key(keyLabel(k))}${ico('rack')}<span>${s}</span>`); }
+    show('money', bs.ok || moneyMsg || board); html('money', `${me.money}${moneyMsg ? moneyMsg.d : ''}`, () => `<span>$${me.money.toLocaleString('en-US')}</span>${moneyMsg ? `<small class="${moneyMsg.d > 0 ? 'is-plus' : 'is-minus'}">${moneyMsg.d > 0 ? '+' : ''}${moneyMsg.d}</small>` : ''}`);
+    show('buy', bs.ok); if (bs.ok) { const s = isFinite(bs.left) ? Math.ceil(bs.left) : '', k = bind('buy', 'KeyB'); html('buy', k + s, () => `${key(keyLabel(k))}${ico('cart')}<span>${s}</span>`); }
   }
 
   function weapons(me, S, held, nade) {
