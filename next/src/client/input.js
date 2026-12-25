@@ -5,7 +5,7 @@ import { tickWindow } from '../net/clock.js';
 
 const DEFAULTS = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', duck: 'ControlLeft', walk: 'ShiftLeft', fire: 'Mouse0', alt: 'Mouse2', reload: 'KeyR', inspect: 'KeyF', use: 'KeyE', primary: 'Digit1', secondary: 'Digit2', knife: 'Digit3', grenade: 'Digit4', last: 'KeyQ', buy: 'KeyB', scoreboard: 'Tab', chat: 'Enter' };
 // used as long as nothing else is bound there. C: in most browsers Ctrl + W closes the tab, so there must be a crouch key without Ctrl.
-const SPARE = { duck: 'KeyC', next: 'WheelDown', prev: 'WheelUp', drop: 'KeyG' };
+const SPARE = { duck: 'KeyC', next: 'WheelDown', prev: 'WheelUp', drop: 'KeyG', mark: 'Mouse1' };
 const BITS = { forward: BTN.FWD, back: BTN.BACK, left: BTN.LEFT, right: BTN.RIGHT, jump: BTN.JUMP, duck: BTN.DUCK, walk: BTN.WALK, fire: BTN.FIRE, alt: BTN.ALT, reload: BTN.RELOAD, inspect: BTN.INSPECT, use: BTN.USE };
 const SLOTS = { primary: 1, secondary: 2, knife: 3, grenade: 4 }, MAX_PITCH = 89 * Math.PI / 180, COUNT = 0.022 * Math.PI / 180;
 const typing = (e) => { const t = e.target; return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '')); };
@@ -44,13 +44,13 @@ export function createInput(canvas, settings) {
     const a = codes.get(code); if (!a || held.has(code)) return a; const was = isDown(a); held.set(code, a); if (was || repeat) return a; // key repeat only restores a key that was held through a menu
     if (BITS[a]) { if (taps.has(a) || gaps.has('up:' + a)) gaps.add(a); taps.add(a); if (a === 'fire') { clicks.push({ at, yaw: I.yaw, pitch: I.pitch }); if (clicks.length > 2) clicks.shift(); } }
     else if (SLOTS[a]) { slot = SLOTS[a]; last = false; cycle = 0; } else if (a === 'last') { last = true; slot = 0; cycle = 0; } else if (a === 'next' || a === 'prev') { cycle = a === 'next' ? 1 : -1; slot = 0; last = false; }
-    emit('action', { id: a, down: true }); return a;
+    emit('action', { id: a, down: true }); if (a === 'mark') emit('mark'); return a;
   }
   function release(code) { const a = held.get(code); if (!a) return; held.delete(code); if (isDown(a)) return; if (BITS[a] && !taps.has(a)) gaps.add('up:' + a); emit('action', { id: a, down: false }); }
 
   const I = {
     yaw: 0, pitch: 0, scale: 1, enabled: false, raw: false, get locked() { return document.pointerLockElement === canvas; }, get wantsLock() { return want; }, binds: () => Object.fromEntries([...codes].map(([c, a]) => [a, c])), actionOf: (code) => codes.get(code) || null, held: isDown, clear,
-    on(name, fn) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name).delete(fn); }, // 'action' { id, down }, 'lock' bool
+    on(name, fn) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name).delete(fn); }, // 'action' { id, down }, 'lock' bool, 'mark'
     /** Captures the mouse; needs a click or key press shortly before. If the browser refuses (it does for a second after Esc), the next click on the picture tries again. */
     async lock() {
       want = true; clearTimeout(retry); if (I.locked) return true; const raw = !plain && settings.get('rawInput') !== false;

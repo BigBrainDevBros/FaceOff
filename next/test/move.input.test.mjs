@@ -33,3 +33,7 @@ test('bogus mouse jumps are dropped, real flicks are kept whole', () => {
   const f = createSpikeFilter(), sum = (l) => l.reduce((s, [x, y], i) => { const r = f.push(x, y, 1000 + i * 8); return [s[0] + r[0], s[1] + r[1]]; }, [0, 0]); f.reset(1000);
   assert.deepEqual(sum([[3, 0], [4, 1], [-640, 12], [4, 0], [5, 0]]), [16, 1]); f.reset(1000); const flick = [[2, 0], [9, 0], [60, 0], [420, 6], [900, 10], [700, 4], [120, 0], [8, 0]]; assert.deepEqual(sum(flick), flick.reduce((s, q) => [s[0] + q[0], s[1] + q[1]], [0, 0])); f.reset(1000); assert.deepEqual(sum([[0, 1], [500, 0], [800, 0], [300, 0]]), [1600, 1]);
 });
+
+test('the middle button marks a place, once per press, until it is given to something else', async () => {
+  const { doc, I, settings } = await make(); let marks = 0; I.on('mark', () => marks++); for (let i = 0; i < 2; i++) { doc.fire('mousedown', { button: 1 }); doc.fire('mouseup', { button: 1 }); } assert.equal(marks, 2); settings.bind('last', 'Mouse1'); doc.fire('mousedown', { button: 1 }); assert.equal(marks, 2);
+});
