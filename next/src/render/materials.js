@@ -90,6 +90,12 @@ vec4 gA = texture2D(uNoise, gP / 1100.), gB = texture2D(uNoise, gP / 230. + .37)
   #ifdef SURF_METAL
     float rust = smoothstep(.70, .80, gB.g * .62 + gC.a * .26 + vDirt * .30 + gA.r * .1); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.20, .085, .035) * (.6 + .8 * gC.b), rust * .85); gRough = rust * .35; gWear = 1. - rust;
   #endif
+  #ifdef SURF_SNOW
+    diffuseColor.rgb *= mix(vec3(.88, .93, 1.02), vec3(1.05, 1.04, 1.02), smoothstep(.3, .7, gA.g * .6 + gB.r * .4)) * (.95 + .08 * gC.b); gRough = -.25 * step(.93, gC.b);
+  #endif
+  #ifdef SURF_CLAY
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .40, .24) * (.6 + .4 * gC.b), .35 * smoothstep(.5, .75, gB.g)); gRough = -.22 * smoothstep(.6, .78, gA.g);
+  #endif
   #ifdef SURF_GROUND
     diffuseColor.rgb *= mix(1., .74, smoothstep(.50, .78, gA.g * .6 + gB.r * .4)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .36, .27) * (.75 + .5 * gC.b), .42 * smoothstep(.52, .74, gB.g * .55 + gA.r * .45)); gRough = -.10 * smoothstep(.55, .75, gA.g);
   #endif
@@ -133,7 +139,9 @@ export function createMaterials(R, map) {
     leaf: make('leaf', { map: leafTexture(aniso), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75 }, { SURF_LEAF: 1 }), sign: make('sign', { map: signTexture(map, aniso), transparent: true, alphaTest: 0.05, polygonOffset: true, polygonOffsetFactor: -1 }, { SURF_SIGN: 1 }),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true, name: 'map-glow' }),
   };
-  M.planks = make('planks', { map: T.planks, normalMap: null, gain: 1.5, amt: 0.45, roughness: 0.8 }); all.push(M.glow); M.grate = M.plate; M.dirt = M.sand = M.conc;
+  M.planks = make('planks', { map: T.planks, normalMap: null, gain: 1.5, amt: 0.45, roughness: 0.8 }); all.push(M.glow); M.grate = M.plate;
+  M.dirt = make('dirt', { map: T.road, normalMap: T.concreteN, gain: 2.1, amt: 0.85, nrm: 1.6, roughness: 0.95 }, { SURF_CLAY: 1 }); M.sand = M.conc;
+  M.snow = make('snow', { map: T.concrete, normalMap: T.concreteN, gain: 2.1, amt: 0.10, nrm: 0.45, roughness: 0.9 }, { SURF_SNOW: 1 });
   const contact = new THREE.MeshBasicMaterial({ color: 0x000000, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, name: 'map-contact' }); all.push(contact);
   // low: no normal maps and no character shadows on the ground
   const setLow = (low) => { for (const m of all) if (m.isMeshStandardMaterial) { m.normalMap = low ? null : m.userData.normalMap; if (low) delete m.defines.DYN_SHADOW; else m.defines.DYN_SHADOW = 1; m.needsUpdate = true; } };

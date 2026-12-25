@@ -1,6 +1,7 @@
 // Dressing and fitted models. Everything is original and procedural. Local space of a wall prop: x along the wall,
 // y up, +z out of the wall. Fitted models get (g, w, h, d, brush) and fill the box [-w/2..w/2, 0..h, -d/2..d/2].
 import { rng } from './geometry.js';
+import { SCENERY, FITTED_SCENERY } from './scenery.js';
 
 const TRIM = '#ddd2bb', STEEL = '#70767a', DARK = '#2b2f31', IRON = '#3f4447';
 const mix = (hex, k) => '#' + [1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k))).toString(16).padStart(2, '0')).join('');
@@ -30,9 +31,9 @@ function leaves(g, R, n, cx, cy, cz, rx, ry, rz, size, tint, fill = 0.55) {
     g.poly('leaf', [[p[0] - u[0] - v[0], p[1] - u[1] - v[1], p[2] - u[2] - v[2]], [p[0] + u[0] - v[0], p[1] + u[1] - v[1], p[2] + u[2] - v[2]], [p[0] + u[0] + v[0], p[1] + u[1] + v[1], p[2] + u[2] + v[2]], [p[0] - u[0] + v[0], p[1] - u[1] + v[1], p[2] - u[2] + v[2]]], { uv: leafUV(Math.floor(R() * 4)), tint, shade: 0.55 + 0.5 * k * (0.6 + 0.4 * (c * 0.5 + 0.5)) + R() * 0.15, n: [nn, nn, nn, nn] }); }
 }
 // hip roof with the tile rows running down each slope
-export function hipRoof(g, w, d, h, tint, y = 0) {
+export function hipRoof(g, w, d, h, tint, y = 0, look = 'roof') {
   const X = w / 2, Z = d / 2, r = Math.min(X, Z), a = w > d ? [[-X + r, y + h, 0], [X - r, y + h, 0]] : [[0, y + h, -Z + r], [0, y + h, Z - r]], L = Math.hypot(r, h), s = 1 / 150;
-  const slope = (p, q, top, along) => { const k = top.length, uv = [[p[along] * s, 0], [q[along] * s, 0], ...top.map((t) => [t[along] * s, L * s])]; g.poly('roof', [p, q, ...top].slice(0, 2 + k), { tint, uv }); };
+  const slope = (p, q, top, along) => { const k = top.length, uv = [[p[along] * s, 0], [q[along] * s, 0], ...top.map((t) => [t[along] * s, L * s])]; g.poly(look, [p, q, ...top].slice(0, 2 + k), { tint, uv }); };
   const c = [[-X, y, Z], [X, y, Z], [X, y, -Z], [-X, y, -Z]];
   if (w > d) { slope(c[0], c[1], [a[1], a[0]], 0); slope(c[2], c[3], [a[0], a[1]], 0); slope(c[1], c[2], [a[1]], 2); slope(c[3], c[0], [a[0]], 2); }
   else { slope(c[0], c[1], [a[1]], 0); slope(c[2], c[3], [a[0]], 0); slope(c[1], c[2], [a[0], a[1]], 2); slope(c[3], c[0], [a[1], a[0]], 2); }
@@ -41,6 +42,7 @@ export function hipRoof(g, w, d, h, tint, y = 0) {
 function catenary(a, b, sag, n = 12) { return Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; }); }
 
 export const PROPS = {
+  ...SCENERY,
   strip(g, p) { g.box(p.look, -p.w / 2, 0, 0, p.w / 2, p.h, p.d, { tint: p.tint, skip: '-z', bevel: Math.min(1, p.d / 3), cell: 96 }); },
   sill(g, p) { g.box(p.look, -p.w / 2, 0, -p.d / 2, p.w / 2, 3, p.d / 2, { tint: p.tint, bevel: 0.6 }); },
   window(g, p) {
@@ -91,9 +93,9 @@ export const PROPS = {
   tree(g, p) { const R = rng(11); g.tube('stone', [[0, -4, 0], [3, 30, 2], [-3, 64, 0], [4, 104, 3]], 7, 9, { tint: '#8a7d68' }); for (const [x, z] of [[40, 10], [-36, 22], [6, -42], [-14, -30]]) g.tube('stone', [[2, 88, 1], [x * 0.5, 118, z * 0.5], [x, 140, z]], 3, 6, { tint: '#8a7d68' }); leaves(g, R, 210, 0, 158, 0, 78, 44, 74, 15, '#7f9068', 0.45); },
   cypress(g, p) { const R = rng(Math.abs(p.pos[0] * 7 + p.pos[2]) | 0), h = p.h; g.lathe('leaf', [[0, 30], [24, 90], [27, h * 0.4], [15, h * 0.75], [0, h * 0.97]], 9, { tint: '#3c4c35', uv: null }); for (let i = 0; i < 120; i++) { const t = R(), y = 40 + (h - 50) * t, r = 30 * Math.sin(Math.min(1, t * 1.7 + 0.35) * 1.57) * (1 - t * t * 0.9); leaves(g, R, 1, 0, y, 0, r, 4, r, 15, '#51653f', 0.95); } },
   weeds(g, p) { const R = rng(p.n * 31); for (let k = 0; k < p.n; k++) leaves(g, R, 10, k * 16 - 14, 5, (R() - 0.5) * 6, 9, 5, 6, 6, '#8c9a62', 0.2); },
-  tileroof(g, p) { hipRoof(g, p.w, p.d, p.h, p.tint, 4); },
+  tileroof(g, p) { hipRoof(g, p.w, p.d, p.h, p.tint, 4, p.look); },
   house(g, p) {
-    const { w, d, h } = p, R = rng(p.seed + 5); g.box('stucco', -w / 2, 0, -d / 2, w / 2, h, d / 2, { tint: p.tint, skip: '-y+y' }); hipRoof(g, w + 24, d + 24, Math.min(w, d) * 0.17, '#b96c4a', h);
+    const { w, d, h } = p, R = rng(p.seed + 5); g.box('stucco', -w / 2, 0, -d / 2, w / 2, h, d / 2, { tint: p.tint, skip: '-y+y' }); hipRoof(g, w + 24, d + 24, Math.min(w, d) * 0.17, p.roof === 'snow' ? '#f3f6fa' : '#b96c4a', h, p.roof);
     g.box('stone', -w / 2 - 3, h - 14, -d / 2 - 3, w / 2 + 3, h - 6, d / 2 + 3, { tint: TRIM });
     if (R() < 0.7) { const x = (R() - 0.5) * w * 0.5; g.box('stucco', x - 14, h, -20, x + 14, h + Math.min(w, d) * 0.17 + 34, 12, { tint: p.tint }); g.box('stone', x - 17, h + Math.min(w, d) * 0.17 + 34, -23, x + 17, h + Math.min(w, d) * 0.17 + 40, 15, { tint: TRIM }); }
     for (const [ax, sg] of [[0, 1], [0, -1], [2, 1], [2, -1]]) { if (Math.sign(ax ? p.pos[2] : p.pos[0]) === sg && Math.abs(ax ? p.pos[2] : p.pos[0]) > 700) continue; const L = ax ? w : d, n = Math.max(2, Math.floor(L / 95)), off = (ax ? d : w) / 2;
@@ -116,6 +118,7 @@ const ribs = (g, w, h, d, o, step = 11, depth = 2.4, y0 = 0) => { // corrugated 
   for (const s of [1, -1]) { side(w, d / 2, (u, y, z) => [s * u, y, s * z]); side(d, w / 2, (u, y, z) => [s * z, y, -s * u]); }
 };
 export const FITTED = {
+  ...FITTED_SCENERY,
   crate, bench(g, w, h, d, b) { g.box('stone', -w / 2, 0, -d / 2, w / 2, h - 6, d / 2, { tint: '#b7ab95', bevel: 1.2, cell: 60 }); const long = w > d, n = 5; for (let i = 0; i < n; i++) { const a = -(long ? d : w) / 2 + ((long ? d : w) * i) / n + 0.5, e = a + (long ? d : w) / n - 1; if (long) g.box('planks', -w / 2, h - 6, a, w / 2, h, e, { tint: b.tint, bevel: 0.6 }); else g.box('planks', a, h - 6, -d / 2, e, h, d / 2, { tint: b.tint, bevel: 0.6, turn: true }); } },
   container(g, w, h, d, b) {
     const T = b.tint, F = mix(T, 0.82); ribs(g, w - 3, h - 3, d - 3, { tint: T }, 11, 2.2, 5); g.box('paint', -w / 2 + 2, h - 3, -d / 2 + 2, w / 2 - 2, h - 1, d / 2 - 2, { tint: T, cell: 60, dirt: 0.4 });
@@ -148,7 +151,13 @@ export const FITTED = {
   sacks(g, w, h, d, b) { const R = rng((b.min[2] + b.min[0]) | 0), lv = Math.max(2, Math.round(h / 13)); for (let k = 0; k < lv; k++) { const y = (h * k) / lv, turn = k % 2 === 0, nx = Math.max(1, Math.round(w / (turn ? 32 : 24))), nz = Math.max(1, Math.round(d / (turn ? 24 : 32))); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) pillow(g, 'fabric', -w / 2 + (w * (i + 0.5)) / nx, y + h / lv / 2, -d / 2 + (d * (j + 0.5)) / nz, w / nx / 2, h / lv / 2 + 0.6, d / nz / 2, { tint: mix(b.tint, 0.9 + R() * 0.25) }); } },
   barrels(g, w, h, d, b) { const n = Math.max(1, Math.round(w / 26)), m = Math.max(1, Math.round(d / 26)), R = rng(b.min[2] | 0), T = [b.tint, '#a4583c', b.tint, '#8d8f8a']; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const x = -w / 2 + (w * (i + 0.5)) / n, z = -d / 2 + (d * (j + 0.5)) / m, r = Math.min(w / n, d / m) / 2 - 0.2; g.lathe('paint', [[r - 1, 0], [r, 1], [r, 2], [r - 0.9, 3], [r - 0.9, h * 0.33], [r, h * 0.35], [r - 0.9, h * 0.37], [r - 0.9, h * 0.65], [r, h * 0.67], [r - 0.9, h * 0.69], [r - 0.9, h - 2], [r, h - 1], [r - 0.4, h], [r - 1.4, h - 1.5], [0, h - 1.5]], 16, { x, z, tint: T[Math.floor(R() * 4)], dirt: 0.25 }); } },
   machine(g, w, h, d, b) { g.box('paint', -w / 2 + 3, 0, -d / 2 + 3, w / 2 - 3, 8, d / 2 - 3, { tint: DARK }); g.box('paint', -w / 2, 8, -d / 2, w / 2, h, d / 2, { tint: b.tint, bevel: 3 }); for (const s of [-1, 1]) for (let y = 16; y < h - 10; y += 4) { g.box('paint', s > 0 ? w / 2 - 0.5 : -w / 2 - 0.1, y, -d / 2 + 12, s > 0 ? w / 2 + 0.1 : -w / 2 + 0.5, y + 2, -d / 2 + 46, { tint: '#34383a' }); } g.box('paint', -w / 2 - 0.1, 20, 8, -w / 2 + 1, h - 12, d / 2 - 10, { tint: '#c9c5b8', bevel: 0.1 }); g.tube('paint', [[w / 4, h - 2, -d / 4], [w / 4, h + 0, -d / 4]], 5, 10, { tint: '#45494b' }); },
-  cabinet(g, w, h, d, b) { g.box('paint', -w / 2, 0, -d / 2, w / 2, h, d / 2, { tint: b.tint, bevel: 1.5, dirtTop: 30 }); const n = Math.round(d / 32); for (let i = 0; i < n; i++) { const a = -d / 2 + (d * i) / n + 1.5, e = a + d / n - 3; g.box('paint', -w / 2 - 0.1, 5, a, -w / 2 + 1, h - 4, e, { tint: mix(b.tint, 1.15) }); for (let k = 0; k < 4; k++) g.box('paint', -w / 2 - 0.3, h - 14 - k * 4, a + 6, -w / 2 + 1, h - 12.5 - k * 4, e - 6, { tint: DARK }); g.box('paint', -w / 2 - 1, h * 0.5, e - 5, -w / 2, h * 0.5 + 8, e - 3.4, { tint: STEEL }); } },
+  cabinet(g, w, h, d, b) { // lockers: doors with slits and a handle on both long sides
+    g.box('paint', -w / 2, 0, -d / 2, w / 2, h, d / 2, { tint: b.tint, bevel: 1.5, dirtTop: 30 }); const n = Math.max(1, Math.round(d / 32));
+    for (const s of [-1, 1]) {
+      const slab = (in0, y0, z0, y1, z1, tint) => g.box('paint', s < 0 ? -w / 2 - in0 : w / 2 - 1, y0, z0, s < 0 ? -w / 2 + 1 : w / 2 + in0, y1, z1, { tint });
+      for (let i = 0; i < n; i++) { const a = -d / 2 + (d * i) / n + 1.5, e = a + d / n - 3; slab(0.1, 5, a, h - 4, e, mix(b.tint, 1.15)); for (let k = 0; k < 4; k++) slab(0.3, h - 14 - k * 4, a + 6, h - 12.5 - k * 4, e - 6, DARK); slab(1, h * 0.5, e - 5, h * 0.5 + 8, e - 3.4, STEEL); }
+    }
+  },
   stall(g, w, h, d, b) { g.box('planks', -w / 2 + 1, 0, -d / 2 + 1, w / 2 - 1, 38, d / 2 - 1, { tint: '#9b7c56', turn: true }); g.box('planks', -w / 2, 38, -d / 2, w / 2, 42, d / 2, { tint: '#b8986b', bevel: 0.6 }); for (const x of [-1, 1]) for (const z of [-1, 1]) g.box('planks', Math.min(x * w / 2, x * (w / 2 - 4)), 42, Math.min(z * d / 2, z * (d / 2 - 4)), Math.max(x * w / 2, x * (w / 2 - 4)), h - 14, Math.max(z * d / 2, z * (d / 2 - 4)), { tint: '#7c6242', turn: true }); g.box('planks', -w / 2 + 3, 42, -d / 2 + 3, w / 2 - 3, h - 14, d / 2 - 3, { tint: mix(b.tint, 0.8), turn: true });
     const n = Math.round(w / 12); for (let i = 0; i < n; i++) g.box('fabric', -w / 2 + (w * i) / n, h - 16, -d / 2, -w / 2 + (w * (i + 1)) / n, h, d / 2, { tint: i % 2 ? '#e2d9c6' : b.tint, bevel: 0.2 }); },
   barrier(g, w, h, d, b) { const long = w > d, L = Math.max(w, d) / 2, D = Math.min(w, d) / 2, y = [0, 8, 18, h], v = [D, D, D * 0.72, D * 0.6], P = (u, yy, q) => (long ? [u, yy, q] : [q, yy, -u]); for (const s of [1, -1]) for (let k = 0; k < 3; k++) for (let i = 0; i < 2; i++) { const a = -L + L * i, e = a + L; g.poly('conc', [P(s * a, y[k], s * v[k]), P(s * e, y[k], s * v[k]), P(s * e, y[k + 1], s * v[k + 1]), P(s * a, y[k + 1], s * v[k + 1])], { tint: k ? b.tint : mix(b.tint, 0.85), dirt: k ? 0.1 : 0.7 }); } g.poly('conc', [P(-L, h, v[3]), P(L, h, v[3]), P(L, h, -v[3]), P(-L, h, -v[3])], { tint: b.tint }); for (const s of [1, -1]) for (let k = 0; k < 3; k++) g.poly('conc', [P(s * L, y[k], s * v[k]), P(s * L, y[k], -s * v[k]), P(s * L, y[k + 1], -s * v[k + 1]), P(s * L, y[k + 1], s * v[k + 1])], { tint: b.tint }); for (const u of [-L * 0.6, L * 0.6]) for (const s of [1, -1]) g.poly('paint', [P(s * (u - 9), 22, s * (D * 0.7)), P(s * (u + 9), 22, s * (D * 0.7)), P(s * (u + 9), 32, s * (D * 0.66)), P(s * (u - 9), 32, s * (D * 0.66))], { tint: '#b98a35' }); },

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 // texture size in world units per surface family (one repeat)
-export const TEXEL = { stucco: 170, brick: 96, stone: 110, conc: 120, flag: 140, sett: 128, asphalt: 90, wood: 92, planks: 92, paint: 120, plate: 48, roof: 150, tile: 64, glass: 200, leaf: 1, fabric: 60, sign: 1, glow: 64 };
+export const TEXEL = { stucco: 170, brick: 96, stone: 110, conc: 120, flag: 140, sett: 128, asphalt: 90, wood: 92, planks: 92, paint: 120, plate: 48, roof: 150, tile: 64, glass: 200, leaf: 1, fabric: 60, sign: 1, glow: 64, dirt: 150, sand: 120, snow: 190, grate: 48 };
 const hexCache = new Map();
 export function gamma(hex) { // '#rrggbb' -> 0..255 triple; the shader squares it back to linear
   let c = hexCache.get(hex); if (!c) { const k = new THREE.Color(hex); c = [k.r, k.g, k.b].map((v) => Math.sqrt(v) * 255); hexCache.set(hex, c); } return c;

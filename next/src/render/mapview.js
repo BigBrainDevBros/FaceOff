@@ -6,12 +6,22 @@ import { PROPS, FITTED, setBase, hipRoof } from './models.js';
 import { createMaterials } from './materials.js';
 import { createBake } from './bake.js';
 
-const FAR = new Set(['house', 'tower', 'crane', 'cypress']);
+const FAR = new Set(['house', 'tower', 'crane', 'cypress', 'pylon', 'poplar', 'fir']);
 
 // point-in-solid test over the brushes that are drawn as plain faces
 function solidTest(list) {
   const C = 160, cells = new Map(); for (const b of list) for (let i = Math.floor(b.min[0] / C); i <= Math.floor(b.max[0] / C); i++) for (let k = Math.floor(b.min[2] / C); k <= Math.floor(b.max[2] / C); k++) { const q = i * 4096 + k; if (!cells.has(q)) cells.set(q, []); cells.get(q).push(b); }
   return (x, y, z) => { const l = cells.get(Math.floor(x / C) * 4096 + Math.floor(z / C)); if (l) for (const b of l) { if (x <= b.min[0] || x >= b.max[0] || y <= b.min[1] || y >= b.max[1] || z <= b.min[2] || z >= b.max[2]) continue; if (b.type === 'ramp') { const a = b.dir[1] === 'x' ? 0 : 2, v = a ? z : x, t = b.dir[0] === '+' ? (v - b.min[a]) / (b.max[a] - b.min[a]) : (b.max[a] - v) / (b.max[a] - b.min[a]); if (y >= b.min[1] + t * (b.max[1] - b.min[1])) continue; } if (b.type === 'convex' && b.planes.some((p) => p[0] * x + p[1] * y + p[2] * z >= p[3])) continue; return true; } return false; };
+}
+
+// leaning sides of a heap or a boulder; soft heaps get rounded light, rocks keep their edges and carry `cap` (snow) on top
+function heap(g, b) {
+  const n = b.verts.length / 2, F = (i) => b.verts[(i % n) * 2], T = (i) => b.verts[(i % n) * 2 + 1], cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2, mid = (a, c, k) => a.map((v, j) => v + (c[j] - v) * k), up = b.cap ? 0.62 : 1;
+  const nor = (p) => { const x = p[0] - cx, z = p[2] - cz, l = Math.hypot(x, z) || 1; return [x / l, 0.75, z / l]; }, soft = (q) => (b.soft ? { n: q.map(nor) } : {});
+  for (let i = 0; i < n; i++) { const a = F(i), c = F(i + 1), d = T(i + 1), e = T(i), h = 3; let k0 = 0;
+    for (let s = 1; s <= h; s++) { const k = (s / h) * up, q = [mid(c, d, k0), mid(a, e, k0), mid(a, e, k), mid(c, d, k)]; g.poly(b.look, q, { tint: b.tint, dirt: s === 1 ? [0.6, 0.6, 0.15, 0.15] : 0.1, ...soft(q) }); k0 = k; }
+    if (b.cap) { const q = [mid(c, d, up - 0.12 * (i % 2)), mid(a, e, up - 0.12 * ((i + 1) % 2)), e, d]; g.poly('snow', q, { tint: b.cap, n: q.map(nor) }); }
+    g.poly(b.cap ? 'snow' : b.look, [d, e, [cx, b.max[1], cz]], { tint: b.cap || b.tint, shade: 1.05, n: [[0, 1, 0], [0, 1, 0], [0, 1, 0]] }); }
 }
 
 export function buildGeometry(map) {
@@ -28,6 +38,7 @@ export function buildGeometry(map) {
       for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n; put([P(t0, 0, y0), P(t0, 0, Y(t0) + 0.01), P(t1, 0, Y(t1)), P(t1, 0, y0)]); put([P(t0, 1, y0), P(t1, 1, y0), P(t1, 1, Y(t1)), P(t0, 1, Y(t0) + 0.01)]); }
       put([P(1, 0, y0), P(1, 0, y1), P(1, 1, y1), P(1, 1, y0)]); if (roof) put([P(0, 0, y0 + 0.2), P(1, 0, y0 + 0.2), P(1, 1, y0 + 0.2), P(0, 1, y0 + 0.2)]); continue;
     }
+    if (b.slope) { heap(near, b); continue; }
     if (b.type === 'convex') { const pts = []; for (let i = 0; i < b.verts.length; i += 2) pts.push(b.verts[i]); const c = [(x0 + x1) / 2, (z0 + z1) / 2], e = (b.bevel || 0), I = pts.map((p) => { const d = Math.hypot(p[0] - c[0], p[2] - c[1]); return [p[0] - (p[0] - c[0]) * e / d, y1, p[2] - (p[2] - c[1]) * e / d]; });
       for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length], ip = I[i], iq = I[(i + 1) % pts.length]; near.poly(b.look, [[q[0], y0, q[2]], [p[0], y0, p[2]], [p[0], y1 - e, p[2]], [q[0], y1 - e, q[2]]], { tint: b.tint, dirt: [0.6, 0.6, 0.1, 0.1] }); if (e) near.poly(b.look, [[q[0], y1 - e, q[2]], [p[0], y1 - e, p[2]], ip, iq], { tint: b.tint, shade: 1.1 }); near.poly(b.mat === 'concrete' && b.look === 'stone' && y1 > 20 ? 'asphalt' : b.look, [iq, ip, [c[0], y1, c[1]]], { tint: b.look === 'stone' ? '#5a4a38' : b.tint }); if (b.look === 'stone') { const k = 0.82, J = (v) => [c[0] + (v[0] - c[0]) * k, y1 + 0.2, c[1] + (v[2] - c[1]) * k], ap = [ip[0], y1 + 0.2, ip[2]], aq = [iq[0], y1 + 0.2, iq[2]]; near.poly(b.look, [aq, ap, J(ip), J(iq)], { tint: b.tint }); } } continue; }
     const wall = y1 - y0 > 90 && y0 < 70; near.box(b.look, x0, y0, z0, x1, y1, z1, { ...o, dirtTop: wall ? 64 : 0, skip: y0 < 0 ? '-y' : '' });
