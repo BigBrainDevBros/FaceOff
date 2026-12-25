@@ -1,6 +1,6 @@
 # FaceOff Next - architecture and contracts
 
-A round-based 1v1 tactical shooter for the browser, rebuilt from scratch in readable source.
+A round-based tactical shooter for the browser, one against one (`duel`) or two against two (`duo`), rebuilt from scratch in readable source.
 The gameplay is inspired by Counter-Strike 2. It is not affiliated with Valve. It uses none of
 Valve's assets or code and nothing was reverse engineered; numbers come from public references
 (wikis, patch notes, community measurements). Every model, texture, sound, icon, map and string
@@ -30,14 +30,14 @@ Tick 1/64 s. Times in the sim are seconds of `sim.time`.
 `Cmd` { seq, buttons, yaw, pitch, slot (0 = keep, 1 primary, 2 pistol, 3 knife, 4 grenade), fireFrac (0..1: when inside the tick
 the trigger went down, -1 none), viewTick (float: remote tick being displayed, for lag compensation) } - buttons = `BTN` in shared.js.
 
-`Player` { id, team 0|1, name, bot, pos[3], vel[3], yaw, pitch, onGround, duck (0..1 amount), hp, armor, helmet, alive, money,
+`Player` { id, team 0|1, seat (place in the team from 0; stays the same when a bot and a person trade places), name, bot, pos[3], vel[3], yaw, pitch, onGround, duck (0..1 amount), hp, armor, helmet, alive, money,
 weapons: { 1: W|null, 2: W|null, 3: W, 4: [grenade ids] }, slot, lastSlot, punch: [pitch, yaw] (aim punch, radians),
 stats: { kills, deaths, assists, damage, headshots, mvps }, scope (0,1,2), lastCmdSeq, move:{...movement private}, fire:{...combat private} }
 `W` { id, mag, reserve } (plain JSON; everything in Player must be JSON-serialisable: snapshots and prediction copy it).
 
-`Sim` = createSim({ map, mode, profile, seed }) -> { tick, time, map, world, mode, profile, players (Map id->Player), rules, rng, events[],
+`Sim` = createSim({ map, mode: 'duel'|'duo', profile, seed, wait }) -> { tick, time, map, world, mode, profile, players (Map id->Player), rules, rng, events[],
 addPlayer(opt), removePlayer(id), step(cmdsById), snapshot(), restore(s) }. `step` clears `events` first.
-`sim.rules.state` = { phase: 'warmup'|'freeze'|'live'|'end'|'over', until, round, score:[a,b], lossStreak:[a,b], winner, reason }.
+`sim.rules.state` = { phase: 'warmup'|'freeze'|'live'|'end'|'over', until, round, score:[a,b], lossStreak:[a,b], winner, reason, wait, zone, marked }.
 
 `profile` = 'casual' (default; first shot exact, reduced random spray, recoil about 60 %, crosshair follows recoil) or
 'competitive' (values close to public CS2 numbers).
@@ -77,6 +77,8 @@ remotes: Map id -> interpolated { ...Player fields } , ping, fps, profile, sessi
 | src/sim/hitboxes.js | hitboxesFor(playerPose) -> [{group,a,b,r}] capsules | gunplay |
 | src/sim/grenades.js | grenadeStep(sim), throwGrenade | gunplay |
 | src/fx/** | createFx(renderer, world) | gunplay |
+| src/match/** | createMatch(session, parts): one running match on this screen (events, camera, spectating, marks); createSpectate, aimPoint, createCover | lead |
+| src/sim/spot.js | sees(sim, p, q), spotStep(sim): what a team knows | lead |
 | src/view/camera.js | createCameraFeel(): recoil view, landing dip, shake, fov, scope sway | gunplay |
 | src/sim/world.js, movement.js, sim.js, rng.js | see above; moveStep(world,p,cmd,maxSpeed,dt,events) | movement+net |
 | src/net/** | createHostSession, createGuestSession, createLocalSession, prediction, interpolation, lag compensation | movement+net |
@@ -88,7 +90,22 @@ remotes: Map id -> interpolated { ...Player fields } , ping, fps, profile, sessi
 | src/account/**, src/bot/** | createAccount(), createProgress(account), createBot(sim, id, level) | account+bots |
 | test/**, tools/**, index.html template | tests, build, shot, perf budget, ci | tests |
 
-`app` given to menus: { settings, account, progress, audio, start({mode:'bots'|'host'|'join', level, code, profile, map}), leave(), resume(), session, sim, me, buy(itemId), t }.
+`app` given to menus: { settings, account, progress, audio, layer ('home'|'play'|'buy'|'pause'), start({mode:'bots'|'host'|'join', rules:'duel'|'duo', level, code, team, profile, map}), leave(), resume(), session, sim, me, buy(itemId), t }.
+
+## Rounds and teams
+- Modes live in `MODES` in rules.js; `sim.rules.config.teamSize` is the only place that says how many play. `opt.mode` is how you play (bots, host, join), `opt.rules` is the mode.
+- **Zone.** Each round names one of `map.zones` during the freeze (a shuffled bag, so all come up). It opens `zoneOpen` seconds into the round; a team alone in it
+  for `zoneHold` seconds in total wins. Both teams inside: both clocks stop. When time runs out the longer hold wins, then living players, then health. A map without zones plays elimination only.
+- **Seats.** Bots and people are the same Player. `sim.takeSeat(id, { name })` puts a person in a bot's place, `sim.leaveSeat(id, { name })` a bot in a person's; gun, money and score stay. `createSim({ wait: true })` holds the warm-up until `rules.begin()` (the lobby).
+- **Team play.** `rules.buy(p, 'gift:<gun>')` buys for a mate, `rules.mark(p, pos)` shows them a place, hits on a mate count `config.friendlyFire`. `spot` events carry what one mate sees to the other; radar and bots use only those.
+
+## Bots (`src/bot`)
+`createCrew(sim, { level })` fills the seats and gives one command per bot and tick; sessions use nothing else. One bot (`bot.js`) is a chain of small parts that share a memory `B` and the action of this tick `A`:
+`senses` (what it sees and hears), `places` (where to stand), `travel` (paths), `fight` (aim, spray, peek), `quiet` (what to do with nobody in sight), `nades`, `hands` (weapon and reload); `aim`, `buy` and `levels` are plain functions and numbers.
+`team.js` is the plan of one side: together, split over two routes or alone, then tasks (set up, take, cover, help, look at a mark). Mates tell each other what they see after a short delay that depends on the level. A bot knows nothing a person in its place would not.
+
+## Tests and tools
+`npm test`; `node tools/soak.mjs --rules duo --maps <file> --seconds 60` plays bots against bots and checks every event and state; `tools/smoke.mjs` and `tools/shot.mjs` need a browser and skip without one. `?auto=<level>&rules=duo&map=<id>` starts a bot match without a mouse.
 
 ## Look
 Realistic, matte, slightly desaturated daylight; clean tactical UI: dark translucent panels, thin type, one accent (warm sand `#e3b341`), team A blue-grey `#7fa8d6`, team B ochre `#d9a441`.
