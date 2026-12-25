@@ -112,8 +112,8 @@ box(332, 380, 64, 112, -36, 36, 'wood', '#94714c', { model: 'crate' });
 prop('awning', 380, 196, 188, '-x', { w: 130, d: 60, tint: '#b8563e' }); prop('awning', 380, 196, -188, '-x', { w: 130, d: 60, tint: '#4f7a86' });
 // customs booth in the centre and its cover
 box(-92, 52, 0, 132, -64, 64, 'stucco', '#d6d2c2', { model: 'booth' }); clip(-98, 58, 132, 430, -70, 70);
-box(-156, -92, 0, 64, -8, 56, 'wood', WOOD, { model: 'crate' }); box(-140, -92, 0, 48, 56, 104, 'wood', '#94714c', { model: 'crate' });
-box(52, 116, 0, 64, -56, 8, 'wood', WOOD, { model: 'crate' }); box(52, 100, 0, 48, -104, -56, 'wood', '#94714c', { model: 'crate' });
+box(-156, -92, 0, 72, -8, 56, 'wood', WOOD, { model: 'crate' }); box(-140, -92, 0, 48, 56, 104, 'wood', '#94714c', { model: 'crate' });
+box(52, 116, 0, 72, -56, 8, 'wood', WOOD, { model: 'crate' }); box(52, 100, 0, 48, -104, -56, 'wood', '#94714c', { model: 'crate' });
 // low walls, planter with the olive tree, well
 box(-70, 90, 0, 44, 372, 396, 'stone', '#c9bb9c', { bevel: 2 }); box(-150, 10, 0, 44, -396, -372, 'stone', '#c9bb9c', { bevel: 2 });
 ngon(150, 520, 48, 8, 0, 32, 'stone', TRIM, { bevel: 2 }); box(142, 158, 32, 150, 512, 528, 'wood', '#6f5a43', { hide: true }); prop('tree', 150, 32, 520, 0.4, { h: 210 });
