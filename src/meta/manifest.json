@@ -3,7 +3,9 @@
   "files": [
     "core.js",
     "layout.js",
+    "cloudsave.js",
     "account.js",
+    "signal.js",
     "cloudacct.js",
     "wallet.js",
     "career.js",

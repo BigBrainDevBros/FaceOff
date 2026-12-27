@@ -14,8 +14,11 @@
  *   - The key below is the project's publishable key. It is meant to be public; the
  *     secret / service_role key must never be put in this repository.
  *
- * What is kept with the account: tutorials, loadouts and career numbers (SYNC), written
- * by this client. Shells, owned paints / knives and the sign-in streak are different:
+ * What is kept with the account: tutorials, loadouts, career numbers (SYNC), the zombie
+ * records, daily results and run in progress, written by this client. The same account may
+ * be used on several devices, also without a connection: the row is only replaced if it is
+ * still the one this device knows (updated_at), and if another device was faster the two
+ * copies are joined first (src/meta/cloudsave.js), so neither side's progress is lost. Shells, owned paints / knives and the sign-in streak are different:
  * once the database has the wallet functions (tools/accounts.sql, part 2) the server
  * keeps them and this client can only ask (src/meta/wallet.js); WALLET_KEYS are then
  * not taken from the client-written copy any more. Device settings stay local.
@@ -32,7 +35,7 @@
  */
 (function (root) {
   "use strict";
-  var M = root._foM, T = M.T;
+  var M = root._foM, T = M.T, C = M.cloudsave;
   var CFG = {
     url: "https://mvbqerbtkkzmgbphkpam.supabase.co",
     key: "sb_publishable_O9-FIgNNx_o6_B1lycH3hA_S7sOig8I",
@@ -43,28 +46,53 @@
   var SESSION = "faceoff.auth.v1", GUEST = "faceoff.meta.guest";
   var SYNC = ["shells", "earned", "sign", "paints", "equip", "tut", "knives", "knife", "career", "contracts", "telemetry", "loadouts", "profiles", "aimview", "perf", "combatux"];
   var WALLET_KEYS = { shells: 1, earned: 1, sign: 1, paints: 1, knives: 1 }; // the server's once the wallet is on
-  var S = { session: null, profile: null, dirty: false, pushing: false, lastPush: 0, status: "", timer: null };
+  var S = { session: null, profile: null, dirty: false, pushing: null, lastPush: 0, wait: 4000, pull: false, base: null, zraw: "", entering: null, status: "", timer: null };
   var store = root.localStorage;
 
   // ---- user names -----------------------------------------------------------------
-  // 2 to 16 characters: letters, digits, underscore, Chinese. Compared without case.
-  function cleanName(n) { return String(n == null ? "" : n).trim(); }
+  // 1 to 24 characters: letters, digits, underscore, Chinese, with single spaces, dots or
+  // hyphens between them. Compared without case.
+  var NAME_MAX = 24;
+  function cleanName(n) { return String(n == null ? "" : n).trim().replace(/\s+/g, " "); }
   function nameError(n) {
     n = cleanName(n);
-    if (n.length < 2) return T("用户名至少 2 个字符", "The user name needs at least 2 characters");
-    if (n.length > 16) return T("用户名最多 16 个字符", "The user name can have at most 16 characters");
-    if (!/^[A-Za-z0-9_一-鿿]+$/.test(n)) return T("用户名只能用字母、数字、下划线和汉字", "Use letters, digits, underscore or Chinese characters only");
-    if (local(n).length > 62) return T("用户名太长（汉字最多 12 个）", "The user name is too long");
+    if (!n) return T("先写个用户名", "Enter a user name");
+    if (n.length > NAME_MAX) return T("用户名最多 24 个字符", "The user name can have at most 24 characters");
+    if (!/^[A-Za-z0-9_一-鿿](?:[ .·-]?[A-Za-z0-9_一-鿿])*$/.test(n)) return T("用户名用汉字、字母、数字、下划线，中间可以隔一个空格、点或短横", "Use letters, digits, underscore or Chinese characters, with single spaces, dots or hyphens between them");
     return "";
   }
-  // the part before the @: lower-case ASCII as it is, anything else as _ + 4 hex digits, so two names never collide
+  // SHA-256 as hex (crypto.subtle is not available on every page this runs on)
+  function digest(s) {
+    var K = [], H = [], n = 2, i, j, t, frac = function (x) { return ((x - Math.floor(x)) * 4294967296) | 0; };
+    for (; K.length < 64; n++) { for (j = 2; j * j <= n && n % j; j++); if (j * j > n) { if (H.length < 8) H.push(frac(Math.pow(n, 1 / 2))); K.push(frac(Math.pow(n, 1 / 3))); } }
+    var b = unescape(encodeURIComponent(s)), len = b.length, w = [];
+    for (i = 0; i < len; i++) w[i >> 2] |= b.charCodeAt(i) << (24 - i % 4 * 8);
+    w[len >> 2] |= 128 << (24 - len % 4 * 8);
+    var end = ((len + 8) >> 6) * 16 + 15; w[end] = len * 8;
+    var rot = function (x, k) { return (x >>> k) | (x << (32 - k)); };
+    for (i = 0; i <= end; i += 16) {
+      var W = [], h = H.slice();
+      for (j = 0; j < 64; j++) {
+        if (j < 16) W[j] = w[i + j] | 0;
+        else { var x = W[j - 15], y = W[j - 2]; W[j] = (W[j - 16] + (rot(x, 7) ^ rot(x, 18) ^ (x >>> 3)) + W[j - 7] + (rot(y, 17) ^ rot(y, 19) ^ (y >>> 10))) | 0; }
+        t = (h[7] + (rot(h[4], 6) ^ rot(h[4], 11) ^ rot(h[4], 25)) + ((h[4] & h[5]) ^ (~h[4] & h[6])) + K[j] + W[j]) | 0;
+        h = [(t + (rot(h[0], 2) ^ rot(h[0], 13) ^ rot(h[0], 22)) + ((h[0] & h[1]) ^ (h[0] & h[2]) ^ (h[1] & h[2]))) | 0, h[0], h[1], h[2], (h[3] + t) | 0, h[4], h[5], h[6]];
+      }
+      for (j = 0; j < 8; j++) H[j] = (H[j] + h[j]) | 0;
+    }
+    return H.map(function (v) { return ("0000000" + (v >>> 0).toString(16)).slice(-8); }).join("");
+  }
+  // the part before the @: lower-case ASCII as it is, anything else as _ + 4 hex digits, so two names never
+  // collide. An address may have 64 characters there; a name that needs more (13 or more Chinese characters)
+  // gets "q-" and a digest instead. Every name that fitted before keeps its address. bbarcade.fun
+  // (site-kit/bb-auth.js) and the database (bb_name_local) use the same rule.
   function local(n) {
     var s = cleanName(n).toLowerCase(), out = "p-";
     for (var i = 0; i < s.length; i++) {
       var c = s.charAt(i);
       out += /[a-z0-9]/.test(c) ? c : "_" + ("0000" + s.charCodeAt(i).toString(16)).slice(-4);
     }
-    return out;
+    return out.length > 62 ? "q-" + digest(s).slice(0, 40) : out;
   }
   function emailFor(n, k) { return local(n) + "@" + CFG.domains[k || 0]; }
 
@@ -91,6 +119,7 @@
     var c = code(r), b = r.body || {}, raw = String(b.msg || b.message || b.error_description || "");
     if (r.net) return T("连不上账号服务器，请检查网络后再试。", "The account server cannot be reached. Check the connection and try again.");
     if (c === "user_already_exists" || /already registered/i.test(raw)) return T("这个用户名已经被注册了", "That user name is already taken");
+    if (/database error saving/i.test(raw)) return T("这个用户名有人用过，或者太像别人的，换一个吧", "That user name was used lately or is too close to another one. Pick a different one");
     if (c === "invalid_credentials" || /invalid login/i.test(raw)) return T("用户名或密码不对", "Wrong user name or password");
     if (c === "weak_password") return T("密码太短，至少 6 位", "The password is too short: at least 6 characters");
     if (r.status === 429 || /rate limit/i.test(raw)) return T("操作太频繁，过一会儿再试", "Too many attempts, try again in a while");
@@ -128,7 +157,16 @@
       return null;
     });
   }
-  function dropSession() { S.session = null; S.profile = null; S.acct = null; S.next = null; saveSession(); if (M.wallet && M.wallet.left) M.wallet.left(); restoreGuest(); if (M.cloud) M.cloud.leave(); }
+  // signed out here. What the account has not received yet is put aside for the next time this player signs in.
+  function dropSession() {
+    if (S.session) {
+      var z = S.entering !== null && C.zombie.read(), left = S.entering !== null ? (z ? { zm: z } : null) : unsent(); // the account's progress was never here: only the records are this player's
+      if (left) C.setLeft({ uid: S.session.uid, base: S.base ? S.base.data : null, mine: left });
+      C.zombie.write(null); C.setBase(null);
+    }
+    S.session = null; S.profile = null; S.acct = null; S.next = null; S.base = null; S.entering = null; S.dirty = false; saveSession();
+    if (M.wallet && M.wallet.left) M.wallet.left(); restoreGuest(); if (M.cloud) M.cloud.leave();
+  }
   function walletOn() { return !!(M.wallet && M.wallet.server && M.wallet.server()); }
 
   // ---- progress -------------------------------------------------------------------------
@@ -136,12 +174,30 @@
     var o = {}; SYNC.forEach(function (k) { if (M.data[k] !== undefined) o[k] = JSON.parse(JSON.stringify(M.data[k])); });
     var a = M.cloud && M.cloud.snapshot(); if (a) o.acct = a; else if (S.acct) o.acct = S.acct; // rank and match history (cloudacct.js)
     if (S.next) o.next = S.next; // progress of the new version (next/): not ours, only carried along because the whole column is written
+    if (S.session && C.zombie.owner() === S.session.uid) { var z = C.zombie.read(); if (z) o.zm = z; }
     return o;
   }
-  // the rank save of this account: the server's copy or this browser's, whichever is further on
-  function rank(row) {
-    var d = row && row.data; S.acct = d && d.acct || S.acct || null; S.next = d && d.next || S.next || null;
-    if (M.cloud && S.session) { try { M.cloud.enter(S.session.uid, (S.profile && S.profile.username) || S.session.name, d && d.acct); } catch (e) { if (root.console) root.console.warn("[account] rank", e); } }
+  // the snapshot as it would be stored: what `server` has and this version does not know is kept, and
+  // differences that mean nothing are left out, or two devices would keep answering each other
+  function outgoing(server) {
+    var o = snapshot(), w = walletOn(); server = server || {};
+    Object.keys(server).forEach(function (k) { if (o[k] === undefined || (w && WALLET_KEYS[k])) o[k] = C.copy(server[k]); });
+    if (o.acct && server.acct && C.same(C.without(o.acct, "updatedAt"), C.without(server.acct, "updatedAt"))) o.acct = C.copy(server.acct);
+    return C.fit(o);
+  }
+  function unsent() { if (!S.session) return null; var o; try { o = outgoing(S.base && S.base.data); return S.base && C.same(o, S.base.data) && !S.base.sent ? null : S.base || S.dirty ? snapshot() : null; } catch (e) { return null; } }
+  function setBase(b) { S.base = b; C.setBase(b); }
+  // the rank save of this account. Without `joined` the server's copy or this browser's is used, whichever is further on
+  function rank(d, joined) {
+    S.acct = d && d.acct || S.acct || null; S.next = d && d.next || S.next || null;
+    if (M.cloud && S.session) { try { M.cloud.enter(S.session.uid, (S.profile && S.profile.username) || S.session.name, d && d.acct, joined); } catch (e) { if (root.console) root.console.warn("[account] rank", e); } }
+  }
+  // take a joined save over into the running game
+  function apply(d) {
+    applyData(d);
+    if (d.zm) C.zombie.write(d.zm);
+    S.zraw = C.zombie.raw();
+    rank(d, true); changed();
   }
   function applyData(d) {
     var skip = walletOn() ? WALLET_KEYS : {};
@@ -149,7 +205,7 @@
     if (M.data.paints.indexOf("stock") < 0) M.data.paints.unshift("stock");
     rawSave();
   }
-  function keepGuest() { try { if (!store.getItem(GUEST)) store.setItem(GUEST, JSON.stringify(snapshot())); } catch (e) {} }
+  function keepGuest() { try { if (!store.getItem(GUEST)) store.setItem(GUEST, JSON.stringify(C.without(snapshot(), "zm"))); } catch (e) {} }
   function restoreGuest() {
     var g = null; try { g = JSON.parse(store.getItem(GUEST) || "null"); store.removeItem(GUEST); } catch (e) { g = null; }
     if (g) applyData(g);
@@ -162,7 +218,7 @@
   function fetchProfile() {
     return token().then(function (tk) {
       if (!tk) return null;
-      return req("GET", "/rest/v1/profiles?select=username,is_dev,data&id=eq." + encodeURIComponent(S.session.uid), null, tk).then(function (r) {
+      return req("GET", "/rest/v1/profiles?select=username,is_dev,data,updated_at&id=eq." + encodeURIComponent(S.session.uid), null, tk).then(function (r) {
         if (!r.ok) { S.status = message(r); return null; }
         var row = r.body && r.body[0];
         if (!row) { S.status = T("账号资料还没建好（数据库脚本运行了吗？）", "The profile row is missing (was the database script run?)"); return null; }
@@ -171,18 +227,59 @@
       });
     });
   }
-  function push(keepalive) {
-    if (!S.session || S.pushing) return Promise.resolve(false);
-    S.pushing = true; S.dirty = false;
+  function playing() { var c = M.ctx; return !!(c && ((c.game && c.game.inMatch) || (c.account && c.account.inMatch))); }
+  function time(t) { return Date.parse(t) || 0; }
+  // the account's row was read: join it with this device's progress. False = not now (a match is running)
+  function take(row) {
+    var b = S.base, theirs = row.data && typeof row.data === "object" && !Array.isArray(row.data) ? row.data : {};
+    // the last write arrived although its answer did not. Another device may have written since: every write
+    // leaves its mark in the list data.sync, and a device that writes keeps the marks it found
+    if (b && b.sent && (time(b.sent.at) === time(row.updated_at) || (Array.isArray(theirs.sync) && theirs.sync.indexOf(b.sent.mark) >= 0))) b = { uid: b.uid, stamp: row.updated_at, data: b.sent.data };
+    if (b && C.same(C.without(C.without(theirs, "next"), "sync"), C.without(C.without(b.data, "next"), "sync"))) { if (theirs.next) S.next = theirs.next; } // nobody else wrote
+    else {
+      if (playing()) return false;
+      var mine = snapshot(), all = C.merge(b ? b.data : null, mine, theirs, { wallet: walletOn() });
+      if (!C.same(C.without(all, "sync"), mine)) apply(all);
+    }
+    setBase({ uid: S.session.uid, stamp: row.updated_at, data: C.copy(theirs) });
+    return true;
+  }
+  // bring this device and the account to the same state. The row is replaced only if it still is the one we know;
+  // otherwise it is read, joined and tried again.
+  function step(n, row, keepalive) {
+    var uid = S.session.uid;
+    function here() { return !!(S.session && S.session.uid === uid); }
+    if (!row && (n || S.pull || !S.base || S.base.sent)) {
+      if (keepalive) return Promise.resolve(false); // no time to read: it stays in this browser and is joined next time
+      return fetchProfile().then(function (r) { return r && here() ? step(n, r) : false; });
+    }
+    if (row) { if (!take(row)) return Promise.resolve(false); S.pull = false; }
+    var b = S.base, out = outgoing(b.data), at = new Date().toISOString();
+    S.dirty = false; S.zraw = C.zombie.raw();
+    if (C.same(out, b.data)) { S.status = ""; return Promise.resolve(true); }
+    var mark = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    out.sync = (Array.isArray(b.data.sync) ? b.data.sync : []).concat(mark).slice(-20);
     return token().then(function (tk) {
-      if (!tk) { S.pushing = false; return false; }
-      return req("PATCH", "/rest/v1/profiles?id=eq." + encodeURIComponent(S.session.uid), { data: snapshot(), updated_at: new Date().toISOString() }, tk, keepalive ? { Prefer: "return=minimal", _keepalive: true } : { Prefer: "return=minimal" }).then(function (r) {
-        S.pushing = false; S.lastPush = Date.now();
-        if (!r.ok) { S.dirty = true; S.status = message(r); return false; }
-        S.status = "";
+      if (!tk || !here()) return false;
+      setBase({ uid: uid, stamp: b.stamp, data: b.data, sent: { at: at, mark: mark, data: out } }); // written down first: the answer may get lost
+      return req("PATCH", "/rest/v1/profiles?id=eq." + encodeURIComponent(uid) + "&updated_at=eq." + encodeURIComponent(b.stamp) + "&select=updated_at", { data: out, updated_at: at }, tk,
+        keepalive ? { Prefer: "return=representation", _keepalive: true } : { Prefer: "return=representation" }).then(function (r) {
+        if (!here()) return false;
+        if (!r.ok) { S.status = message(r); return false; }
+        var got = Array.isArray(r.body) && r.body[0];
+        if (!got) return n < 3 ? step(n + 1) : false; // another device was faster
+        setBase({ uid: uid, stamp: got.updated_at, data: out }); S.status = "";
         return true;
       });
     });
+  }
+  function push(keepalive) {
+    if (!S.session) return Promise.resolve(false);
+    if (S.pushing) return keepalive ? Promise.resolve(false) : S.pushing.then(function (ok) { return S.session && S.dirty && ok ? push() : ok; });
+    var end = function (ok) { S.pushing = null; S.lastPush = Date.now(); S.wait = ok ? 4000 : Math.min(60000, S.wait * 2); if (!ok && S.session) S.dirty = true; return ok; };
+    if (S.entering !== null && (keepalive || playing())) return Promise.resolve(false);
+    S.pushing = (S.entering !== null ? enter(S.entering) : step(0, null, keepalive)).then(end, function (e) { if (root.console) root.console.warn("[account] sync", e); return end(false); });
+    return S.pushing;
   }
   // every M.save() marks the progress as changed; it is sent a few seconds later
   var rawSave = M.save;
@@ -191,18 +288,46 @@
   // after signing in or registering: take the account's progress, or give a new account the guest's
   function enter(isNew) {
     keepGuest();
+    var uid = S.session.uid, had = C.zombie.owner();
+    if (had && had !== uid) C.zombie.write(null); // somebody else's zombie records
+    C.zombie.own(uid); S.base = null; S.entering = !!isNew; // until the account's progress is here; tried again if the connection drops
     return fetchProfile().then(function (row) {
-      if (!row) return false;
-      var has = row.data && typeof row.data === "object" && Object.keys(row.data).length > 0;
+      if (!row || !S.session || S.session.uid !== uid) return false;
+      var has = row.data && typeof row.data === "object" && Object.keys(row.data).length > 0, left = C.left(uid);
       // what the player had before signing in: a brand-new account may carry part of it over
       var carry = { shells: M.data.shells, paints: (M.data.paints || []).slice(), knives: (M.data.knives || []).slice() };
       return (M.wallet && M.wallet.sync ? M.wallet.sync(carry, true) : Promise.resolve()).then(function () {
-        if (has && !isNew) applyData(row.data); else S.dirty = true;
-        rank(row); S.dirty = true;
-        changed();
-        if (S.dirty) push();
+        if (!isNew && (has || left)) {
+          var d = left ? C.merge(left.base, left.mine, row.data || {}, { wallet: walletOn() }) : row.data;
+          applyData(d);
+          var z = C.zombie.merge(undefined, C.zombie.read(), d.zm, true); if (z) C.zombie.write(z); // records made here before accounts kept them
+          rank(d, !!left);
+        } else rank(row.data);
+        if (left) C.setLeft(null);
+        setBase({ uid: uid, stamp: row.updated_at, data: has ? C.copy(row.data) : {} });
+        S.entering = null; S.dirty = true; changed();
+        push();
         return true;
       });
+    });
+  }
+  // another name for this account, in all games: the server changes it, progress and password stay
+  function rename(name) {
+    var e = nameError(name); if (e) return Promise.resolve({ ok: false, msg: e });
+    if (!S.session) return Promise.resolve({ ok: false, msg: T("请先登录", "Sign in first") });
+    if (playing()) return Promise.resolve({ ok: false, msg: T("打完这一局再改名", "Finish the match first") });
+    var uid = S.session.uid;
+    return rpc("bb_rename", { p_name: cleanName(name) }).then(function (r) {
+      var d = r.body || {};
+      if (r.missing) return { ok: false, msg: T("改名还没有开通，过一阵再来", "Renaming is not available yet") };
+      if (!r.ok) return { ok: false, msg: r.auth ? T("连不上账号服务器，请检查网络后再试。", "The account server cannot be reached. Check the connection and try again.") : message(r) };
+      if (!d.ok) return { ok: false, msg: d.code === "taken" ? T("这个用户名已经有人用了", "That user name is taken") : d.code === "often" ? T("30 天里最多改 3 次，", "You can rename 3 times in 30 days. Next: ") + String(d.next || "").slice(0, 10) + T(" 以后再来", "") : d.code === "name" ? T("这个名字不能用，换一个吧", "That name cannot be used") : d.code === "auth" ? T("登录过期了，重新登录一次再改", "Sign in again, then rename") : T("没改成，再试一次", "That did not work, try again") };
+      if (!S.session || S.session.uid !== uid) return { ok: true, name: d.name };
+      if (S.profile) S.profile.username = d.name;
+      S.session.name = d.name; S.session.exp = 0; saveSession(); // the next request gets a token with the new name
+      if (M.cloud) { try { M.cloud.enter(uid, d.name, null); } catch (x) {} }
+      S.dirty = true; changed();
+      return token().then(function () { return { ok: true, name: d.name, old: d.old }; });
     });
   }
 
@@ -235,7 +360,7 @@
   function signOut() {
     if (!S.session) return Promise.resolve();
     var tk = S.session.access;
-    return (S.dirty ? push() : Promise.resolve()).then(function () {
+    return (unsent() ? push() : Promise.resolve()).then(function () {
       req("POST", "/auth/v1/logout?scope=local", null, tk); // best effort
       dropSession(); changed();
     });
@@ -243,18 +368,22 @@
 
   // ---- UI -------------------------------------------------------------------------------------
   var INPUT = "padding:10px 12px;background:#101a2a;border:2px solid #000;color:#F2EBDC;font:600 15px/1 inherit;user-select:text";
+  var PEN = "<svg viewBox='0 0 24 24' width='16' height='16' aria-hidden='true'><path d='M4 20l1-5L16 4l4 4L9 19z M13.5 6.5l4 4' fill='none' stroke='currentColor' stroke-width='2.4' stroke-linejoin='round'/></svg>";
+  if (M.css) M.css(".fm-acname{color:#2FE0CF;overflow-wrap:anywhere}.fm-pen{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;margin-left:6px;padding:0;vertical-align:middle;background:#16233a;border:2px solid #000;color:#F2EBDC;cursor:pointer}.fm-pen:hover,.fm-pen:focus-visible{background:#2FE0CF;color:#08121E}.fm-rename input{flex:1 1 200px;min-width:0}.kf .a{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}.sq-tbl td:first-child{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rk-nmro{flex-wrap:wrap;overflow-wrap:anywhere}");
   // opt.gate = the sign-in page in front of the game: it can only be left by signing in, or, when the
   // server cannot be reached, by playing this visit without an account
   function open(opt) {
     opt = opt || {};
-    var gate = !!opt.gate, down = false, dlg = M.modal("", opt.done, gate), mode = "in", busy = false;
+    var gate = !!opt.gate, down = false, dlg = M.modal("", opt.done, gate), mode = "in", busy = false, naming = false;
     if (gate) dlg.veil.classList.add("fm-gate");
     function draw(msg, okMsg) {
       var p = S.profile, html = "<h2>" + (gate ? T("登录后开始游戏", "Sign in to play") : T("账号", "Account")) + "<small>ACCOUNT</small></h2>";
       if (S.session) {
-        html += "<p>" + T("已登录：", "Signed in as ") + "<b style='color:#2FE0CF'>" + M.esc((p && p.username) || S.session.name || "") + "</b>" +
+        html += "<p>" + T("已登录：", "Signed in as ") + "<b class='fm-acname'>" + M.esc((p && p.username) || S.session.name || "") + "</b>" + (naming ? "" : " <button class='fm-pen' data-a='pen' title='" + T("改用户名", "Change the user name") + "' aria-label='" + T("改用户名", "Change the user name") + "'>" + PEN + "</button>") +
           (p && p.is_dev ? " <b style='color:#FFD166'>DEV</b> · " + T("所有涂装和刀都可以直接使用", "every paint and knife can be used") : "") + "</p>" +
-          "<p>" + T("段位、战绩、弹壳、涂装、刀和教程进度都保存在这个账号里，Windows 和 Mac 用同一个账号登录就是同一份。", "Rank, statistics, shells, paints, knives and tutorials are saved to this account automatically and follow you to other devices.") + "</p>" +
+          (naming ? "<div class='fm-row fm-rename'><input data-f='rename' maxlength='24' value='" + M.esc((p && p.username) || S.session.name || "") + "' autocomplete='off' spellcheck='false' aria-label='" + T("新用户名", "New user name") + "' style='" + INPUT + "'><button class='fm-btn pri' data-a='name'" + (busy ? " disabled" : "") + ">" + (busy ? T("请稍候…", "Please wait…") : T("改名", "Rename")) + "</button><button class='fm-btn' data-a='unpen'>" + T("取消", "Cancel") + "</button></div>" +
+            "<p style='opacity:.8'>" + T("所有 BB 游戏一起改，进度和密码不变。以后用新名字登录。30 天最多改 3 次。", "Changes in every BB game; progress and password stay. Sign in with the new name from then on. 3 times in 30 days.") + "</p>" + (msg ? "<p style='color:#ff7a6b'>" + M.esc(msg) + "</p>" : "") : "") +
+          "<p>" + T("段位、战绩、弹壳、涂装、刀、教程和僵尸模式的纪录都保存在这个账号里，换电脑登录同一个账号就能接着玩。两台都玩过也不会互相盖掉。", "Rank, statistics, shells, paints, knives, tutorials and zombie records are saved to this account and follow you to other devices. Progress made on two devices is joined.") + "</p>" +
           (walletOn() ? "<p style='opacity:.8'>" + T("弹壳和已拥有的涂装、刀由服务器记账，改本地存档不会生效。", "Shells and owned paints and knives are kept by the server; editing the local save changes nothing.") + "</p>" : "") +
           (S.status ? "<p style='color:#ff7a6b'>" + M.esc(S.status) + "</p>" : "") + (okMsg ? "<p style='color:#2FE0CF'>" + M.esc(okMsg) + "</p>" : "") +
           "<div class='fm-row'><button class='fm-btn' data-a='sync'>" + T("立即同步", "Sync now") + "</button><button class='fm-btn' data-a='wardrobe'>" + T("打开衣柜", "Open the wardrobe") + "</button>" +
@@ -262,10 +391,10 @@
       } else {
         var reg = mode === "reg";
         html += "<div class='fm-row' style='margin-top:6px'><button class='fm-btn" + (reg ? "" : " pri") + "' data-a='tab-in'>" + T("登录", "Sign in") + "</button><button class='fm-btn" + (reg ? " pri" : "") + "' data-a='tab-reg'>" + T("注册新账号", "Register") + "</button></div>" +
-          "<p>" + (reg ? T("用户名 2 到 16 个字符（字母、数字、下划线、汉字），密码至少 6 位。没有找回密码的功能，请记好。这个浏览器里原来的段位和进度会带进新账号。", "User name: 2 to 16 characters (letters, digits, underscore, Chinese). Password: at least 6 characters. There is no password recovery, so keep it safe. Your current shells and paints go into the new account.")
+          "<p>" + (reg ? T("用户名最多 24 个字（汉字、字母、数字、下划线，中间可以隔一个空格、点或短横），密码至少 6 位。没有找回密码的功能，请记好。这个浏览器里原来的段位和进度会带进新账号。", "User name: up to 24 characters (letters, digits, underscore, Chinese, with single spaces, dots or hyphens between them). Password: at least 6 characters. There is no password recovery, so keep it safe. Your current shells and paints go into the new account.")
             : T("段位、弹壳和皮肤都存在账号里，换电脑登录同一个账号就能接着玩。", "Rank, shells and skins are kept in the account: sign in with the same one on any computer and go on.")) + "</p>" +
           "<div class='fm-row' style='flex-direction:column;align-items:stretch;gap:10px;max-width:320px'>" +
-          "<input data-f='name' maxlength='16' placeholder='" + T("用户名", "User name") + "' autocomplete='username' spellcheck='false' style='" + INPUT + "'>" +
+          "<input data-f='name' maxlength='24' placeholder='" + T("用户名", "User name") + "' autocomplete='username' spellcheck='false' style='" + INPUT + "'>" +
           "<input data-f='pass' type='password' placeholder='" + T("密码", "Password") + "' autocomplete='" + (reg ? "new-password" : "current-password") + "' style='" + INPUT + "'>" +
           (reg ? "<input data-f='pass2' type='password' placeholder='" + T("再输一次密码", "Password again") + "' autocomplete='new-password' style='" + INPUT + "'>" : "") + "</div>" +
           (msg ? "<p style='color:#ff7a6b'>" + M.esc(msg) + "</p>" : "") +
@@ -289,6 +418,10 @@
         draw("", r.msg ? "" : T("进度已同步", "Progress synced"));
       });
     }
+    function doRename() {
+      if (busy) return; var n = val("rename"); busy = true; draw();
+      rename(n).then(function (r) { busy = false; if (!r.ok) return draw(r.msg); naming = false; M.sfx("buy_ok"); draw("", M.fmt(T("改好了，以后用 {n} 登录", "Done. Sign in as {n} from now on"), { n: r.name })); });
+    }
     dlg.box.addEventListener("click", function (e) {
       var b = e.target.closest("button"); if (!b || b.disabled) return;
       var a = b.dataset.a;
@@ -297,32 +430,38 @@
       if (a === "tab-in") { mode = "in"; return draw(); }
       if (a === "tab-reg") { mode = "reg"; return draw(); }
       if (a === "go") return go();
+      if (a === "pen") { naming = true; draw(); var i = dlg.box.querySelector("[data-f=rename]"); if (i && i.select) { i.focus(); i.select(); } return; }
+      if (a === "unpen") { naming = false; return draw(); }
+      if (a === "name") return doRename();
       if (a === "wardrobe") { dlg.close(); if (M.skins) M.skins.open(); return; }
       if (a === "sync") return push().then(function (ok) { return (M.wallet && M.wallet.sync ? M.wallet.sync() : Promise.resolve()).then(function () { draw("", ok ? T("已同步", "Synced") : ""); }); });
       if (a === "out") return signOut().then(function () { if (M.cloud && M.cloud.state.gate) return dlg.close(); draw(); });
     });
-    dlg.box.addEventListener("keydown", function (e) { if (e.code === "Enter" || e.code === "NumpadEnter") go(); });
+    dlg.box.addEventListener("keydown", function (e) { if (e.code === "Enter" || e.code === "NumpadEnter") { if (naming) doRename(); else if (!S.session) go(); } });
     draw();
   }
 
   // ---- wiring -------------------------------------------------------------------------------
   loadSession();
-  M.account = { open: open, register: register, signIn: signIn, signOut: signOut, push: push, touch: function () { if (S.session) S.dirty = true; }, name: function () { return S.session ? ((S.profile && S.profile.username) || S.session.name) : ""; },
+  M.account = { open: open, register: register, signIn: signIn, signOut: signOut, push: push, rename: rename, touch: function () { if (S.session) S.dirty = true; }, name: function () { return S.session ? ((S.profile && S.profile.username) || S.session.name) : ""; },
     signedIn: function () { return !!S.session; }, uid: function () { return S.session ? S.session.uid : ""; }, rpc: rpc, emailFor: emailFor, nameError: nameError, state: S, config: CFG };
   // skins.js and knife.js ask this: the developer account owns every paint and knife
   M.dev = { on: function () { return !!(S.session && S.profile && S.profile.is_dev); }, open: open };
   M.register({
     install: function () {
-      if (S.session) fetchProfile().then(function (row) { // a returning player: take what the account has
-        return (M.wallet && M.wallet.sync ? M.wallet.sync() : Promise.resolve()).then(function () {
-          if (row && row.data && Object.keys(row.data).length) applyData(row.data);
-          rank(row); if (row) S.dirty = true;
-          changed();
-        });
-      });
+      if (S.session) { // a returning player: join what the account has with what was played here
+        if (!C.zombie.owner()) C.zombie.own(S.session.uid);
+        S.base = C.base(S.session.uid); S.zraw = C.zombie.raw(); S.pull = true; S.dirty = true;
+        fetchProfile().then(function (row) { return (M.wallet && M.wallet.sync ? M.wallet.sync() : Promise.resolve()).then(function () { if (row) changed(); return push(); }); });
+      }
       else if (M.wallet && M.wallet.peek) M.wallet.peek(); // signed out: is there a gift worth signing in for?
-      if (!S.timer && root.setInterval) S.timer = root.setInterval(function () { if (S.dirty && S.session && Date.now() - S.lastPush > 4000) push(); }, 2000);
-      if (root.addEventListener) root.addEventListener("pagehide", function () { if (S.dirty && S.session) push(true); });
+      if (!S.timer && root.setInterval) S.timer = root.setInterval(function () { if (!S.session) return; if (!S.dirty && C.zombie.raw() !== S.zraw) S.dirty = true; if (S.dirty && Date.now() - S.lastPush > S.wait) push(); }, 2000);
+      if (root.addEventListener) root.addEventListener("pagehide", function () { if (S.session && unsent()) push(true); });
+      // back to this window after a while: another device may have been used meanwhile
+      if (root.document && root.document.addEventListener) root.document.addEventListener("visibilitychange", function () {
+        if (!S.session) return; if (root.document.visibilityState === "hidden") { if (unsent()) push(); return; }
+        if (Date.now() - S.lastPush > 20000) { S.pull = true; S.dirty = true; push(); }
+      });
     }
   });
 })(typeof globalThis !== "undefined" ? globalThis : window);
