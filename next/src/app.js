@@ -2,6 +2,7 @@
 import { createRenderer } from './render/renderer.js';
 import { buildMapView } from './render/mapview.js';
 import { createInput } from './client/input.js';
+import { mountDevAutoButton, stepDevAuto } from './client/devauto.js';
 import { createTouchControls } from './client/touch.js';
 import { createCameraFeel } from './view/camera.js';
 import { createViewmodel } from './viewmodel/viewmodel.js';
@@ -61,9 +62,11 @@ function frame(now) {
   step(dt, now);
 }
 let inspectHeld = 0;
+mountDevAutoButton();
 function step(dt, now) {
   const S = game.session; input.enabled = !paused && !buy.open && (input.locked || input.touchMode || Q.has('auto'));
   touch.setActive(!!game && !paused && !buy.open);
+  if (S.predicted) stepDevAuto(input, S.predicted, S.sim && S.sim.players, dt);
   const events = S.advance(dt, (tick) => { const c = input.sample(tick), down = c.buttons & BTN.INSPECT; if (down && !inspectHeld) vm.inspect && vm.inspect(); inspectHeld = down; return c; });
   const me = S.predicted; if (!me) { renderer.render(dt, null, false); return; }
   const eye = S.eye(); // smoothed between ticks, over stairs and after corrections
