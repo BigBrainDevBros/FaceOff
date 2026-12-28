@@ -1,18 +1,21 @@
 /* FaceOff Classic Developer Auto Mode (Internal QA Combat & Movement AI).
- * Visible and active ONLY when authorized server-side via BBArcade Developer Portal.
+ * Visible and active ONLY when developer access is active.
  */
-(function () {
+(function (root) {
   'use strict';
 
   var strafeDir = 1;
   var strafeTick = 0;
+  var mounted = false;
 
   function isActive() {
-    return !!(window.BB && window.BB.dev && typeof window.BB.dev.isAutoActive === 'function' && window.BB.dev.isAutoActive('faceoff'));
+    return !!(root.BB && root.BB.dev && typeof root.BB.dev.isAutoActive === 'function' && root.BB.dev.isAutoActive('faceoff'));
   }
 
-  function step(ctx) {
+  function onUpdate(ctx) {
     if (!isActive() || !ctx || !ctx.input) return;
+    if (ctx.net && ctx.net.online) return;
+    if (ctx.game && !ctx.game.inMatch) return;
     strafeTick++;
     if (strafeTick % 45 === 0) strafeDir = -strafeDir;
 
@@ -22,31 +25,34 @@
     if (inp.forward !== undefined) inp.forward = (strafeTick % 120) < 70;
     if (inp.back !== undefined) inp.back = false;
 
-    if (typeof ctx.autoAim === 'function') {
-      ctx.autoAim();
-    } else if (ctx.players && ctx.me && ctx.me.alive) {
+    var players = (ctx.sim && ctx.sim.players) || ctx.players || [];
+    var me = (ctx.sim && ctx.sim.local) || ctx.me;
+    if (me && me.alive && players.length) {
       var best = null, bestDist = Infinity;
-      for (var i = 0; i < ctx.players.length; i++) {
-        var p = ctx.players[i];
-        if (!p || !p.alive || p.team === ctx.me.team || p === ctx.me) continue;
-        var dx = p.x - ctx.me.x, dy = (p.y || 0) - (ctx.me.y || 0), dz = p.z - ctx.me.z;
+      for (var i = 0; i < players.length; i++) {
+        var p = players[i];
+        if (!p || !p.alive || p.team === me.team || p === me) continue;
+        if (ctx.sim && typeof ctx.sim.canSee === 'function' && !ctx.sim.canSee(me, p)) continue;
+        var dx = p.x - me.x, dy = (p.y || 0) - (me.y || 0), dz = p.z - me.z;
         var d = Math.hypot(dx, dy, dz);
         if (d < bestDist) { bestDist = d; best = { dx: dx, dy: dy, dz: dz, d: d }; }
       }
-      if (best && inp.yaw !== undefined) {
-        inp.yaw = Math.atan2(best.dx, best.dz);
-        if (inp.pitch !== undefined) inp.pitch = Math.atan2(best.dy, Math.max(0.1, Math.hypot(best.dx, best.dz)));
+      if (best) {
+        var yaw = Math.atan2(best.dx, best.dz);
+        var pitch = Math.atan2(best.dy, Math.max(0.1, Math.hypot(best.dx, best.dz)));
+        if (typeof inp.setView === 'function') inp.setView(yaw, pitch);
+        else if (inp.yaw !== undefined) { inp.yaw = yaw; if (inp.pitch !== undefined) inp.pitch = pitch; }
         if (inp.fire !== undefined) inp.fire = (strafeTick % 12) < 6;
       }
     }
-    if (ctx.me && ctx.me.ammo === 0 && inp.reload !== undefined) {
-      inp.reload = true;
-    }
+    if (me && me.ammo === 0 && inp.reload !== undefined) inp.reload = true;
   }
 
   function mount() {
-    if (!(window.BB && window.BB.dev && typeof window.BB.dev.mountAutoButton === 'function')) return;
-    window.BB.dev.mountAutoButton({
+    if (mounted) return;
+    if (!(root.BB && root.BB.dev && typeof root.BB.dev.mountAutoButton === 'function')) return;
+    mounted = true;
+    root.BB.dev.mountAutoButton({
       game: 'faceoff',
       label: 'Auto',
       position: 'bottom-left',
@@ -54,7 +60,13 @@
     });
   }
 
-  window.FODevAuto = { step: step, isActive: isActive };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, { once: true });
-  else mount();
-})();
+  root.FODevAuto = { step: onUpdate, isActive: isActive, mount: mount };
+  if (root._foM && typeof root._foM.register === 'function') {
+    root._foM.register({ install: mount, update: onUpdate });
+  }
+  mount();
+  if (typeof root.addEventListener === 'function') {
+    root.addEventListener('bb:dev-ready', mount);
+    root.addEventListener('DOMContentLoaded', mount);
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : window);

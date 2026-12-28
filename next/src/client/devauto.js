@@ -13,14 +13,19 @@ export function isDevAutoActive() {
   );
 }
 
+let devBtnMounted = false;
 export function mountDevAutoButton() {
+  if (devBtnMounted) return;
   if (typeof globalThis.BB !== 'undefined' && globalThis.BB.dev && typeof globalThis.BB.dev.mountAutoButton === 'function') {
+    devBtnMounted = true;
     globalThis.BB.dev.mountAutoButton({
       game: 'faceoff',
       label: 'Auto',
       position: 'bottom-left',
       onToggle: () => {},
     });
+  } else if (typeof globalThis.addEventListener === 'function') {
+    globalThis.addEventListener('bb:dev-ready', mountDevAutoButton, { once: true });
   }
 }
 
