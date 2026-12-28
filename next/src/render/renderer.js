@@ -18,11 +18,12 @@ const DYN = 1024, TILE = 150;
 
 export function createRenderer(canvas, settings) {
   const get = (k, d) => { const v = settings && settings.get && settings.get(k); return v === undefined || v === null ? d : v; };
-  const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(59, 1, 1, 8192), vmScene = new THREE.Scene(), vmCamera = new THREE.PerspectiveCamera(45, 1, 0.01, 10);
+  const mobile = (typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '')) || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+  const gl = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: mobile ? 'default' : 'high-performance', stencil: false }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(59, 1, 1, 8192), vmScene = new THREE.Scene(), vmCamera = new THREE.PerspectiveCamera(45, 1, 0.01, 10);
   gl.toneMapping = THREE.CustomToneMapping; gl.autoClear = false; gl.info.autoReset = false; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.shadowMap.autoUpdate = false; camera.rotation.order = 'YXZ';
   const def = MAPS[DEFAULT_MAP].sun, sunDir = new THREE.Vector3(...def.dir).normalize();
   const gpu = (() => { try { const x = gl.getContext().getExtension('WEBGL_debug_renderer_info'); return x ? String(gl.getContext().getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; } catch { return ''; } })();
-  const soft = /swiftshader|llvmpipe|software/i.test(gpu), weak = soft || /intel.*(hd|uhd) graphics|mali|adreno|powervr/i.test(gpu), strong = /nvidia|geforce|rtx|radeon (rx|pro)|apple m[1-9]/i.test(gpu);
+  const soft = /swiftshader|llvmpipe|software/i.test(gpu), weak = mobile || soft || /intel.*(hd|uhd) graphics|mali|adreno|powervr/i.test(gpu), strong = !mobile && /nvidia|geforce|rtx|radeon (rx|pro)|apple m[1-9]/i.test(gpu);
   const pick = (q) => (LEVEL[q] ? q : weak ? 'low' : strong ? 'high' : 'medium');
   let quality = pick(get('quality', 'auto')), scale = 1, view = null, menuView = null, menuMode = null, menuT = 0, w = 1, h = 1, post = null, lost = false, needShadow = false, aux = 0, skip = 0;
 
