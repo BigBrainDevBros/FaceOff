@@ -31,15 +31,15 @@
   var CSS = [
     "html.fm-touch,html.fm-touch body{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;overscroll-behavior:none}",
     // small landscape screens: shrink the logo so all menu rows clear the footer, enlarge the dock
-    "@media (max-height:560px){html.fm-touch .fo-menu .pg-main .logo{zoom:.62}html.fm-touch .fo-menu .pg-main nav.mm{transform:translateY(-64px)}html.fm-touch .fm-dock{zoom:.95;right:48px;top:56px;width:390px}html.fm-touch .fm-box{padding:14px 16px;max-height:94vh}html.fm-touch .fm-box h2{font-size:18px}html.fm-touch .fm-box p{font-size:12px;margin:5px 0}html.fm-touch .fm-btn{padding:9px 12px;font-size:12px}}",
+    "@media (max-height:560px){html.fm-touch .fo-menu .pg-main .logo{zoom:.62}html.fm-touch .fo-menu .pg-main nav.mm{transform:translateY(-64px)}html.fm-touch .fm-dock{zoom:.95;right:calc(48px + env(safe-area-inset-right,0px));top:calc(56px + env(safe-area-inset-top,0px));width:390px}html.fm-touch .fm-box{padding:14px 16px;max-height:94dvh}html.fm-touch .fm-box h2{font-size:18px}html.fm-touch .fm-box p{font-size:12px;margin:5px 0}html.fm-touch .fm-btn{padding:9px 12px;font-size:12px}}",
     "#fm-pad{position:fixed;inset:0;z-index:55;display:none;pointer-events:auto;touch-action:none;font:800 12px/1 system-ui,sans-serif;color:#F2EBDC}",
     "#fm-pad .b{position:absolute;display:grid;place-items:center;border-radius:50%;background:rgba(8,13,22,.42);border:2px solid rgba(242,235,220,.55);letter-spacing:.06em;text-align:center}",
     "#fm-pad .b.on{background:rgba(47,224,207,.5);border-color:#2FE0CF}#fm-pad .b.fire{background:rgba(232,85,61,.42);border-color:rgba(255,190,170,.8)}#fm-pad .b.fire.on{background:rgba(232,85,61,.8)}",
     "#fm-pad .b.sq{border-radius:6px}#fm-pad .b.cur{border-color:#FFD166;color:#FFD166}",
     "#fm-pad .stick{position:absolute;border-radius:50%;border:2px solid rgba(242,235,220,.4);background:rgba(8,13,22,.25);display:none;pointer-events:none}",
     "#fm-pad .stick i{position:absolute;left:50%;top:50%;border-radius:50%;background:rgba(242,235,220,.6);transform:translate(-50%,-50%)}",
-    "#fm-pad .tip{position:absolute;left:4%;bottom:16%;width:30%;text-align:center;opacity:.5;pointer-events:none;letter-spacing:.1em}",
-    "#fm-rot{position:fixed;inset:0;z-index:9800;display:none;place-items:center;background:#080D16;color:#F2EBDC;font:700 18px/1.6 system-ui,sans-serif;text-align:center;padding:24px}",
+    "#fm-pad .tip{position:absolute;left:calc(4% + env(safe-area-inset-left,0px));bottom:calc(16% + env(safe-area-inset-bottom,0px));width:30%;text-align:center;opacity:.5;pointer-events:none;letter-spacing:.1em}",
+    "#fm-rot{position:fixed;inset:0;z-index:9800;display:none;place-items:center;background:#080D16;color:#F2EBDC;font:700 18px/1.6 system-ui,sans-serif;text-align:center;padding:max(24px,env(safe-area-inset-top,0px)) max(24px,env(safe-area-inset-right,0px)) max(24px,env(safe-area-inset-bottom,0px)) max(24px,env(safe-area-inset-left,0px))}",
     "@media (orientation:portrait){html.fm-touch #fm-rot{display:grid}}",
     // tutorial box: under the scoreboard, compact, tappable; the radar is shrunk so both fit a phone
     "html.fm-touch .fm-tut{left:50%;top:auto;bottom:2vh;transform:translateX(-50%);width:min(360px,35vw);padding:6px 10px 5px;font-size:12px;pointer-events:auto;background:rgba(8,13,22,.8);z-index:70}html.fm-touch .fm-tut .hd b{font-size:13px}html.fm-touch .fm-tut p{margin:3px 0 5px;line-height:1.4}",
@@ -85,12 +85,12 @@
   function layout() {
     var w = root.innerWidth, hgt = root.innerHeight, u = Math.min(Math.min(w, hgt), 640) / 100; K.u = u;
     BTN.forEach(function (b) {
-      var e = K.el.querySelector("[data-k=" + b[0] + "]");
-      e.style.cssText = "width:" + b[3] * u + "px;height:" + b[3] * u + "px;right:" + b[4] * u + "px;bottom:" + b[5] * u + "px;font-size:" + Math.max(9, 3.1 * u) + "px";
+      var e = K.el.querySelector("[data-k=" + b[0] + "]"), sz = Math.max(44, b[3] * u);
+      e.style.cssText = "width:" + sz + "px;height:" + sz + "px;right:calc(" + b[4] * u + "px + env(safe-area-inset-right,0px));bottom:calc(" + b[5] * u + "px + env(safe-area-inset-bottom,0px));font-size:" + Math.max(9, 3.1 * u) + "px";
     });
-    for (var i = 1; i <= 4; i++) K.el.querySelector("[data-k=slot" + i + "]").style.cssText = "width:" + 10 * u + "px;height:" + 9 * u + "px;right:" + (2 + (4 - i) * 11) * u + "px;top:" + 21 * u + "px;font-size:" + 3.6 * u + "px";
-    K.el.querySelector("[data-k=buy]").style.cssText = "width:" + 17 * u + "px;height:" + 9 * u + "px;right:" + 2 * u + "px;top:" + 32 * u + "px;font-size:" + 3.2 * u + "px";
-    K.el.querySelector("[data-k=pause]").style.cssText = "width:" + 10 * u + "px;height:" + 9 * u + "px;right:" + 2 * u + "px;top:" + 2 * u + "px;font-size:" + 3.6 * u + "px";
+    for (var i = 1; i <= 4; i++) K.el.querySelector("[data-k=slot" + i + "]").style.cssText = "width:" + Math.max(44, 10 * u) + "px;height:" + Math.max(44, 9 * u) + "px;right:calc(" + (2 + (4 - i) * 11) * u + "px + env(safe-area-inset-right,0px));top:calc(" + 21 * u + "px + env(safe-area-inset-top,0px));font-size:" + 3.6 * u + "px";
+    K.el.querySelector("[data-k=buy]").style.cssText = "width:" + Math.max(44, 17 * u) + "px;height:" + Math.max(44, 9 * u) + "px;right:calc(" + 2 * u + "px + env(safe-area-inset-right,0px));top:calc(" + 32 * u + "px + env(safe-area-inset-top,0px));font-size:" + 3.2 * u + "px";
+    K.el.querySelector("[data-k=pause]").style.cssText = "width:" + Math.max(44, 10 * u) + "px;height:" + Math.max(44, 9 * u) + "px;right:calc(" + 2 * u + "px + env(safe-area-inset-right,0px));top:calc(" + 2 * u + "px + env(safe-area-inset-top,0px));font-size:" + 3.6 * u + "px";
     var st = K.el.querySelector(".stick"); st.style.width = st.style.height = 30 * u + "px";
     var kn = st.firstChild; kn.style.width = kn.style.height = 12 * u + "px";
   }

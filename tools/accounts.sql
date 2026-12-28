@@ -42,6 +42,12 @@ begin
   if uname is null then
     uname := 'player_' || substr(new.id::text, 1, 8);
   end if;
+  if to_regprocedure('public.bb_name_kept(text,uuid)') is not null and public.bb_name_kept(uname, new.id) then
+    raise exception 'name kept for its last owner' using errcode = '23505';
+  end if;
+  if to_regprocedure('public.bb_name_key(text)') is not null and exists (select 1 from public.profiles where public.bb_name_key(username) = public.bb_name_key(uname)) then
+    raise exception 'name too close to another' using errcode = '23505';
+  end if;
   insert into public.profiles (id, username, is_dev)
   values (new.id, left(uname, 24), lower(uname) = 'dev');
   return new;

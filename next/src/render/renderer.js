@@ -69,7 +69,13 @@ export function createRenderer(canvas, settings) {
 
   const R = {
     gl, scene, camera, vmScene, vmCamera, shared, sunDir, soft, get low() { return quality === 'low'; }, get quality() { return quality; },
-    resize() { w = Math.max(1, innerWidth); h = Math.max(1, innerHeight); gl.setPixelRatio(Math.min(devicePixelRatio || 1, LEVEL[quality].ratio) * scale * get('renderScale', 1)); gl.setSize(w, h, false); camera.aspect = vmCamera.aspect = w / h; camera.updateProjectionMatrix(); vmCamera.updateProjectionMatrix(); },
+    resize() {
+      const vv = typeof window !== 'undefined' && window.visualViewport;
+      const isCoarse = (() => { try { return matchMedia('(pointer: coarse)').matches; } catch { return false; } })();
+      w = Math.max(1, vv ? vv.width : innerWidth); h = Math.max(1, vv ? vv.height : innerHeight);
+      const maxDpr = isCoarse ? Math.min(2, LEVEL[quality].ratio) : LEVEL[quality].ratio;
+      gl.setPixelRatio(Math.min(devicePixelRatio || 1, maxDpr) * scale * get('renderScale', 1)); gl.setSize(w, h, false); camera.aspect = vmCamera.aspect = w / h; camera.updateProjectionMatrix(); vmCamera.updateProjectionMatrix();
+    },
     // takes the horizontal field of view of a 4:3 picture (90 = default) as shooters quote it; wider screens see more at the sides
     setFov(h43) { const f = 2 * Math.atan(Math.tan((h43 * Math.PI) / 360) * 0.75) * 180 / Math.PI; if (Math.abs(f - camera.fov) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); } },
     setQuality(q) { const n = pick(q); if (n === quality) return; const was = quality; quality = n; scale = 1; dy.ups = dy.good = 0; if ((was === 'low') !== (n === 'low')) for (const v of R.views ? R.views.values() : []) v.setLow(n === 'low'); needShadow = true; if (post && n !== 'high') { post.dispose(); post = null; } R.resize(); },

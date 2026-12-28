@@ -8,30 +8,57 @@
 import { t } from '../i18n.js';
 export { createProgress } from './progress.js';
 
+// bbarcade.fun publishes the shared backend as BB.BACKEND (site-kit/bb-config.js); the constants are the same project.
+const BACKEND = (globalThis.BB && globalThis.BB.BACKEND) || {};
 export const CONFIG = {
-  url: 'https://mvbqerbtkkzmgbphkpam.supabase.co',
-  key: 'sb_publishable_O9-FIgNNx_o6_B1lycH3hA_S7sOig8I',
-  domains: ['bigbraindevbros.github.io', 'users.noreply.github.com'], // for the made-up address, tried in order
+  url: BACKEND.url || 'https://mvbqerbtkkzmgbphkpam.supabase.co',
+  key: BACKEND.key || 'sb_publishable_O9-FIgNNx_o6_B1lycH3hA_S7sOig8I',
+  domains: BACKEND.domains || ['bigbraindevbros.github.io', 'users.noreply.github.com'], // for the made-up address, tried in order
   timeout: 12000,
 };
 export const SESSION_KEY = 'faceoff.auth.v1';
 const M = (zh, en) => ({ zh, en });
 
-// ---- user names: 2 to 16 letters, digits, underscore or Chinese characters, compared without case ----
-const clean = (n) => String(n == null ? '' : n).trim();
-// lower-case ASCII as it is, anything else as _ + 4 hex digits, so two names never collide
+// ---- user names ----
+// 1 to 24 characters: letters, digits, underscore, Chinese, with single spaces, dots or hyphens between them.
+// Compared without case. The same rule as src/meta/account.js, site-kit/bb-auth.js and the database (bb_name_local).
+const NAME_MAX = 24;
+const clean = (n) => String(n == null ? '' : n).trim().replace(/\s+/g, ' ');
+// SHA-256 as hex (crypto.subtle is async and not available on every page)
+function digest(s) {
+  const K = [], H = [], frac = (x) => ((x - Math.floor(x)) * 4294967296) | 0;
+  for (let n = 2; K.length < 64; n++) { let j = 2; for (; j * j <= n && n % j; j++); if (j * j > n) { if (H.length < 8) H.push(frac(Math.pow(n, 1 / 2))); K.push(frac(Math.pow(n, 1 / 3))); } }
+  const b = unescape(encodeURIComponent(s)), len = b.length, w = [];
+  for (let i = 0; i < len; i++) w[i >> 2] |= b.charCodeAt(i) << (24 - (i % 4) * 8);
+  w[len >> 2] |= 128 << (24 - (len % 4) * 8);
+  const end = ((len + 8) >> 6) * 16 + 15; w[end] = len * 8;
+  const rot = (x, k) => (x >>> k) | (x << (32 - k));
+  for (let i = 0; i <= end; i += 16) {
+    const W = []; let h = H.slice();
+    for (let j = 0; j < 64; j++) {
+      if (j < 16) W[j] = w[i + j] | 0;
+      else { const x = W[j - 15], y = W[j - 2]; W[j] = (W[j - 16] + (rot(x, 7) ^ rot(x, 18) ^ (x >>> 3)) + W[j - 7] + (rot(y, 17) ^ rot(y, 19) ^ (y >>> 10))) | 0; }
+      const t = (h[7] + (rot(h[4], 6) ^ rot(h[4], 11) ^ rot(h[4], 25)) + ((h[4] & h[5]) ^ (~h[4] & h[6])) + K[j] + W[j]) | 0;
+      h = [(t + (rot(h[0], 2) ^ rot(h[0], 13) ^ rot(h[0], 22)) + ((h[0] & h[1]) ^ (h[0] & h[2]) ^ (h[1] & h[2]))) | 0, h[0], h[1], h[2], (h[3] + t) | 0, h[4], h[5], h[6]];
+    }
+    for (let j = 0; j < 8; j++) H[j] = (H[j] + h[j]) | 0;
+  }
+  return H.map((v) => ('0000000' + (v >>> 0).toString(16)).slice(-8)).join('');
+}
+// lower-case ASCII as it is, anything else as _ + 4 hex digits, so two names never collide. A name that needs
+// more than the 64 characters an address may have before the @ gets "q-" and a digest instead.
 function localPart(n) {
+  const s = clean(n).toLowerCase();
   let out = 'p-';
-  for (const c of clean(n).toLowerCase().split('')) out += /[a-z0-9]/.test(c) ? c : '_' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4);
-  return out;
+  for (let i = 0; i < s.length; i++) { const c = s.charAt(i); out += /[a-z0-9]/.test(c) ? c : '_' + ('0000' + s.charCodeAt(i).toString(16)).slice(-4); }
+  return out.length > 62 ? 'q-' + digest(s).slice(0, 40) : out;
 }
 export const emailFor = (n, k = 0) => localPart(n) + '@' + CONFIG.domains[k];
 export function nameError(n) {
   n = clean(n);
-  if (n.length < 2) return M('用户名至少 2 个字符', 'The user name needs at least 2 characters');
-  if (n.length > 16) return M('用户名最多 16 个字符', 'The user name can have at most 16 characters');
-  if (!/^[A-Za-z0-9_一-鿿]+$/.test(n)) return M('用户名只能用字母、数字、下划线和汉字', 'Use letters, digits, underscore or Chinese characters only');
-  if (localPart(n).length > 62) return M('用户名太长（汉字最多 12 个）', 'The user name is too long');
+  if (!n) return M('先写个用户名', 'Enter a user name');
+  if (n.length > NAME_MAX) return M('用户名最多 24 个字符', 'The user name can have at most 24 characters');
+  if (!/^[A-Za-z0-9_一-鿿](?:[ .·-]?[A-Za-z0-9_一-鿿])*$/.test(n)) return M('用户名用汉字、字母、数字、下划线，中间可以隔一个空格、点或短横', 'Use letters, digits, underscore or Chinese characters, with single spaces, dots or hyphens between them');
   return null;
 }
 
@@ -40,6 +67,7 @@ function message(r) {
   const c = errorCode(r), b = r.body || {}, raw = String(b.msg || b.message || b.error_description || '');
   if (r.net) return M('连不上账号服务器，请检查网络后再试。', 'The account server cannot be reached. Check the connection and try again.');
   if (c === 'user_already_exists' || /already registered/i.test(raw)) return M('这个用户名已经被注册了', 'That user name is already taken');
+  if (/database error saving/i.test(raw)) return M('这个用户名有人用过，或者太像别人的，换一个吧', 'That user name was used lately or is too close to another one. Pick a different one');
   if (c === 'invalid_credentials' || /invalid login/i.test(raw)) return M('用户名或密码不对', 'Wrong user name or password');
   if (c === 'weak_password') return M('密码太短，至少 6 位', 'The password is too short: at least 6 characters');
   if (r.status === 429 || /rate limit/i.test(raw)) return M('操作太频繁，过一会儿再试', 'Too many attempts, try again in a while');

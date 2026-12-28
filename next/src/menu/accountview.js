@@ -57,7 +57,7 @@ export function signInForm(app, form, gate) {
     <h2 class="fx-h2">${esc(up ? t('注册账号', 'Create an account') : t('登录', 'Sign in'))}</h2>
     <div class="fx-seg"><button type="button" data-act="authmode" data-id="in" data-f="auth-in" class="${cls(!up && 'is-on')}">${esc(t('登录', 'Sign in'))}</button><button type="button" data-act="authmode" data-id="up" data-f="auth-up" class="${cls(up && 'is-on')}">${esc(t('注册', 'Register'))}</button></div>
     ${gate ? `<span class="fx-hint">${esc(t('开房间、进房间和保存进度都需要账号。', 'Rooms and saved progress need an account.'))}</span>` : ''}
-    <label class="fx-col"><span class="fx-over">${esc(t('名字', 'Name'))}</span><input class="fx-input" data-field="name" data-f="auth-name" autocomplete="username" maxlength="16" required value="${esc(form.name)}"></label>
+    <label class="fx-col"><span class="fx-over">${esc(t('名字', 'Name'))}</span><input class="fx-input" data-field="name" data-f="auth-name" autocomplete="username" maxlength="24" required value="${esc(form.name)}"></label>
     <label class="fx-col"><span class="fx-over">${esc(t('密码', 'Password'))}</span><input class="fx-input" type="password" data-field="pass" data-f="auth-pass" autocomplete="${up ? 'new-password' : 'current-password'}" maxlength="72" minlength="6" required value="${esc(form.pass)}"></label>
     <div class="fxm-err" role="alert">${esc(form.error || (a.offline ? t('账号服务器连不上。人机对战仍可玩，但不保存进度。', 'The account server is unreachable. Bot matches still work, unsaved.') : ''))}</div>
     ${gate && a.offline && form.intent === 'bots' ? `<button type="button" class="fx-btn is-block" data-act="unsaved" data-f="auth-unsaved">${esc(t('不保存进度，直接打人机', 'Play bots without saving'))}</button>` : ''}

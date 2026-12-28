@@ -65,11 +65,11 @@ function fakeFetch(url, opt) {
 }
 
 // ---- fake browser ------------------------------------------------------------------
-function boot(storage) {
+function boot(storage, tFn) {
   const mem = storage || {};
   const reg = [];
   const M = {
-    T: (zh) => zh, fmt: (s) => s, esc: (s) => s, register: (m) => reg.push(m), sfx() {}, toast() {},
+    T: tFn || ((zh) => zh), fmt: (s) => s, esc: (s) => s, register: (m) => reg.push(m), sfx() {}, toast() {},
     data: { shells: 0, earned: 0, sign: { last: '', streak: 0, total: 0 }, paints: ['stock'], equip: {}, tut: {}, knives: [], knife: 'stock', career: { matches: 0 }, gfx: 'real' },
     save() { mem['faceoff.meta.v1'] = JSON.stringify(M.data); }
   };
@@ -200,6 +200,261 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
     for (let i = 0; i < 900; i++) { big.history.push({ seq: i, d: 1, note: 'x'.repeat(60) }); sum++; }
     const small = C.pack(big), left = small.history.reduce((a, e) => a + e.d, 0);
     ok(JSON.stringify(small).length <= 28000 && small.rank.base.rp + left === sum && big.history.length === 900, 'a long history is shortened without changing the rank sum');
+  }
+
+  // ---- BBArcade (BB.auth) SSO ------------------------------------------------------
+  {
+    srv.log.length = 0;
+    srv.renamed = 0;
+    function makeBBAuth(initialName, initialPass) {
+      const subs = [];
+      let cur = null;
+      const emit = () => subs.slice().forEach((fn) => fn());
+      const setSession = (u, name) => {
+        if (!u) { cur = null; bb.status = 'out'; bb.user = null; bb.name = ''; return; }
+        const g = grant(u);
+        cur = { access_token: g.access_token, refresh_token: g.refresh_token, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: u.id, user_metadata: { username: name } } };
+        bb.status = 'in'; bb.user = { id: u.id }; bb.name = name;
+      };
+      const mailOf = (n) => globalThis._foM ? globalThis._foM.account.emailFor(n) : '';
+      const bb = {
+        status: 'out', user: null, name: '', ready: Promise.resolve(),
+        getSessionCalls: 0, signInCalls: 0, signUpCalls: 0, renameCalls: 0, signOutCalls: 0,
+        client: { auth: { getSession: async () => { bb.getSessionCalls++; return { data: { session: cur }, error: null }; } } },
+        on(fn) { subs.push(fn); return () => { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); }; },
+        async signIn(name, pass) {
+          bb.signInCalls++;
+          const u = srv.users[mailOf(name)];
+          if (!u || u.password !== String(pass)) return { ok: false, error: '用户名或密码不对', code: 'invalid_credentials' };
+          setSession(u, srv.rows[u.id].username); emit(); return { ok: true };
+        },
+        async signUp(name, pass) {
+          bb.signUpCalls++;
+          const email = mailOf(name);
+          if (srv.users[email]) return { ok: false, error: '这个用户名已经被注册了', code: 'user_already_exists' };
+          const u = { id: 'uid' + (++srv.n), email, password: String(pass), meta: { username: name } };
+          srv.users[email] = u;
+          srv.rows[u.id] = { id: u.id, username: name, is_dev: false, data: {}, updated_at: '2026-01-01T00:00:00+00:00' };
+          setSession(u, name); emit(); return { ok: true };
+        },
+        async rename(name) {
+          bb.renameCalls++;
+          if (!cur) return { ok: false, error: 'auth', code: 'auth' };
+          const uid0 = cur.user.id, row = srv.rows[uid0], old = row.username;
+          const oldMail = Object.keys(srv.users).find((k) => srv.users[k].id === uid0);
+          const to = mailOf(name);
+          if (srv.users[to] && to !== oldMail) return { ok: false, error: 'taken', code: 'taken' };
+          const u = srv.users[oldMail]; delete srv.users[oldMail]; srv.users[to] = u; u.email = to; row.username = name;
+          cur.user.user_metadata.username = name; bb.name = name; emit();
+          return { ok: true, name, old };
+        },
+        async signOut() {
+          bb.signOutCalls++;
+          setSession(null); emit();
+        },
+        _switchExternal(email, name) { setSession(srv.users[email], name); emit(); }
+      };
+      if (initialName) {
+        const u = Object.values(srv.users).find((x) => srv.rows[x.id].username.toLowerCase() === initialName.toLowerCase() && x.password === initialPass);
+        if (u) setSession(u, srv.rows[u.id].username);
+      }
+      return bb;
+    }
+
+    const bb = makeBBAuth('DEV', 'sample-pass-1');
+    const devUid = bb.user.id;
+    globalThis.BB = { auth: bb };
+    b = boot(); ({ M, A } = b);
+    M.data.shells = 15; M.save();
+    ok(A.signedIn() && A.uid() === devUid, 'BB.auth SSO: signed in immediately on boot');
+    eq(b.mem['faceoff.auth.v1'], undefined, 'BB.auth SSO: never writes faceoff.auth.v1');
+    b.install(); await tick(); await tick(); await tick();
+    ok(bb.getSessionCalls > 0, 'BB.auth SSO: delegates token() to BB.auth.client.auth.getSession()');
+    eq(M.data.shells, 300, 'BB.auth SSO: loads account progress from server');
+    M.data.shells = 325; M.save();
+    ok(await A.push(), 'BB.auth SSO: pushes progress through BB.auth token');
+    eq(srv.rows[devUid].data.shells, 325, 'BB.auth SSO: server received updated progress');
+    ok(!srv.log.some((l) => l.includes('grant_type=refresh_token')), 'BB.auth SSO: never calls refresh_token directly');
+    eq(b.mem['faceoff.auth.v1'], undefined, 'BB.auth SSO: faceoff.auth.v1 remains absent after push');
+
+    // Sign out from FaceOff flushes dirty progress and signs BB.auth out
+    M.data.shells = 333; M.save();
+    await A.signOut(); await tick();
+    eq(bb.status, 'out', 'BB.auth SSO: signOut signs BB.auth out');
+    ok(bb.signOutCalls === 1 && !A.signedIn(), 'BB.auth SSO: FaceOff signed out cleanly');
+    eq(srv.rows[devUid].data.shells, 333, 'BB.auth SSO: unsent progress flushed before signOut');
+
+    // Guest progress made while signed out is kept across delegated signIn and restored on signOut
+    M.data.shells = 15; M.save();
+    r = await A.signIn('DEV', 'sample-pass-1'); await tick(); await tick();
+    ok(r.ok && bb.signInCalls === 1 && A.signedIn(), 'BB.auth SSO: signIn delegates to BB.auth.signIn');
+    eq(b.mem['faceoff.auth.v1'], undefined, 'BB.auth SSO: faceoff.auth.v1 remains absent after signIn');
+    eq(M.data.shells, 333, 'BB.auth SSO: progress restored after delegated signIn');
+
+    // Rename through FaceOff delegates to BB.auth.rename
+    r = await A.rename('DEV_HUB'); await tick();
+    ok(r.ok && bb.renameCalls === 1 && A.name() === 'DEV_HUB' && bb.name === 'DEV_HUB', 'BB.auth SSO: rename delegates to BB.auth.rename');
+    r = await A.rename('DEV'); await tick();
+    ok(r.ok && A.name() === 'DEV' && bb.name === 'DEV', 'BB.auth SSO: rename back to DEV succeeds');
+
+    // External hub account switch (Account A -> Account B)
+    const mingMail = Object.keys(srv.users).find((k) => srv.rows[srv.users[k].id].username === '小明');
+    const mingUid = srv.users[mingMail].id;
+    bb._switchExternal(mingMail, '小明'); await tick(); await tick(); await tick();
+    ok(A.signedIn() && A.uid() === mingUid && A.name() === '小明', 'BB.auth SSO: external account switch updates FaceOff session');
+    eq(M.data.shells, 77, 'BB.auth SSO: external account switch loads new account progress');
+
+    // External hub sign-out preserves unsent progress in cloudsave.left(uid) and restores guest progress
+    M.data.shells = 88; M.save();
+    await bb.signOut(); await tick();
+    ok(!A.signedIn(), 'BB.auth SSO: external sign-out signs FaceOff out');
+    eq(M.data.shells, 15, 'BB.auth SSO: guest progress restored on external sign-out');
+    const left = b.M.cloudsave.left(mingUid);
+    ok(!!left && left.mine && left.mine.shells === 88, 'BB.auth SSO: external sign-out preserves unsent progress in cloudsave.left');
+
+    // 1. First-ever SSO visit already signed into BB.auth backs up guest progress and sets faceoff.bb.uid
+    {
+      const bbFirst = makeBBAuth('DEV', 'sample-pass-1');
+      globalThis.BB = { auth: bbFirst };
+      const b1 = boot();
+      b1.M.data.shells = 21; b1.M.save();
+      b1.install(); await tick(); await tick(); await tick();
+      eq(b1.mem['faceoff.bb.uid'], devUid, 'BB.auth SSO: first-ever visit persists faceoff.bb.uid');
+      eq(b1.M.data.shells, 333, 'BB.auth SSO: first-ever visit loads server profile');
+      ok(!!b1.mem['faceoff.meta.guest'] && JSON.parse(b1.mem['faceoff.meta.guest']).shells === 21, 'BB.auth SSO: first-ever visit backs up guest progress');
+      await b1.M.account.signOut(); await tick();
+      eq(b1.M.data.shells, 21, 'BB.auth SSO: first-ever visit restores guest progress on signOut');
+      eq(b1.mem['faceoff.bb.uid'], undefined, 'BB.auth SSO: signOut clears faceoff.bb.uid');
+    }
+
+    // 2. Cross-account switch on hub while FaceOff is closed isolates A from B and stashes A's unsent edits
+    {
+      const bbA = makeBBAuth('DEV', 'sample-pass-1');
+      globalThis.BB = { auth: bbA };
+      const bA = boot();
+      bA.M.data.shells = 12; bA.M.save();
+      bA.install(); await tick(); await tick(); await tick();
+      bA.M.data.shells = 444; bA.M.save(); // unsent edit for DEV before closing tab
+      const savedMem = JSON.parse(JSON.stringify(bA.mem));
+      eq(savedMem['faceoff.bb.uid'], devUid, 'BB.auth SSO: closed-tab storage records DEV uid');
+
+      const bbB = makeBBAuth('小明', 'password1');
+      globalThis.BB = { auth: bbB };
+      const bB = boot(savedMem);
+      bB.install(); await tick(); await tick(); await tick();
+      eq(bB.M.account.uid(), mingUid, 'BB.auth SSO: reopen after hub switch enters B');
+      eq(bB.mem['faceoff.bb.uid'], mingUid, 'BB.auth SSO: faceoff.bb.uid updated to B');
+      eq(bB.M.data.shells, 77, 'BB.auth SSO: A progress does not leak into B M.data');
+      eq(srv.rows[mingUid].data.shells, 77, 'BB.auth SSO: A progress does not leak into B server row');
+      const leftA = bB.M.cloudsave.left(devUid);
+      ok(!!leftA && leftA.mine && leftA.mine.shells === 444, 'BB.auth SSO: A unsent edits stashed in cloudsave.left on closed-tab switch');
+    }
+
+    // 3. Hub sign-out while FaceOff is closed (both status=out at install and status=wait -> out via ready)
+    {
+      const bbOut = makeBBAuth('DEV', 'sample-pass-1');
+      globalThis.BB = { auth: bbOut };
+      const bOut = boot();
+      bOut.M.data.shells = 19; bOut.M.save();
+      bOut.install(); await tick(); await tick(); await tick();
+      bOut.M.data.shells = 555; bOut.M.save();
+      const closedMemOut = JSON.parse(JSON.stringify(bOut.mem));
+
+      const bbSignedOut = makeBBAuth();
+      globalThis.BB = { auth: bbSignedOut };
+      const bReopenOut = boot(JSON.parse(JSON.stringify(closedMemOut)));
+      bReopenOut.install(); await tick();
+      ok(!bReopenOut.M.account.signedIn(), 'BB.auth SSO: closed-tab sign-out stays signed out');
+      eq(bReopenOut.mem['faceoff.bb.uid'], undefined, 'BB.auth SSO: closed-tab sign-out clears faceoff.bb.uid');
+      eq(bReopenOut.M.data.shells, 19, 'BB.auth SSO: closed-tab sign-out restores guest progress');
+      const leftOut = bReopenOut.M.cloudsave.left(devUid);
+      ok(!!leftOut && leftOut.mine && leftOut.mine.shells === 555, 'BB.auth SSO: closed-tab sign-out stashes unsent edits');
+
+      // Wait -> out via bb.ready
+      let resolveReady;
+      const bbWait = makeBBAuth();
+      bbWait.status = 'wait';
+      bbWait.ready = new Promise((res) => { resolveReady = res; });
+      globalThis.BB = { auth: bbWait };
+      const bReopenWait = boot(JSON.parse(JSON.stringify(closedMemOut)));
+      bReopenWait.install();
+      eq(bReopenWait.mem['faceoff.bb.uid'], devUid, 'BB.auth SSO: wait status keeps faceoff.bb.uid until ready resolves');
+      bbWait.status = 'out';
+      resolveReady();
+      await tick(); await tick();
+      eq(bReopenWait.mem['faceoff.bb.uid'], undefined, 'BB.auth SSO: wait -> out clears faceoff.bb.uid');
+      eq(bReopenWait.M.data.shells, 19, 'BB.auth SSO: wait -> out restores guest progress');
+      ok(!!bReopenWait.M.cloudsave.left(devUid), 'BB.auth SSO: wait -> out stashes unsent edits');
+    }
+
+    // 4. pagehide keepalive fast path uses cached token without calling getSession()
+    {
+      const bbFast = makeBBAuth('DEV', 'sample-pass-1');
+      globalThis.BB = { auth: bbFast };
+      const bFast = boot();
+      bFast.install(); await tick(); await tick(); await tick();
+      const callsBefore = bbFast.getSessionCalls;
+      bFast.M.account.state.session.access = Object.keys(srv.tokens).find((k) => k.startsWith('acc') && srv.tokens[k] === devUid);
+      bFast.M.account.state.session.exp = Date.now() + 600000;
+      bFast.M.data.shells = 345; bFast.M.save();
+      let sawKeepalive = false;
+      const origFetch = globalThis.fetch;
+      globalThis.fetch = (url, opt) => { if (opt && opt.keepalive) sawKeepalive = true; return origFetch(url, opt); };
+      ok(await bFast.M.account.push(true), 'BB.auth SSO: keepalive push succeeds');
+      globalThis.fetch = origFetch;
+      ok(sawKeepalive, 'BB.auth SSO: keepalive push sets fetch keepalive: true');
+      eq(bbFast.getSessionCalls, callsBefore, 'BB.auth SSO: keepalive push skips getSession() when cached token is valid');
+      eq(srv.rows[devUid].data.shells, 345, 'BB.auth SSO: keepalive push updates server row');
+    }
+
+    // 5. Synchronous throw in bb.signIn / bb.rename does not wedge bbLocalOp
+    {
+      const bbThrow = makeBBAuth('DEV', 'sample-pass-1');
+      globalThis.BB = { auth: bbThrow };
+      const bThrow = boot();
+      bThrow.install(); await tick(); await tick(); await tick();
+      bbThrow.rename = () => { throw new Error('boom rename'); };
+      r = await bThrow.M.account.rename('DEV_TWO');
+      ok(!r.ok && /连不上/.test(r.msg), 'BB.auth SSO: sync throw in bb.rename returns clean error');
+      bbThrow.signIn = () => { throw new Error('boom signIn'); };
+      r = await bThrow.M.account.signIn('DEV', 'sample-pass-1');
+      ok(!r.ok && /连不上/.test(r.msg), 'BB.auth SSO: sync throw in bb.signIn returns clean error');
+      bbThrow._switchExternal(mingMail, '小明'); await tick(); await tick(); await tick();
+      eq(bThrow.M.account.uid(), mingUid, 'BB.auth SSO: bbLocalOp is not wedged after sync throws');
+    }
+
+    // 6. Bilingual bbMsg in English mode + open() returns dialog handle
+    {
+      const bbErr = makeBBAuth();
+      globalThis.BB = { auth: bbErr };
+      const bEn = boot(undefined, (_zh, en) => en);
+      bEn.install(); await tick();
+      const cases = [
+        { code: 'often', error: '30 天里最多改 3 次', re: /3 times in 30 days/i },
+        { code: 'no_session', error: '邮箱确认', re: /Confirm email/i },
+        { code: 'over_request_rate_limit', error: '操作太频繁', re: /Too many attempts/i },
+        { code: '', error: '这个用户名有人用过，或者太像别人的', re: /used lately|too close/i },
+        { code: 'bad', error: '用户名最多 24 个字', re: /24 characters/i },
+        { code: 'off', error: '账号服务没有加载出来', re: /did not load/i },
+      ];
+      for (const tc of cases) {
+        bbErr.signIn = async () => ({ ok: false, code: tc.code, error: tc.error });
+        const rr = await bEn.M.account.signIn('DEV', 'password1');
+        ok(!rr.ok && tc.re.test(rr.msg), 'BB.auth SSO en bbMsg for ' + (tc.code || 'raw') + ' (got ' + rr.msg + ')');
+      }
+
+      // open() returns dialog handle with close()
+      let closedCount = 0;
+      const fakeEl = () => ({ classList: { add() {} }, querySelectorAll: () => [], querySelector: () => null, addEventListener() {}, innerHTML: '' });
+      const fakeDlg = { veil: fakeEl(), box: fakeEl(), close() { closedCount++; if (this._done) this._done(); } };
+      bEn.M.modal = (_html, done) => { fakeDlg._done = done; return fakeDlg; };
+      const handle = bEn.M.account.open({ gate: true });
+      ok(handle === fakeDlg && typeof handle.close === 'function', 'account.open() returns dialog handle with close()');
+      handle.close();
+      eq(closedCount, 1, 'returned dialog handle closes cleanly');
+    }
+
+    delete globalThis.BB;
   }
 
   console.log('account: ' + passes + ' passed, ' + fails + ' failed');

@@ -49,12 +49,13 @@ export function createMenu(root, app) {
 
   function mainHtml() {
     const a = accountState(app), p = progressData(app);
-    const content = tab === 'play' ? playHtml(app, state) : tab === 'loadout' ? arsenalHtml(app, state) : tab === 'profile' ? profileHtml(app, form) : settingsView.html();
+    const hideSide = tab === 'play' || tab === 'settings';
+    const content = tab === 'play' ? playHtml(app, state, NEWS) : tab === 'loadout' ? arsenalHtml(app, state) : tab === 'profile' ? profileHtml(app, form) : settingsView.html();
     return `<div class="fxm-main"><header class="fxm-top"><div class="fxm-wrap"><span class="fxm-brand">${esc(t('对枪', 'FaceOff'))} <b>Next</b></span>
       <nav class="fx-tabs">${TABS.map(([id, l]) => `<button type="button" class="${cls('fx-tab', tab === id && 'is-on')}" data-act="tab" data-id="${id}" data-f="tab-${id}" aria-current="${tab === id}">${esc(t(...l))}</button>`).join('')}</nav>
       <button type="button" class="fx-btn is-ghost is-sm fxm-chipbtn" data-act="tab" data-id="profile" data-f="chip">${ico('user')}<span class="fxm-who">${esc(a.signedIn ? a.name : t('未登录', 'Guest'))}</span>${a.signedIn ? `<span class="fx-chip is-accent">Lv ${p.level}</span>` : ''}</button>
       ${btn('lang', getLang() === 'zh' ? 'EN' : '中文', `aria-label="${esc(t('切换语言', 'Switch language'))}"`, 'is-ghost is-sm')}</div></header>
-      <div class="fxm-wrap fxm-body" ${tab === 'settings' ? 'style="grid-template-columns:minmax(0,1fr)"' : ''}>${tab === 'settings' ? '' : `<aside class="fxm-side" data-scroll="side">${sideHtml()}</aside>`}
+      <div class="fxm-wrap fxm-body" ${hideSide ? 'style="grid-template-columns:minmax(0,1fr)"' : ''}>${hideSide ? '' : `<aside class="fxm-side" data-scroll="side">${sideHtml()}</aside>`}
       <main class="fxm-content" data-scroll="content-${tab}">${content}</main></div>
       <footer class="fxm-foot"><div class="fxm-wrap"><span>${esc(t(...DISCLAIMER))}</span><a href="../" data-f="classic">${esc(t('旧版 / 僵尸模式', 'Classic version / zombies'))}</a></div></footer></div>`;
   }

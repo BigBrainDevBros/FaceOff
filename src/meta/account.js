@@ -36,18 +36,52 @@
 (function (root) {
   "use strict";
   var M = root._foM, T = M.T, C = M.cloudsave;
+  // bbarcade.fun publishes the same backend as BB.BACKEND (site-kit/bb-config.js); standalone uses the constants
+  var BACKEND = (root.BB && root.BB.BACKEND) || {};
   var CFG = {
-    url: "https://mvbqerbtkkzmgbphkpam.supabase.co",
-    key: "sb_publishable_O9-FIgNNx_o6_B1lycH3hA_S7sOig8I",
+    url: BACKEND.url || "https://mvbqerbtkkzmgbphkpam.supabase.co",
+    key: BACKEND.key || "sb_publishable_O9-FIgNNx_o6_B1lycH3hA_S7sOig8I",
     // domains tried for the made-up address, in order (the auth server rejects some domains)
-    domains: ["bigbraindevbros.github.io", "users.noreply.github.com"],
+    domains: BACKEND.domains || ["bigbraindevbros.github.io", "users.noreply.github.com"],
     timeout: 12000
   };
-  var SESSION = "faceoff.auth.v1", GUEST = "faceoff.meta.guest";
+  var SESSION = "faceoff.auth.v1", GUEST = "faceoff.meta.guest", BB_UID = "faceoff.bb.uid";
   var SYNC = ["shells", "earned", "sign", "paints", "equip", "tut", "knives", "knife", "career", "contracts", "telemetry", "loadouts", "profiles", "aimview", "perf", "combatux"];
   var WALLET_KEYS = { shells: 1, earned: 1, sign: 1, paints: 1, knives: 1 }; // the server's once the wallet is on
   var S = { session: null, profile: null, dirty: false, pushing: null, lastPush: 0, wait: 4000, pull: false, base: null, zraw: "", entering: null, status: "", timer: null };
   var store = root.localStorage;
+  var bbLocalOp = false, bbWired = false, activeDialogs = [];
+  function bbAuth() {
+    var b = root.BB && root.BB.auth;
+    return b && b.client && b.status !== "off" ? b : null;
+  }
+  function notifyDialogs() {
+    activeDialogs.slice().forEach(function (fn) { try { fn(); } catch (e) {} });
+  }
+  function bbIsNet(r) {
+    var c = String((r && r.code) || ""), e = String((r && r.error) || "");
+    return c === "net" || /连不上|没连上/.test(e);
+  }
+  function bbMsg(r) {
+    var c = String((r && r.code) || ""), e = String((r && r.error) || "");
+    if (c === "user_already_exists") return T("这个用户名已经被注册了", "That user name is already taken");
+    if (/database error saving/i.test(e) || /有人用过|太像别人的/.test(e)) return T("这个用户名有人用过，或者太像别人的，换一个吧", "That user name was used lately or is too close to another one. Pick a different one");
+    if (c === "invalid_credentials") return T("用户名或密码不对", "Wrong user name or password");
+    if (c === "weak_password") return T("密码太短，至少 6 位", "The password is too short: at least 6 characters");
+    if (c === "over_request_rate_limit" || /rate limit/i.test(c + " " + e) || /操作太频繁/.test(e)) return T("操作太频繁，过一会儿再试", "Too many attempts, try again in a while");
+    if (c === "signup_disabled") return T("服务器暂时关闭了注册", "Registration is closed on the server for now");
+    if (c === "no_session") return T("服务器要求邮箱验证：请在 Supabase 里关掉 Confirm email。", "The server asks for e-mail confirmation: turn off Confirm email in Supabase.");
+    if (c === "user_banned") return T("这个账号停用了，或者已经并进别的账号里", "This account is disabled or merged into another account");
+    if (c === "name") return T("这个名字不能用，换一个吧", "That name cannot be used");
+    if (c === "bad") return T("用户名最多 24 个字，用汉字、字母、数字、下划线，中间可以隔一个空格、点或短横", "Use up to 24 characters: letters, digits, underscore or Chinese, with single spaces, dots or hyphens between them");
+    if (c === "taken") return T("这个用户名已经有人用了", "That user name is taken");
+    if (c === "often") return T(e || "30 天里最多改 3 次，过几天再来", "You can rename up to 3 times in 30 days. Try again later");
+    if (c === "auth") return T("登录过期了，重新登录一次再改", "Sign in again, then rename");
+    if (c === "off") return T("账号服务没有加载出来，刷新页面再试。", "Account service did not load. Reload the page and try again.");
+    if (c === "PGRST202") return T("改名还没有开通，过一阵再来", "Renaming is not available yet");
+    if (bbIsNet(r)) return T("连不上账号服务器，请检查网络后再试。", "The account server cannot be reached. Check the connection and try again.");
+    return e || T("操作失败，再试一次", "That did not work, try again");
+  }
 
   // ---- user names -----------------------------------------------------------------
   // 1 to 24 characters: letters, digits, underscore, Chinese, with single spaces, dots or
@@ -141,14 +175,92 @@
   }
 
   // ---- session ------------------------------------------------------------------------
-  function loadSession() { try { S.session = JSON.parse(store.getItem(SESSION) || "null"); } catch (e) { S.session = null; } if (S.session && !S.session.refresh) S.session = null; }
-  function saveSession() { try { if (S.session) store.setItem(SESSION, JSON.stringify(S.session)); else store.removeItem(SESSION); } catch (e) {} }
+  // Read-only peek of BB.auth state/storage (never copies refresh_token or writes faceoff.auth.v1).
+  function peekBB() {
+    var bb = bbAuth();
+    if (!bb) return null;
+    if (bb.status === "in" && bb.user && bb.user.id) {
+      return { access: "", exp: 0, uid: String(bb.user.id), name: bb.name || "", dom: 0, bb: true };
+    }
+    if (bb.status === "wait") {
+      try {
+        var raw = JSON.parse(store.getItem("bb.auth") || "null");
+        var b = raw && (raw.currentSession || raw);
+        if (b && b.user && b.user.id) {
+          return {
+            access: b.access_token || "",
+            exp: b.expires_at ? b.expires_at * 1000 : 0,
+            uid: String(b.user.id),
+            name: (b.user.user_metadata && b.user.user_metadata.username) || "",
+            dom: 0,
+            bb: true
+          };
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+  function loadSession() {
+    if (bbAuth()) { S.session = peekBB(); return; }
+    try { S.session = JSON.parse(store.getItem(SESSION) || "null"); } catch (e) { S.session = null; }
+    if (S.session && !S.session.refresh) S.session = null;
+  }
+  function saveSession() {
+    if (bbAuth() || (S.session && S.session.bb)) return;
+    try { if (S.session) store.setItem(SESSION, JSON.stringify(S.session)); else store.removeItem(SESSION); } catch (e) {}
+  }
   function takeTokens(b, name, k) {
     S.session = { access: b.access_token, refresh: b.refresh_token, exp: Date.now() + (b.expires_in || 3600) * 1000, uid: b.user && b.user.id, name: name || (S.session && S.session.name), dom: k != null ? k : (S.session && S.session.dom) || 0 };
     saveSession();
   }
   // a valid access token, refreshed when it is about to run out; null when signed out
-  function token() {
+  // a deep copy of the synced part of the local progress
+  function syncData() {
+    var o = {}; SYNC.forEach(function (k) { if (M.data[k] !== undefined) o[k] = JSON.parse(JSON.stringify(M.data[k])); });
+    return o;
+  }
+  function readBBUid() { try { return store.getItem(BB_UID) || ""; } catch (e) { return ""; } }
+  function writeBBUid(uid) { try { if (uid) store.setItem(BB_UID, uid); else store.removeItem(BB_UID); } catch (e) {} }
+  function clearForeignBB(lastUid) {
+    if (!lastUid) return;
+    var lastBase = C.base(lastUid);
+    if (lastBase && lastBase.data) {
+      var mine = syncData();
+      if (lastBase.data.acct) mine.acct = C.copy(lastBase.data.acct);
+      if (lastBase.data.next) mine.next = C.copy(lastBase.data.next);
+      if (C.zombie.owner() === lastUid) { var z = C.zombie.read(); if (z) mine.zm = z; }
+      var out = C.copy(mine);
+      Object.keys(lastBase.data).forEach(function (k) { if (out[k] === undefined) out[k] = C.copy(lastBase.data[k]); });
+      if (lastBase.sent || !C.same(C.fit(out), C.fit(lastBase.data))) {
+        C.setLeft({ uid: lastUid, base: lastBase.data, mine: mine });
+      }
+    }
+    C.zombie.write(null); C.setBase(null); writeBBUid("");
+    restoreGuest();
+  }
+  function token(fast) {
+    var bb = bbAuth();
+    if (bb) {
+      if (!S.session) return Promise.resolve(null);
+      if (fast && S.session.access && S.session.exp - Date.now() > 5000) return Promise.resolve(S.session.access);
+      var uid = S.session.uid;
+      return Promise.resolve(bb.client.auth.getSession()).then(function (r) {
+        var ses = r && r.data && r.data.session;
+        if (!ses || !ses.access_token) {
+          if (S.session && S.session.uid === uid && bb.status !== "wait") { dropSession(); changed(); notifyDialogs(); }
+          return null;
+        }
+        if (ses.user && String(ses.user.id) !== uid) return null;
+        if (S.session && S.session.uid === uid) {
+          S.session.access = ses.access_token;
+          S.session.exp = ses.expires_at ? ses.expires_at * 1000 : Date.now() + 3600000;
+        }
+        return ses.access_token;
+      }, function () {
+        if (S.session && S.session.uid === uid && S.session.access && S.session.exp - Date.now() > 5000) return S.session.access;
+        return null;
+      });
+    }
     if (!S.session) return Promise.resolve(null);
     if (S.session.exp - Date.now() > 60000) return Promise.resolve(S.session.access);
     return req("POST", "/auth/v1/token?grant_type=refresh_token", { refresh_token: S.session.refresh }).then(function (r) {
@@ -157,6 +269,42 @@
       return null;
     });
   }
+  function syncFromBB() {
+    if (bbLocalOp) return;
+    var bb = bbAuth();
+    if (!bb || bb.status === "wait") return;
+    if (bb.status !== "in" || !bb.user || !bb.user.id) {
+      if (S.session) { dropSession(); changed(); notifyDialogs(); }
+      else {
+        var stray = readBBUid();
+        if (stray) {
+          clearForeignBB(stray);
+          if (M.wallet && M.wallet.left) M.wallet.left();
+          if (M.cloud) M.cloud.leave();
+          changed(); notifyDialogs();
+        }
+      }
+      return;
+    }
+    var uid = String(bb.user.id), name = bb.name || "";
+    if (S.session && S.session.uid === uid) {
+      if (name && name !== S.session.name) {
+        S.session.name = name;
+        if (S.profile) S.profile.username = name;
+        if (M.cloud) { try { M.cloud.enter(uid, name, null); } catch (x) {} }
+        changed(); notifyDialogs();
+      }
+      return;
+    }
+    if (S.session && S.session.uid !== uid) dropSession();
+    else {
+      var prev = readBBUid();
+      if (prev && prev !== uid) clearForeignBB(prev);
+    }
+    S.session = { access: "", exp: 0, uid: uid, name: name, dom: 0, bb: true };
+    notifyDialogs();
+    enter(false).then(function () { notifyDialogs(); });
+  }
   // signed out here. What the account has not received yet is put aside for the next time this player signs in.
   function dropSession() {
     if (S.session) {
@@ -164,14 +312,14 @@
       if (left) C.setLeft({ uid: S.session.uid, base: S.base ? S.base.data : null, mine: left });
       C.zombie.write(null); C.setBase(null);
     }
-    S.session = null; S.profile = null; S.acct = null; S.next = null; S.base = null; S.entering = null; S.dirty = false; saveSession();
+    S.session = null; S.profile = null; S.acct = null; S.next = null; S.base = null; S.entering = null; S.dirty = false; writeBBUid(""); saveSession();
     if (M.wallet && M.wallet.left) M.wallet.left(); restoreGuest(); if (M.cloud) M.cloud.leave();
   }
   function walletOn() { return !!(M.wallet && M.wallet.server && M.wallet.server()); }
 
   // ---- progress -------------------------------------------------------------------------
   function snapshot() {
-    var o = {}; SYNC.forEach(function (k) { if (M.data[k] !== undefined) o[k] = JSON.parse(JSON.stringify(M.data[k])); });
+    var o = syncData();
     var a = M.cloud && M.cloud.snapshot(); if (a) o.acct = a; else if (S.acct) o.acct = S.acct; // rank and match history (cloudacct.js)
     if (S.next) o.next = S.next; // progress of the new version (next/): not ours, only carried along because the whole column is written
     if (S.session && C.zombie.owner() === S.session.uid) { var z = C.zombie.read(); if (z) o.zm = z; }
@@ -259,7 +407,7 @@
     if (C.same(out, b.data)) { S.status = ""; return Promise.resolve(true); }
     var mark = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     out.sync = (Array.isArray(b.data.sync) ? b.data.sync : []).concat(mark).slice(-20);
-    return token().then(function (tk) {
+    return token(keepalive).then(function (tk) {
       if (!tk || !here()) return false;
       setBase({ uid: uid, stamp: b.stamp, data: b.data, sent: { at: at, mark: mark, data: out } }); // written down first: the answer may get lost
       return req("PATCH", "/rest/v1/profiles?id=eq." + encodeURIComponent(uid) + "&updated_at=eq." + encodeURIComponent(b.stamp) + "&select=updated_at", { data: out, updated_at: at }, tk,
@@ -289,6 +437,7 @@
   function enter(isNew) {
     keepGuest();
     var uid = S.session.uid, had = C.zombie.owner();
+    if (S.session && S.session.bb) writeBBUid(uid);
     if (had && had !== uid) C.zombie.write(null); // somebody else's zombie records
     C.zombie.own(uid); S.base = null; S.entering = !!isNew; // until the account's progress is here; tried again if the connection drops
     return fetchProfile().then(function (row) {
@@ -317,6 +466,23 @@
     if (!S.session) return Promise.resolve({ ok: false, msg: T("请先登录", "Sign in first") });
     if (playing()) return Promise.resolve({ ok: false, msg: T("打完这一局再改名", "Finish the match first") });
     var uid = S.session.uid;
+    var bb = bbAuth();
+    if (bb) {
+      bbLocalOp = true;
+      return Promise.resolve().then(function () { return bb.rename(cleanName(name)); }).then(function (r) {
+        bbLocalOp = false;
+        if (!r || !r.ok) return { ok: false, msg: bbMsg(r) };
+        if (!S.session || S.session.uid !== uid) return { ok: true, name: r.name, old: r.old };
+        if (S.profile) S.profile.username = r.name;
+        S.session.name = r.name;
+        if (M.cloud) { try { M.cloud.enter(uid, r.name, null); } catch (x) {} }
+        S.dirty = true; changed();
+        return { ok: true, name: r.name, old: r.old };
+      }, function (err) {
+        bbLocalOp = false;
+        return { ok: false, msg: bbMsg({ code: "net", error: String(err && err.message || err) }) };
+      });
+    }
     return rpc("bb_rename", { p_name: cleanName(name) }).then(function (r) {
       var d = r.body || {};
       if (r.missing) return { ok: false, msg: T("改名还没有开通，过一阵再来", "Renaming is not available yet") };
@@ -333,10 +499,33 @@
 
   // ---- register / sign in / sign out ------------------------------------------------------
   function passError(p) { return String(p || "").length < 6 ? T("密码至少 6 位", "The password needs at least 6 characters") : ""; }
+  // on bbarcade.fun the site's account kit signs in; this side then takes over its user and loads the progress
+  function bbAuthOp(call, isNew, name) {
+    bbLocalOp = true;
+    var bb = bbAuth();
+    return Promise.resolve().then(call).then(function (r) {
+      if (!r || !r.ok) { bbLocalOp = false; return { ok: false, msg: bbMsg(r), net: bbIsNet(r) }; }
+      if (!bb.user || !bb.user.id) { bbLocalOp = false; return { ok: false, msg: T("服务器未返回账号信息", "Server did not return account details") }; }
+      if (S.session && S.session.uid !== String(bb.user.id)) dropSession();
+      S.session = { access: "", exp: 0, uid: String(bb.user.id), name: bb.name || name, dom: 0, bb: true };
+      return enter(isNew).then(function (ok) { bbLocalOp = false; return { ok: true, msg: ok ? "" : S.status }; }, function () { bbLocalOp = false; return { ok: true, msg: S.status }; });
+    }, function (err) {
+      bbLocalOp = false;
+      return { ok: false, msg: bbMsg({ code: "net", error: String(err && err.message || err) }), net: true };
+    });
+  }
+  // a returning player: join what the account has with what was played here
+  function resumeSession() {
+    if (!C.zombie.owner()) C.zombie.own(S.session.uid);
+    S.base = C.base(S.session.uid); S.zraw = C.zombie.raw(); S.pull = true; S.dirty = true;
+    fetchProfile().then(function (row) { return (M.wallet && M.wallet.sync ? M.wallet.sync() : Promise.resolve()).then(function () { if (row) changed(); return push(); }); });
+  }
   function register(name, pass, k) {
     k = k || 0;
     var e = nameError(name) || passError(pass); if (e) return Promise.resolve({ ok: false, msg: e });
     name = cleanName(name);
+    var bb = bbAuth();
+    if (bb) return bbAuthOp(function () { return bb.signUp(name, String(pass)); }, true, name);
     return req("POST", "/auth/v1/signup", { email: emailFor(name, k), password: String(pass), data: { username: name } }).then(function (r) {
       if (!r.ok && code(r) === "email_address_invalid" && k + 1 < CFG.domains.length) return register(name, pass, k + 1);
       if (!r.ok) return { ok: false, msg: message(r), net: !!r.net };
@@ -349,6 +538,8 @@
     k = k || 0;
     var e = nameError(name) || (pass ? "" : T("请输入密码", "Enter the password")); if (e) return Promise.resolve({ ok: false, msg: e });
     name = cleanName(name);
+    var bb = bbAuth();
+    if (bb) return bbAuthOp(function () { return bb.signIn(name, String(pass)); }, false, name);
     return req("POST", "/auth/v1/token?grant_type=password", { email: emailFor(name, k), password: String(pass) }).then(function (r) {
       // the account may have been created under the next domain of the list
       if (!r.ok && !r.net && code(r) === "invalid_credentials" && k + 1 < CFG.domains.length) return signIn(name, pass, k + 1).then(function (x) { return x.ok ? x : { ok: false, msg: message(r) }; });
@@ -358,6 +549,19 @@
     });
   }
   function signOut() {
+    var bb = bbAuth();
+    if (bb) {
+      if (!S.session) {
+        if (bb.status === "in") return Promise.resolve().then(function () { return bb.signOut(); });
+        return Promise.resolve();
+      }
+      return (unsent() ? push() : Promise.resolve()).then(function () {
+        var done = function () { bbLocalOp = false; };
+        bbLocalOp = true;
+        dropSession(); changed();
+        return Promise.resolve().then(function () { return bb.signOut(); }).then(done, done);
+      });
+    }
     if (!S.session) return Promise.resolve();
     var tk = S.session.access;
     return (unsent() ? push() : Promise.resolve()).then(function () {
@@ -374,7 +578,12 @@
   // server cannot be reached, by playing this visit without an account
   function open(opt) {
     opt = opt || {};
-    var gate = !!opt.gate, down = false, dlg = M.modal("", opt.done, gate), mode = "in", busy = false, naming = false;
+    var onSync = null;
+    var wrappedDone = function () {
+      if (onSync) { var idx = activeDialogs.indexOf(onSync); if (idx >= 0) activeDialogs.splice(idx, 1); onSync = null; }
+      if (typeof opt.done === "function") opt.done();
+    };
+    var gate = !!opt.gate, down = false, dlg = M.modal("", wrappedDone, gate), mode = "in", busy = false, naming = false;
     if (gate) dlg.veil.classList.add("fm-gate");
     function draw(msg, okMsg) {
       var p = S.profile, html = "<h2>" + (gate ? T("登录后开始游戏", "Sign in to play") : T("账号", "Account")) + "<small>ACCOUNT</small></h2>";
@@ -438,7 +647,13 @@
       if (a === "out") return signOut().then(function () { if (M.cloud && M.cloud.state.gate) return dlg.close(); draw(); });
     });
     dlg.box.addEventListener("keydown", function (e) { if (e.code === "Enter" || e.code === "NumpadEnter") { if (naming) doRename(); else if (!S.session) go(); } });
+    onSync = function () {
+      if (gate && S.session) { dlg.close(); return; }
+      draw();
+    };
+    activeDialogs.push(onSync);
     draw();
+    return dlg;
   }
 
   // ---- wiring -------------------------------------------------------------------------------
@@ -449,11 +664,27 @@
   M.dev = { on: function () { return !!(S.session && S.profile && S.profile.is_dev); }, open: open };
   M.register({
     install: function () {
-      if (S.session) { // a returning player: join what the account has with what was played here
-        if (!C.zombie.owner()) C.zombie.own(S.session.uid);
-        S.base = C.base(S.session.uid); S.zraw = C.zombie.raw(); S.pull = true; S.dirty = true;
-        fetchProfile().then(function (row) { return (M.wallet && M.wallet.sync ? M.wallet.sync() : Promise.resolve()).then(function () { if (row) changed(); return push(); }); });
+      var bb = bbAuth();
+      if (bb && !bbWired) {
+        bbWired = true;
+        if (bb.on) bb.on(syncFromBB);
+        if (bb.ready) Promise.resolve(bb.ready).then(syncFromBB);
       }
+      if (bb) {
+        var lastUid = readBBUid();
+        if (!S.session) {
+          if (lastUid && bb.status !== "wait") {
+            clearForeignBB(lastUid);
+            if (M.wallet && M.wallet.left) M.wallet.left();
+            if (M.cloud) M.cloud.leave();
+          }
+          if (M.wallet && M.wallet.peek) M.wallet.peek();
+        } else {
+          if (lastUid && lastUid !== S.session.uid) clearForeignBB(lastUid);
+          if (lastUid === S.session.uid) resumeSession(); // a returning player
+          else enter(false); // first SSO visit or switched account while closed: back up guest and load cleanly
+        }
+      } else if (S.session) resumeSession(); // standalone returning player
       else if (M.wallet && M.wallet.peek) M.wallet.peek(); // signed out: is there a gift worth signing in for?
       if (!S.timer && root.setInterval) S.timer = root.setInterval(function () { if (!S.session) return; if (!S.dirty && C.zombie.raw() !== S.zraw) S.dirty = true; if (S.dirty && Date.now() - S.lastPush > S.wait) push(); }, 2000);
       if (root.addEventListener) root.addEventListener("pagehide", function () { if (S.session && unsent()) push(true); });

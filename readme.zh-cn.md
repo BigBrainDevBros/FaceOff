@@ -11,10 +11,11 @@
 [![Engine: Three.js](https://img.shields.io/badge/Engine-Three.js-black.svg?style=flat-square)](https://threejs.org)
 [![UI: EN / 中文](https://img.shields.io/badge/UI-EN%20%2F%20%E4%B8%AD%E6%96%87-success.svg?style=flat-square)](#核心特性)
 [![Maps: 5 Arenas](https://img.shields.io/badge/Maps-5%20Arenas-orange.svg?style=flat-square)](#地图列表)
+[![Ecosystem: Big Brain Arcade](https://img.shields.io/badge/Ecosystem-Big%20Brain%20Arcade-ff5d3b.svg?style=flat-square)](https://bbarcade.fun/faceoff/)
 
 [English](readme.md) · [在线游玩](https://bigbraindevbros.github.io/FaceOff/) · [操作与工具](#操作与工具) · [本地开发](#本地开发) · [MIT 许可](license)
 
-[AMFI World](https://amfi-disable.github.io/) · [AMFI Arcade](https://amfi-disable.github.io/#arcade)
+[Big Brain Arcade](https://bbarcade.fun/) · [在 Big Brain Arcade 游玩](https://bbarcade.fun/faceoff/) · [AMFI World](https://amfi-disable.github.io/)
 
 </div>
 
@@ -31,6 +32,14 @@
 ## 新版 FaceOff Next（试玩）
 
 用可读源码重写的 1v1 版本在 [`next/`](next/readme.zh-cn.md)，可以[在线试玩](https://bigbraindevbros.github.io/FaceOff/next/)。玩法灵感来自 CS2，非官方作品，与 Valve 无关；未使用其素材或代码，也未进行逆向，数值参考公开资料。
+
+---
+
+## Big Brain Arcade 生态
+
+FaceOff 是 [Big Brain Arcade](https://bbarcade.fun/) 网页游戏生态的一部分，与 **ZhapiVille** 和 **BladeShadow** 共同隶属于同一平台。
+
+玩家既可以在 [Big Brain Arcade](https://bbarcade.fun/faceoff/) 内使用平台统一登录游玩，也可以通过 [bigbraindevbros.github.io/FaceOff](https://bigbraindevbros.github.io/FaceOff/) 独立游玩。同一个账号会在各端之间同步段位、生涯战绩、弹壳、武器涂装、刀具和僵尸模式纪录。
 
 ---
 

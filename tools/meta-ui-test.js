@@ -187,6 +187,7 @@ const dock = pgMain.querySelector('.fm-dock');
 
 // --- Module Execution ---
 assert(!!dock && dock.innerHTML.includes('PLAYER PROFILE') && dock.innerHTML.includes('WARDROBE'), 'Right-side Player Command Hub renders profile and loadout grid');
+assert(dock.innerHTML.includes('fm-more') && dock.innerHTML.includes('LOADOUTS') && dock.innerHTML.includes('CROSSHAIR') && dock.innerHTML.includes('FEEDBACK'), 'Secondary tools grouped inside collapsible .fm-more disclosure');
 
 curLang = 'zh';
 M.menu.refresh();
@@ -479,7 +480,7 @@ assert(pHitsEn.some(a => a.id === 'profiles') && pHitsZh.some(a => a.id === 'con
 M.menu.refresh();
 assert(dock.innerHTML.includes("data-a='palette'"), 'Homepage Player Command Hub renders COMMANDS chip');
 
-assert(dock.innerHTML.includes("data-docktab='main'") && dock.innerHTML.includes("data-docktab='labs'"), 'Homepage dock organizes chips into Overview and Labs tabs');
+assert(dock.innerHTML.includes("data-dockmore='1'") && dock.innerHTML.includes("class='fm-more'"), 'Homepage dock collapses secondary chips into a More Tools disclosure');
 assert(dock.innerHTML.includes('Ctrl+K · F10'), 'Command Palette chip uses F10 (no F9 collision with Feedback)');
 M.onMatchStart(ctx);
 mockSim.events.emit('player:death', { attacker: 0, victim: 1, weapon: 'ak47', headshot: true, area: 'BUNKERS', distance: 18.4 });

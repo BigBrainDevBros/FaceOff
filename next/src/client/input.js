@@ -49,7 +49,29 @@ export function createInput(canvas, settings) {
   function release(code) { const a = held.get(code); if (!a) return; held.delete(code); if (isDown(a)) return; if (BITS[a] && !taps.has(a)) gaps.add('up:' + a); emit('action', { id: a, down: false }); }
 
   const I = {
-    yaw: 0, pitch: 0, scale: 1, enabled: false, raw: false, get locked() { return document.pointerLockElement === canvas; }, get wantsLock() { return want; }, binds: () => Object.fromEntries([...codes].map(([c, a]) => [a, c])), actionOf: (code) => codes.get(code) || null, held: isDown, clear,
+    yaw: 0, pitch: 0, scale: 1, enabled: false, raw: false, touchMode: false, get locked() { return document.pointerLockElement === canvas; }, get wantsLock() { return want; }, binds: () => Object.fromEntries([...codes].map(([c, a]) => [a, c])), actionOf: (code) => codes.get(code) || null, held: isDown, clear,
+    setAction(action, down) {
+      if (!BITS[action]) return;
+      const key = 'V:' + action;
+      if (down) {
+        if (held.has(key)) return;
+        const was = isDown(action); held.set(key, action); if (was) return;
+        if (taps.has(action) || gaps.has('up:' + action)) gaps.add(action);
+        taps.add(action);
+        if (action === 'fire') { clicks.push({ at: performance.now(), yaw: I.yaw, pitch: I.pitch }); if (clicks.length > 2) clicks.shift(); }
+        emit('action', { id: action, down: true });
+      } else {
+        if (!held.has(key)) return;
+        held.delete(key); if (isDown(action)) return;
+        if (!taps.has(action)) gaps.add('up:' + action);
+        emit('action', { id: action, down: false });
+      }
+    },
+    addLook(dx, dy) {
+      const k = (settings.get('sensitivity') || 1) * 0.0052 * I.scale;
+      I.yaw -= dx * k; I.pitch = clamp(I.pitch - dy * k * (settings.get('invertY') ? -1 : 1), -MAX_PITCH, MAX_PITCH);
+    },
+    selectSlot(n) { slot = n; last = false; cycle = 0; },
     on(name, fn) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name).delete(fn); }, // 'action' { id, down }, 'lock' bool
     /** Captures the mouse; needs a click or key press shortly before. If the browser refuses (it does for a second after Esc), the next click on the picture tries again. */
     async lock() {

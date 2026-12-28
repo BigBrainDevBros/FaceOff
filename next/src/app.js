@@ -2,6 +2,7 @@
 import { createRenderer } from './render/renderer.js';
 import { buildMapView } from './render/mapview.js';
 import { createInput } from './client/input.js';
+import { createTouchControls } from './client/touch.js';
 import { createCameraFeel } from './view/camera.js';
 import { createViewmodel } from './viewmodel/viewmodel.js';
 import { createCharacter } from './viewmodel/character.js';
@@ -42,13 +43,13 @@ const app = {
     game = { session, view, fx: createFx(renderer, session.sim.world), chars: new Map(), cam: createCameraFeel(settings) };
     input.yaw = session.predicted ? session.predicted.yaw : 0; input.pitch = 0; hud.setVisible(true); app.resume(); return session;
   },
-  leave(quiet) { if (!game) return; game.session.close(); game.view.dispose(); game.fx.dispose(); for (const c of game.chars.values()) c.dispose(); game = null; hud.setVisible(false); buy.close(); if (!quiet) { input.unlock(); menu.show(); } },
-  resume() { paused = false; menu.hide(); audio.unlock(); input.lock(); }, pause() { if (!game) return; paused = true; menu.pause(); },
+  leave(quiet) { if (!game) return; game.session.close(); game.view.dispose(); game.fx.dispose(); for (const c of game.chars.values()) c.dispose(); game = null; hud.setVisible(false); buy.close(); touch.setActive(false); if (!quiet) { input.unlock(); menu.show(); } },
+  resume() { paused = false; menu.hide(); audio.unlock(); if (!input.touchMode) input.lock(); }, pause() { if (!game) return; paused = true; touch.setActive(false); menu.pause(); },
   buy(item) { return game ? game.session.buy(item) : { ok: false }; },
 };
-const vm = createViewmodel(renderer, settings), hud = createHud(ui, settings), menu = createMenu(ui, app), buy = createBuyMenu(ui, app);
+const vm = createViewmodel(renderer, settings), hud = createHud(ui, settings), menu = createMenu(ui, app), buy = createBuyMenu(ui, app), touch = createTouchControls(ui, input, app);
 hud.setVisible(false); menu.show(); app.hud = hud; app.menu = menu; app.buyMenu = buy;
-document.addEventListener('pointerlockchange', () => { if (!input.locked && game && !buy.open && !paused && !Q.has('auto')) app.pause(); });
+document.addEventListener('pointerlockchange', () => { if (!input.locked && !input.touchMode && game && !buy.open && !paused && !Q.has('auto')) app.pause(); });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => { if (e.code === ((settings.get('binds') || {}).buy || 'KeyB') && game && !paused && !e.repeat && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName || '')) { buy.toggle(); if (buy.open) input.unlock(); else input.lock(); } });
 
@@ -56,12 +57,13 @@ function frame(now) {
   requestAnimationFrame(frame);
   const cap = +settings.get('fpsCap') || 0; if (cap && now - last < 1000 / cap - 1.5) return;
   const dt = clamp((now - last) / 1000, 0, 0.1); last = now; if (dt > 0) fps = lerp(fps, 1 / dt, 0.05);
-  if (!game) { menu.update(dt); renderer.render(dt, null, false); return; }
+  if (!game) { touch.setActive(false); menu.update(dt); renderer.render(dt, null, false); return; }
   step(dt, now);
 }
 let inspectHeld = 0;
 function step(dt, now) {
-  const S = game.session; input.enabled = !paused && !buy.open && (input.locked || Q.has('auto'));
+  const S = game.session; input.enabled = !paused && !buy.open && (input.locked || input.touchMode || Q.has('auto'));
+  touch.setActive(!!game && !paused && !buy.open);
   const events = S.advance(dt, (tick) => { const c = input.sample(tick), down = c.buttons & BTN.INSPECT; if (down && !inspectHeld) vm.inspect && vm.inspect(); inspectHeld = down; return c; });
   const me = S.predicted; if (!me) { renderer.render(dt, null, false); return; }
   const eye = S.eye(); // smoothed between ticks, over stairs and after corrections
