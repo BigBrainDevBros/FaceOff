@@ -24,8 +24,8 @@ export function mountDevAutoButton() {
   }
 }
 
-export function stepDevAuto(input, me, players, dt) {
-  if (!isDevAutoActive() || !input || !me || !me.alive) return;
+export function stepDevAuto(input, me, players, dt, isOnline = false) {
+  if (!isDevAutoActive() || isOnline || !input || !me || !me.alive) return;
   tick++;
   if (tick % 48 === 0) strafeDir = -strafeDir;
 
