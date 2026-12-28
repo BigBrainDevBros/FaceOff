@@ -1,4 +1,4 @@
-name: Deploy To GitHub Pages
+name: Deploy GitHub Pages
 
 # Deploy only after CI passes on main, so a red commit never reaches players.
 on:
@@ -37,13 +37,13 @@ jobs:
           path: .
 
   deploy:
-    name: Deploy To GitHub Pages
+    name: Deploy GitHub Pages
     needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy To GitHub Pages
+      - name: Deploy GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
