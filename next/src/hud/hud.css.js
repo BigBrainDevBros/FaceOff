@@ -40,9 +40,8 @@ export const HUD_CSS = `
 .t-pips{grid-row:2;display:flex;gap:2px;margin-top:4px}.t-pips.is-l{grid-column:1/3;justify-content:flex-end;padding-right:4px}.t-pips.is-r{grid-column:4/6;padding-left:4px}
 .t-pips i{width:7px;height:3px;background:rgba(255,255,255,.22)}.t-pips i.is-on{background:var(--c)}
 .t-phase{grid-row:2;grid-column:3;text-align:center;font-size:12px;line-height:15px;margin:3px -40px 0;color:#d9dee2;white-space:nowrap}
-.hud .h-auto{position:absolute;top:calc(12px + env(safe-area-inset-top, 0px));right:calc(16px + env(safe-area-inset-right, 0px));min-width:52px;min-height:36px;padding:0 11px;border:1px solid rgba(255,255,255,.32);border-radius:4px;background:rgba(12,15,18,.78);color:#eef1f3;font:700 12px/1 var(--fx-font);letter-spacing:.08em;cursor:pointer;pointer-events:auto;touch-action:manipulation;z-index:2}
+.hud .h-auto{position:absolute;top:calc(12px + env(safe-area-inset-top, 0px));right:calc(16px + env(safe-area-inset-right, 0px));pointer-events:auto;z-index:2}
 .hud .h-auto[hidden]{display:none}
-.hud .h-auto.on{border-color:#e6b85c;background:rgba(66,44,14,.92);color:#ffd980;box-shadow:0 0 10px rgba(230,184,92,.35)}
 /* corners */
 .h-tl{position:absolute;left:calc(14px + env(safe-area-inset-left, 0px));top:calc(12px + env(safe-area-inset-top, 0px));width:180px}.h-radar{display:block;width:156px;height:156px;margin:0 0 5px 2px}
 .p-info{display:flex;flex-direction:column;gap:3px;align-items:flex-start;width:max-content;max-width:180px;padding:4px 16px 5px 8px;background:linear-gradient(90deg,rgba(10,13,16,.54),rgba(10,13,16,.36) 75%,transparent)}.p-info .p-buy{white-space:nowrap}

@@ -123,7 +123,7 @@
       e.preventDefault();
       e.stopPropagation();
       var on = toggle();
-      b.classList.toggle('on', on);
+      b.classList.toggle('pri', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     }, true);
   }

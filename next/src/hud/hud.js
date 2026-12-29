@@ -46,14 +46,14 @@ export function createHud(root, settings) {
  <div class="h-death" data-r="death" data-box="death"></div>
  <div class="h-spec" data-r="spec" data-box="spectate"></div>
  <div class="h-board" data-r="board" data-box="board"></div>
- <button type="button" class="h-auto" data-r="devAuto" aria-label="AUTO" aria-pressed="false" hidden>AUTO</button>
+ <button type="button" class="fx-btn is-sm is-ghost h-auto" data-r="devAuto" aria-label="AUTO" aria-pressed="false" hidden>AUTO</button>
 </div>`;
   root.appendChild(el);
   const $ = {}; for (const n of el.querySelectorAll('[data-r]')) $[n.dataset.r] = n;
   const syncAuto = () => {
     const b = $.devAuto; if (!b) return;
     const allowed = isDevAutoEnabled(), on = allowed && isDevAutoActive();
-    b.hidden = !allowed; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.hidden = !allowed; b.classList.toggle('is-primary', on); b.classList.toggle('is-ghost', !on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
   };
   if ($.devAuto) $.devAuto.addEventListener('click', (e) => { e.stopPropagation(); toggleDevAuto(); syncAuto(); });
   syncAuto();
