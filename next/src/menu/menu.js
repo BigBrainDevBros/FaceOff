@@ -7,6 +7,7 @@ import { readCode } from '../net/transport.js';
 import { playHtml, LEVELS } from './playview.js';
 import { arsenalHtml } from './arsenalview.js';
 import { accountState, probe, progressData, shellText, xpBar, profileHtml, signInForm, submitAuth } from './accountview.js';
+import { isDevAutoEnabled, isDevAutoActive, toggleDevAuto } from '../client/devauto.js';
 
 const TABS = [['play', ['开始游戏', 'Play']], ['loadout', ['装备库', 'Loadout']], ['profile', ['个人资料', 'Profile']], ['settings', ['设置', 'Settings']]];
 const DISCLAIMER = ['玩法灵感来自 CS2，非官方作品，与 Valve 无关；未使用其素材或代码，也未进行逆向，数值参考公开资料。',
@@ -54,6 +55,7 @@ export function createMenu(root, app) {
     return `<div class="fxm-main"><header class="fxm-top"><div class="fxm-wrap"><span class="fxm-brand">${esc(t('对枪', 'FaceOff'))} <b>Next</b></span>
       <nav class="fx-tabs">${TABS.map(([id, l]) => `<button type="button" class="${cls('fx-tab', tab === id && 'is-on')}" data-act="tab" data-id="${id}" data-f="tab-${id}" aria-current="${tab === id}">${esc(t(...l))}</button>`).join('')}</nav>
       <button type="button" class="fx-btn is-ghost is-sm fxm-chipbtn" data-act="tab" data-id="profile" data-f="chip">${ico('user')}<span class="fxm-who">${esc(a.signedIn ? a.name : t('未登录', 'Guest'))}</span>${a.signedIn ? `<span class="fx-chip is-accent">Lv ${p.level}</span>` : ''}</button>
+      ${isDevAutoEnabled() ? btn('devauto', 'AUTO', `aria-pressed="${isDevAutoActive()}"`, cls('is-sm fxm-auto-btn', isDevAutoActive() ? 'is-primary' : 'is-ghost')) : ''}
       ${btn('lang', getLang() === 'zh' ? 'EN' : '中文', `aria-label="${esc(t('切换语言', 'Switch language'))}"`, 'is-ghost is-sm')}</div></header>
       <div class="fxm-wrap fxm-body" ${hideSide ? 'style="grid-template-columns:minmax(0,1fr)"' : ''}>${hideSide ? '' : `<aside class="fxm-side" data-scroll="side">${sideHtml()}</aside>`}
       <main class="fxm-content" data-scroll="content-${tab}">${content}</main></div>
@@ -79,6 +81,7 @@ export function createMenu(root, app) {
     return `<div class="fxm-shade"><div class="fx-panel is-raised fxm-pause"><h2 class="fx-h2 fxm-center">${esc(t('游戏菜单', 'Game menu'))}</h2>${r && r.phase !== 'warmup' ? `${teamScore()}<span class="fx-over fxm-center fx-num">${esc(t('第 {n} 回合 · 先到 {w} 分', 'Round {n} · first to {w}', { n: r.round, w: app.sim.rules.config?.winAt ?? 9 }))}</span>` : ''}
       ${reconnecting() ? `<span class="fxm-err fxm-center">${esc(reconnecting())}</span>` : ''}
       ${isOnline() ? `<span class="fx-hint fxm-center">${esc(t('联机对局不会暂停', 'An online match does not pause'))}${roomCode() ? ` · ${esc(t('房间号', 'Room'))} ${esc(roomCode())}` : ''}</span>` : ''}
+      ${isDevAutoEnabled() && !isOnline() ? btn('devauto', 'AUTO', `aria-pressed="${isDevAutoActive()}"`, cls('is-block', isDevAutoActive() ? 'is-primary' : '')) : ''}
       ${btn('resume', `${ico('play')}${esc(t('继续游戏', 'Resume'))}`, '', 'is-primary is-lg is-block')}${btn('psettings', `${ico('settings')}${esc(t('设置', 'Settings'))}`, '', 'is-block')}
       ${btn('leave', `${ico('exit')}${esc(t('离开比赛', 'Leave match'))}`, '', 'is-danger is-block')}</div></div>`;
   }
@@ -237,6 +240,7 @@ export function createMenu(root, app) {
     copylink: () => copy(roomLink(), t('邀请链接已复制', 'Invite link copied')),
     copycode: () => copy(roomCode(), t('房间号已复制', 'Room code copied')),
     home: leave,
+    devauto: () => { toggleDevAuto(); },
     again: () => { if (!isOnline()) { if (lastOpt) start(lastOpt); else leave(); } else { rematchSent = true; app.buy('rematch'); } },
   };
   el.addEventListener('click', (e) => {

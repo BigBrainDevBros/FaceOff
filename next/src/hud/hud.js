@@ -11,6 +11,7 @@ import * as grenades from '../sim/grenades.js';
 import * as weaponTable from '../sim/weapons.js';
 import { t, tt, setLang } from '../i18n.js';
 import { clamp, eyeHeight } from '../shared.js';
+import { isDevAutoEnabled, isDevAutoActive, toggleDevAuto } from '../client/devauto.js';
 export { drawCrosshair } from './crosshair.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -45,9 +46,21 @@ export function createHud(root, settings) {
  <div class="h-death" data-r="death" data-box="death"></div>
  <div class="h-spec" data-r="spec" data-box="spectate"></div>
  <div class="h-board" data-r="board" data-box="board"></div>
+ <button type="button" class="h-auto" data-r="devAuto" aria-label="AUTO" aria-pressed="false" hidden>AUTO</button>
 </div>`;
   root.appendChild(el);
   const $ = {}; for (const n of el.querySelectorAll('[data-r]')) $[n.dataset.r] = n;
+  const syncAuto = () => {
+    const b = $.devAuto; if (!b) return;
+    const allowed = isDevAutoEnabled(), on = allowed && isDevAutoActive();
+    b.hidden = !allowed; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  };
+  if ($.devAuto) $.devAuto.addEventListener('click', (e) => { e.stopPropagation(); toggleDevAuto(); syncAuto(); });
+  syncAuto();
+  if (typeof addEventListener === 'function') addEventListener('bb:dev-ready', () => {
+    syncAuto();
+    if (globalThis.BB && globalThis.BB.dev && typeof globalThis.BB.dev.onChange === 'function') globalThis.BB.dev.onChange(syncAuto);
+  });
   const radar = createRadar($.radar);
   // cached writers: nothing touches the DOM unless the value is new
   const V = new Map(); let W = 0, H = 0, dpr = 1, scale = 1, visible = true, dirty = true;

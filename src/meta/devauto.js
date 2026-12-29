@@ -1,15 +1,65 @@
-/* FaceOff Classic Developer Auto Mode (Internal QA Combat & Movement AI).
- * Visible and active ONLY when developer access is active.
+/* FaceOff Classic Developer Auto Mode (Continuous Autonomous Bot-Match Loop & Native AUTO Button).
+ * No floating developer overlay is mounted; strictly isolated from online multiplayer.
  */
 (function (root) {
   'use strict';
 
   var strafeDir = 1;
   var strafeTick = 0;
-  var mounted = false;
+  var loopTimer = null;
+  var endTicks = 0;
+
+  function isEnabled() {
+    return !!(root.BB && root.BB.dev && typeof root.BB.dev.isAutoEnabled === 'function' && root.BB.dev.isAutoEnabled('faceoff'));
+  }
 
   function isActive() {
-    return !!(root.BB && root.BB.dev && typeof root.BB.dev.isAutoActive === 'function' && root.BB.dev.isAutoActive('faceoff'));
+    return !!(isEnabled() && typeof root.BB.dev.isAutoActive === 'function' && root.BB.dev.isAutoActive('faceoff'));
+  }
+
+  function toggle() {
+    if (!isEnabled()) return false;
+    var next = root.BB.dev.setAutoActive('faceoff', !isActive());
+    syncLoop(next);
+    return next;
+  }
+
+  function startLocalBotMatch() {
+    var M = root._foM;
+    try {
+      if (M && M.ctx && M.ctx.modules && M.ctx.modules.menu && typeof M.ctx.modules.menu.start === 'function') {
+        M.ctx.modules.menu.start({ gameMode: '1v1', difficulty: 'normal', ranked: false });
+        return true;
+      }
+      if (M && M.ctx && M.ctx.game && typeof M.ctx.game.startMatch === 'function') {
+        M.ctx.game.startMatch({ gameMode: '1v1', difficulty: 'normal', ranked: false });
+        return true;
+      }
+    } catch (e) { /* keep loop safe */ }
+    var lobBtn = document.querySelector('.nvb[data-act="lobby"]');
+    if (lobBtn) { lobBtn.click(); return true; }
+    return false;
+  }
+
+  function loopStep() {
+    if (!isActive()) return;
+    var M = root._foM;
+    var ctx = M && M.ctx;
+    if (ctx && ctx.net && ctx.net.online) return;
+    if (!ctx || !ctx.game || !ctx.game.inMatch) {
+      endTicks++;
+      if (endTicks >= 3) {
+        endTicks = 0;
+        startLocalBotMatch();
+      }
+      return;
+    }
+    endTicks = 0;
+  }
+
+  function syncLoop(on) {
+    if (on && !loopTimer) loopTimer = setInterval(loopStep, 500);
+    else if (!on && loopTimer) { clearInterval(loopTimer); loopTimer = null; endTicks = 0; }
   }
 
   function onUpdate(ctx) {
@@ -48,25 +98,33 @@
     if (me && me.ammo === 0 && inp.reload !== undefined) inp.reload = true;
   }
 
-  function mount() {
-    if (mounted) return;
-    if (!(root.BB && root.BB.dev && typeof root.BB.dev.mountAutoButton === 'function')) return;
-    mounted = true;
-    root.BB.dev.mountAutoButton({
-      game: 'faceoff',
-      label: 'Auto',
-      position: 'bottom-left',
-      onToggle: function () {}
-    });
+  var wired = false;
+  function init() {
+    if (wired) return;
+    if (!(root.BB && root.BB.dev && typeof root.BB.dev.onChange === 'function')) return;
+    wired = true;
+    syncLoop(isActive());
+    root.BB.dev.onChange(function () { syncLoop(isActive()); });
   }
 
-  root.FODevAuto = { step: onUpdate, isActive: isActive, mount: mount };
+  root.FODevAuto = { step: onUpdate, isActive: isActive, isEnabled: isEnabled, toggle: toggle, init: init };
   if (root._foM && typeof root._foM.register === 'function') {
-    root._foM.register({ install: mount, update: onUpdate });
+    root._foM.register({ install: init, update: onUpdate });
   }
-  mount();
+  init();
   if (typeof root.addEventListener === 'function') {
-    root.addEventListener('bb:dev-ready', mount);
-    root.addEventListener('DOMContentLoaded', mount);
+    root.addEventListener('bb:dev-ready', init);
+    root.addEventListener('DOMContentLoaded', init);
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest && e.target.closest('[data-a="devauto"]');
+      if (!b) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var on = toggle();
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }, true);
   }
 })(typeof globalThis !== 'undefined' ? globalThis : window);

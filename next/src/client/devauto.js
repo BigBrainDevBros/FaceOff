@@ -1,32 +1,34 @@
-/* FaceOff Next Developer Auto Mode (Internal QA Combat & Movement AI).
- * Visible and active ONLY when authorized server-side via BBArcade Developer Portal.
+/* FaceOff Next Developer Auto Mode (Continuous Autonomous Bot-Match Loop & Native AUTO Button).
+ * No floating developer overlay is mounted; strictly isolated from online multiplayer.
  */
 let strafeDir = 1;
 let tick = 0;
+let lastBuyRound = -1;
+let overTicks = 0;
+let lastLoopMs = 0;
 
-export function isDevAutoActive() {
+export function isDevAutoEnabled() {
   return !!(
     typeof globalThis.BB !== 'undefined' &&
     globalThis.BB.dev &&
+    typeof globalThis.BB.dev.isAutoEnabled === 'function' &&
+    globalThis.BB.dev.isAutoEnabled('faceoff')
+  );
+}
+
+export function isDevAutoActive() {
+  return !!(
+    isDevAutoEnabled() &&
     typeof globalThis.BB.dev.isAutoActive === 'function' &&
     globalThis.BB.dev.isAutoActive('faceoff')
   );
 }
 
-let devBtnMounted = false;
-export function mountDevAutoButton() {
-  if (devBtnMounted) return;
-  if (typeof globalThis.BB !== 'undefined' && globalThis.BB.dev && typeof globalThis.BB.dev.mountAutoButton === 'function') {
-    devBtnMounted = true;
-    globalThis.BB.dev.mountAutoButton({
-      game: 'faceoff',
-      label: 'Auto',
-      position: 'bottom-left',
-      onToggle: () => {},
-    });
-  } else if (typeof globalThis.addEventListener === 'function') {
-    globalThis.addEventListener('bb:dev-ready', mountDevAutoButton, { once: true });
-  }
+export function toggleDevAuto() {
+  if (!isDevAutoEnabled()) return false;
+  const next = globalThis.BB.dev.setAutoActive('faceoff', !isDevAutoActive());
+  if (!next) { lastBuyRound = -1; overTicks = 0; }
+  return next;
 }
 
 export function stepDevAuto(input, me, players, dt, isOnline = false) {
@@ -71,4 +73,55 @@ export function stepDevAuto(input, me, players, dt, isOnline = false) {
   if (me.ammo === 0 && typeof input.setAction === 'function') {
     input.setAction('reload', true);
   }
+}
+
+export function stepDevAutoLoop(app, nowMs) {
+  if (!isDevAutoActive()) return;
+  const t = typeof nowMs === 'number' ? nowMs : Date.now();
+  if (t - lastLoopMs < 400) return;
+  lastLoopMs = t;
+
+  const S = app && app.session;
+  if (!S) {
+    lastBuyRound = -1;
+    overTicks = 0;
+    const level = app && app.settings ? (app.settings.get('botLevel') ?? 1) : 1;
+    if (app && typeof app.start === 'function') {
+      app.start({ mode: 'bots', level });
+    }
+    return;
+  }
+  // Never automate online multiplayer
+  if (S.remote || S.isOnline || S.kind !== 'local') return;
+
+  const rs = app.sim && app.sim.rules && app.sim.rules.state;
+  if (!rs) return;
+
+  if (rs.phase === 'freeze' && rs.round !== lastBuyRound) {
+    lastBuyRound = rs.round;
+    overTicks = 0;
+    if (typeof app.buy === 'function') {
+      try {
+        app.buy('ak47');
+        app.buy('m4a1');
+        app.buy('kevlar');
+        app.buy('helmet');
+      } catch {}
+    }
+    return;
+  }
+
+  if (rs.phase === 'over') {
+    overTicks++;
+    if (overTicks >= 4) {
+      overTicks = 0;
+      lastBuyRound = -1;
+      const level = app && app.settings ? (app.settings.get('botLevel') ?? 1) : 1;
+      if (typeof app.start === 'function') {
+        app.start({ mode: 'bots', level });
+      }
+    }
+    return;
+  }
+  overTicks = 0;
 }

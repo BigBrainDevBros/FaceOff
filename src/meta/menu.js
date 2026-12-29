@@ -136,6 +136,7 @@
           "<div class='fm-who'><b>" + acct + "</b><span>" + T("玩家档案", "PLAYER PROFILE") + "</span></div>" +
           "<div class='fm-head-r'>" +
             "<div class='fm-bal'><b>" + M.data.shells + "</b><span>" + T("弹壳", "SHELLS") + "</span></div>" +
+            ((root.BB && root.BB.dev && typeof root.BB.dev.isAutoEnabled === "function" && root.BB.dev.isAutoEnabled("faceoff")) ? "<button class='fm-acct-btn" + (root.BB.dev.isAutoActive("faceoff") ? " on" : "") + "' data-a='devauto' aria-pressed='" + (root.BB.dev.isAutoActive("faceoff") ? "true" : "false") + "'>AUTO</button>" : "") +
             "<button class='fm-acct-btn' data-a='account'>" + (M.account && M.account.signedIn() ? T("账号", "ACCOUNT") : T("登录", "SIGN IN")) + "</button>" +
           "</div>" +
         "</div>" +

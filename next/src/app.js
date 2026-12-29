@@ -2,7 +2,7 @@
 import { createRenderer } from './render/renderer.js';
 import { buildMapView } from './render/mapview.js';
 import { createInput } from './client/input.js';
-import { mountDevAutoButton, stepDevAuto } from './client/devauto.js';
+import { isDevAutoActive, stepDevAuto, stepDevAutoLoop } from './client/devauto.js';
 import { createTouchControls } from './client/touch.js';
 import { createCameraFeel } from './view/camera.js';
 import { createViewmodel } from './viewmodel/viewmodel.js';
@@ -50,7 +50,7 @@ const app = {
 };
 const vm = createViewmodel(renderer, settings), hud = createHud(ui, settings), menu = createMenu(ui, app), buy = createBuyMenu(ui, app), touch = createTouchControls(ui, input, app);
 hud.setVisible(false); menu.show(); app.hud = hud; app.menu = menu; app.buyMenu = buy;
-document.addEventListener('pointerlockchange', () => { if (!input.locked && !input.touchMode && game && !buy.open && !paused && !Q.has('auto')) app.pause(); });
+document.addEventListener('pointerlockchange', () => { if (!input.locked && !input.touchMode && game && !buy.open && !paused && !Q.has('auto') && !isDevAutoActive()) app.pause(); });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => { if (e.code === ((settings.get('binds') || {}).buy || 'KeyB') && game && !paused && !e.repeat && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName || '')) { buy.toggle(); if (buy.open) input.unlock(); else input.lock(); } });
 
@@ -58,15 +58,16 @@ function frame(now) {
   requestAnimationFrame(frame);
   const cap = +settings.get('fpsCap') || 0; if (cap && now - last < 1000 / cap - 1.5) return;
   const dt = clamp((now - last) / 1000, 0, 0.1); last = now; if (dt > 0) fps = lerp(fps, 1 / dt, 0.05);
+  stepDevAutoLoop(app, now);
   if (!game) { touch.setActive(false); menu.update(dt); renderer.render(dt, null, false); return; }
   step(dt, now);
 }
 let inspectHeld = 0;
-mountDevAutoButton();
 function step(dt, now) {
-  const S = game.session; input.enabled = !paused && !buy.open && (input.locked || input.touchMode || Q.has('auto'));
+  const S = game.session; const online = !!(S.remote || S.isOnline);
+  input.enabled = !paused && !buy.open && (input.locked || input.touchMode || Q.has('auto') || (isDevAutoActive() && !online));
   touch.setActive(!!game && !paused && !buy.open);
-  if (S.predicted) stepDevAuto(input, S.predicted, S.sim && S.sim.players, dt, !!(S.remote || S.isOnline));
+  if (S.predicted) stepDevAuto(input, S.predicted, S.sim && S.sim.players, dt, online);
   const events = S.advance(dt, (tick) => { const c = input.sample(tick), down = c.buttons & BTN.INSPECT; if (down && !inspectHeld) vm.inspect && vm.inspect(); inspectHeld = down; return c; });
   const me = S.predicted; if (!me) { renderer.render(dt, null, false); return; }
   const eye = S.eye(); // smoothed between ticks, over stairs and after corrections
