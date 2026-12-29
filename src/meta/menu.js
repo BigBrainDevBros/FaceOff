@@ -153,6 +153,10 @@
           "<span>" + (can ? M.fmt(T("每日签到 +{n} 弹壳", "DAILY CHECK-IN +{n}"), { n: r.amount }) : M.fmt(T("今日已签到 · 连续 {n} 天", "CHECKED IN · DAY {n}"), { n: M.data.sign.streak })) + "</span>" +
           "<i>" + (can ? T("领取", "CLAIM") : T("已完成", "DONE")) + "</i>" +
         "</button>" +
+        "<div class='fm-feel' role='group' aria-label='" + T("手感", "Duel feel") + "'>" +
+          "<button class='fm-acct-btn" + (getDuelFeel() === "casual" ? " pri" : "") + "' data-a='feel' data-feel='casual'>" + T("休闲手感", "CASUAL") + "</button>" +
+          "<button class='fm-acct-btn" + (getDuelFeel() === "competitive" ? " pri" : "") + "' data-a='feel' data-feel='competitive'>" + T("竞技手感", "COMPETITIVE") + "</button>" +
+        "</div>" +
       "</div>" +
       "<div class='fm-card sub'>" +
         "<div class='fm-grid'>" +
@@ -178,12 +182,27 @@
       "</div>";
     if (d._html !== html) { d.innerHTML = html; d._html = html; }
   }
+  function getDuelFeel() {
+    return M.data.duelFeel === "competitive" ? "competitive" : "casual";
+  }
+  function setDuelFeel(mode) {
+    var m = mode === "competitive" ? "competitive" : "casual";
+    M.data.duelFeel = m;
+    M.save();
+    var s = M.ctx && M.ctx.settings;
+    if (s && s.set) {
+      s.set("crosshairStyle", m === "competitive" ? "classic" : "dynamic");
+      try { s.set("aimAssist", m === "casual"); } catch (err) {}
+    }
+    refresh();
+  }
   function click(e) {
     var sum = e.target.closest("summary[data-dockmore]");
     if (sum) { e.stopPropagation(); e.preventDefault(); dockMore = !dockMore; refresh(); return; }
     var b = e.target.closest("button"); if (!b) return;
     e.stopPropagation(); e.preventDefault();
     var a = b.dataset.a;
+    if (a === "feel") { setDuelFeel(b.dataset.feel); return; }
     if (a === "sign") { M.wallet.signIn(); refresh(); }
     if (a === "gift") { M.wallet.claimGift(b.dataset.gift).then(refresh); return; }
     if (a === "wardrobe") M.skins.open();
