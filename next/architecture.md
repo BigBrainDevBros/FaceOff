@@ -84,7 +84,9 @@ remotes: Map id -> interpolated { ...Player fields } , ping, fps, profile, sessi
 | src/view/camera.js | createCameraFeel(): recoil view, landing dip, shake, fov, scope sway | gunplay |
 | src/sim/world.js, movement.js, sim.js, rng.js | see above; moveStep(world,p,cmd,maxSpeed,dt,events) | movement+net |
 | src/net/** | createHostSession, createGuestSession, createLocalSession, prediction, interpolation, lag compensation | movement+net |
-| src/client/input.js | createInput(canvas, settings) -> { sample(): Cmd parts, locked, on } | movement+net |
+| src/client/input.js | createInput(canvas, settings) -> { sample(): Cmd parts, locked, on, setAction, addLook, selectSlot, touchMode } | movement+net |
+| src/client/touch.js | createTouchControls(root, input, app) -> { setActive(on) }: stick, look and buttons on phones; does nothing where there is a mouse | movement+net |
+| src/client/devauto.js | mountDevAutoButton(), stepDevAuto(input, me, players, dt): test pilot, only when the site's developer portal allows it and only against bots | lead |
 | src/viewmodel/** | createViewmodel(renderer), createCharacter(renderer, team), weapon model builders `buildWeapon(id)` (also used for icons). `kit.js`: parts every gun is made of; `weapons.js`, `arsenal.js`: one function per gun | models |
 | src/maps/**, src/render/** | map, createRenderer(canvas, settings), buildMapView(mapDef, renderer), materials, sky, post. `mapgeo.js`: map to merged geometry in chunks (hidden ones are not drawn); `scenery.js`: big props; `look.js`: sky and fog per map | map |
 | src/hud/** | createHud(root); `model.js` is its logic without DOM, `radar`, `markers`, `board`, `crosshair`, `weaponicon` one part of the screen each | ui+audio |

@@ -2,10 +2,12 @@
 // Lengths written as [n] are n pixels at interface scale 1. Sizes follow the box the game is in (container units), not the window.
 import { injectTheme } from '../ui/theme.css.js';
 
+// keeps clear of a phone's notch and home bar; the background still reaches the edge
+const NOTCH = 'box-sizing:border-box;border:0 solid transparent;border-width:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);';
 const CSS = `
 .fxm{position:absolute;inset:0;z-index:20;user-select:none;container-type:size}
 .fxm.is-off{pointer-events:none!important}.fxm a{color:inherit;text-decoration:none}
-.fxm-pages{position:absolute;inset:0}.fxm-page{position:absolute;inset:0;overflow:hidden;background:radial-gradient(120% 90% at 50% 45%,rgba(7,10,18,.72),rgba(7,10,18,.93))}
+.fxm-pages{position:absolute;inset:0}.fxm-page{position:absolute;inset:0;${NOTCH}overflow:hidden;background:radial-gradient(120% 90% at 50% 45%,rgba(7,10,18,.72),rgba(7,10,18,.93))}
 .fxm.is-scene .fxm-page{background:none}
 .fxm-back{position:absolute;inset:0;overflow:hidden;background:linear-gradient(115deg,#070a12 20%,#101a33 78%,#0c1428);display:none}.fxm.is-scene .fxm-back{display:block}
 .fxm-stage{position:absolute;inset:-3% -22% 3% 20%;transition:transform .5s var(--fx-ease)}
@@ -108,7 +110,7 @@ const CSS = `
 .fxm-ends{display:flex;align-items:center;justify-content:center;gap:[12];width:100%}.fxm-ends .fxm-go{width:min([320],100%);flex:0 1 auto;min-height:[58]}.fx-root .fxm-ends .fxm-go{font-size:[21]}.fxm-ends .fxm-ib{width:[58];height:[58];font-size:[22];background:var(--fx-raise)}.fxm-ends .fx-btn{min-width:[120]}
 .fxm-notes{position:absolute;inset:0;pointer-events:none}.fxm-note{position:absolute;left:50%;bottom:23%;transform:translateX(-50%);display:flex;align-items:center;gap:[10];max-width:80%;padding:[9] [18];background:rgba(7,10,18,.86);--fx-cut:[8];clip-path:var(--fx-nick);font-weight:700;letter-spacing:.03em}.fxm-note.is-top{bottom:auto;top:[22]}.fxm-note>.fx-ico{color:var(--fx-accent)}
 
-.fxb{position:absolute;inset:0;z-index:25;display:grid;place-items:center;padding:[14];container-type:size;user-select:none}
+.fxb{position:absolute;inset:0;${NOTCH}z-index:25;display:grid;place-items:center;padding:[14];container-type:size;user-select:none}
 .fxb-box{display:flex;flex-direction:column;width:min([1120],100%);max-height:100%;background:rgba(7,10,18,.93);--fx-cut:[20];clip-path:var(--fx-nick)}
 .fxb-top{display:flex;align-items:center;gap:[20];flex:none;padding:[10] [12] [8] [20]}.fxb-money{font-size:[28];font-weight:900;color:var(--fx-gold);line-height:1.2}.fxb-clock{display:inline-flex;align-items:center;gap:[8];color:var(--fx-dim)}.fxb-clock .fx-bar{width:[120]}.fxb-clock .fx-bar i{transition:transform 1s linear}
 .fxb-cols{flex:1 1 auto;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:[6];min-height:0;padding:0 [14];overflow:auto;scrollbar-width:thin;scrollbar-color:var(--fx-line-2) transparent}

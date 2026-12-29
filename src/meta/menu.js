@@ -16,7 +16,7 @@
     settings: ["灵敏度 · 画质 · 音频 · 语言", "Controls · Video · Audio · Language"],
     help: ["键位与模式规则", "Keys & Mode Rules"]
   };
-  var asked = false, dockTab = "main";
+  var asked = false, dockMore = false;
 
   function open5v5() {
     var diff = (M.ctx && M.ctx.settings && M.ctx.settings.get("difficulty")) || "hard";
@@ -134,7 +134,10 @@
       "<div class='fm-card'>" +
         "<div class='fm-head'>" +
           "<div class='fm-who'><b>" + acct + "</b><span>" + T("玩家档案", "PLAYER PROFILE") + "</span></div>" +
-          "<div class='fm-bal'><b>" + M.data.shells + "</b><span>" + T("弹壳", "SHELLS") + "</span></div>" +
+          "<div class='fm-head-r'>" +
+            "<div class='fm-bal'><b>" + M.data.shells + "</b><span>" + T("弹壳", "SHELLS") + "</span></div>" +
+            "<button class='fm-acct-btn' data-a='account'>" + (M.account && M.account.signedIn() ? T("账号", "ACCOUNT") : T("登录", "SIGN IN")) + "</button>" +
+          "</div>" +
         "</div>" +
         "<div class='fm-kpis'>" +
           "<div class='fm-kpi'><b>" + matches + "</b><span>" + T("场次", "MATCHES") + "</span></div>" +
@@ -145,43 +148,40 @@
           "<span>" + M.esc(gift.title) + " +" + gift.amount + " " + T("弹壳", "SHELLS") + " · " + M.fmt(T("还剩 {n} 天", "{n}D LEFT"), { n: gift.days }) + "</span>" +
           "<i>" + (gift.state === "claim" ? T("领取", "CLAIM") : T("登录老账号领取", "SIGN IN")) + "</i>" +
         "</button>" : "") +
-        "<button class='fm-chip wide" + (can ? " go" : "") + "' data-a='sign'>" +
+        "<button class='fm-chip wide" + (can ? " go" : " done") + "' data-a='sign'>" +
           "<span>" + (can ? M.fmt(T("每日签到 +{n} 弹壳", "DAILY CHECK-IN +{n}"), { n: r.amount }) : M.fmt(T("今日已签到 · 连续 {n} 天", "CHECKED IN · DAY {n}"), { n: M.data.sign.streak })) + "</span>" +
           "<i>" + (can ? T("领取", "CLAIM") : T("已完成", "DONE")) + "</i>" +
         "</button>" +
       "</div>" +
       "<div class='fm-card sub'>" +
-        "<div class='fm-dtabs'>" +
-          "<button class='fm-dtab" + (dockTab !== "labs" ? " on" : "") + "' data-docktab='main'>" + T("总览", "OVERVIEW") + "</button>" +
-          "<button class='fm-dtab" + (dockTab === "labs" ? " on" : "") + "' data-docktab='labs'>" + T("工坊与设置", "LABS & TOOLS") + "</button>" +
-        "</div>" +
-        "<div class='fm-grid" + (dockTab === "labs" ? " hide" : "") + "'>" +
+        "<div class='fm-grid'>" +
           "<button class='fm-chip' data-a='wardrobe'><span>" + T("武器衣柜", "WARDROBE") + "</span><i>" + T("涂装与刀具", "PAINTS & KNIVES") + "</i></button>" +
           (M.contracts ? (function(){ var cs = M.contracts.summary(); return "<button class='fm-chip" + (cs.claimable > 0 ? " go" : "") + "' data-a='contracts'><span>" + T("战术契约", "CONTRACTS") + "</span><i>" + (cs.claimable > 0 ? M.fmt(T("{n} 项待领", "{n} READY"), { n: cs.claimable }) : cs.done + "/" + cs.total + " " + T("已完成", "DONE")) + "</i></button>"; })() : "") +
           (M.career ? "<button class='fm-chip' data-a='career'><span>" + T("生涯战绩", "CAREER") + "</span><i>" + T("地图与统计", "STATS & MAPS") + "</i></button>" : "") +
-          (M.telemetry ? (function(){ var ts = M.telemetry.summary(); return "<button class='fm-chip' data-a='telemetry'><span>" + T("战报遥测", "TELEMETRY") + "</span><i>" + (ts.count > 0 ? T("评级 ", "GRADE ") + ts.lastGrade + " · F6" : T("对局分析 · F6", "SCORECARD · F6")) + "</i></button>"; })() : "") +
-          (M.loadouts ? "<button class='fm-chip' data-a='loadouts'><span>" + T("战术配装", "LOADOUTS") + "</span><i>" + T("F1-F4 快捷购买", "F1-F4 AUTO-BUY") + "</i></button>" : "") +
           "<button class='fm-chip" + (tb ? "" : " go") + "' data-a='tutorial'><span>" + T("训练营", "TRAINING") + "</span><i>" + (tb ? T("重温教程", "REPLAY") : T("新手推荐", "START HERE")) + "</i></button>" +
         "</div>" +
-        "<div class='fm-grid" + (dockTab !== "labs" ? " hide" : "") + "'>" +
-          (M.profiles ? "<button class='fm-chip' data-a='profiles'><span>" + T("准星工坊", "CROSSHAIR") + "</span><i>" + T("预览与分享码", "LAB & CODES") + "</i></button>" : "") +
-          (M.aimassist ? "<button class='fm-chip' data-a='aimassist'><span>" + T("辅助与视角", "AIM & VIEW") + "</span><i>" + T("吸附 · FOV · F7", "ASSIST · FOV · F7") + "</i></button>" : "") +
-          (M.perf ? "<button class='fm-chip' data-a='perf'><span>" + T("性能监控", "PERF") + "</span><i>" + T("FPS · 自适应 · F8", "FPS · AUTO · F8") + "</i></button>" : "") +
-          (M.anticheat ? "<button class='fm-chip' data-a='anticheat'><span>" + T("反作弊", "ANTI-CHEAT") + "</span><i>" + T("状态与记录", "STATUS & LOG") + "</i></button>" : "") +
-          (M.palette ? "<button class='fm-chip' data-a='palette'><span>" + T("命令面板", "COMMANDS") + "</span><i>Ctrl+K · F10</i></button>" : "") +
-          "<button class='fm-chip' data-a='gfx'><span>" + T("画面风格", "GRAPHICS") + "</span><i>" + (M.data.gfx === "toon" ? T("卡通色块", "FLAT") : T("写实贴图", "PHOTO")) + "</i></button>" +
-        "</div>" +
-      "</div>" +
-      "<div class='fm-util'>" +
-        "<button class='fm-chip' data-a='account'><span>" + T("账号与存档", "ACCOUNT") + "</span><i>" + (M.account && M.account.signedIn() ? T("在线", "SYNC") : T("登录", "SIGN IN")) + "</i></button>" +
-        "<button class='fm-chip' data-a='feedback'><span>" + T("反馈", "FEEDBACK") + "</span><i>F9</i></button>" +
+        "<details class='fm-more'" + (dockMore ? " open" : "") + ">" +
+          "<summary class='fm-more-sum' data-dockmore='1'>" + T("更多工坊与工具", "MORE TOOLS & LABS") + "</summary>" +
+          "<div class='fm-more-grid'>" +
+            (M.loadouts ? "<button class='fm-chip' data-a='loadouts'><span>" + T("战术配装", "LOADOUTS") + "</span><i>F1-F4</i></button>" : "") +
+            (M.telemetry ? (function(){ var ts = M.telemetry.summary(); return "<button class='fm-chip' data-a='telemetry'><span>" + T("战报遥测", "TELEMETRY") + "</span><i>" + (ts.count > 0 ? ts.lastGrade + " · F6" : "F6") + "</i></button>"; })() : "") +
+            (M.profiles ? "<button class='fm-chip' data-a='profiles'><span>" + T("准星工坊", "CROSSHAIR") + "</span><i>" + T("分享码", "CODES") + "</i></button>" : "") +
+            (M.aimassist ? "<button class='fm-chip' data-a='aimassist'><span>" + T("辅助与视角", "AIM & VIEW") + "</span><i>F7</i></button>" : "") +
+            (M.perf ? "<button class='fm-chip' data-a='perf'><span>" + T("性能监控", "PERF") + "</span><i>F8</i></button>" : "") +
+            (M.anticheat ? "<button class='fm-chip' data-a='anticheat'><span>" + T("反作弊", "ANTI-CHEAT") + "</span><i>" + T("状态", "STATUS") + "</i></button>" : "") +
+            "<button class='fm-chip' data-a='gfx'><span>" + T("画面风格", "GRAPHICS") + "</span><i>" + (M.data.gfx === "toon" ? T("卡通", "FLAT") : T("写实", "PHOTO")) + "</i></button>" +
+            (M.palette ? "<button class='fm-chip' data-a='palette'><span>" + T("命令面板", "COMMANDS") + "</span><i>Ctrl+K · F10</i></button>" : "") +
+            "<button class='fm-chip' data-a='feedback'><span>" + T("反馈", "FEEDBACK") + "</span><i>F9</i></button>" +
+          "</div>" +
+        "</details>" +
       "</div>";
     if (d._html !== html) { d.innerHTML = html; d._html = html; }
   }
   function click(e) {
+    var sum = e.target.closest("summary[data-dockmore]");
+    if (sum) { e.stopPropagation(); e.preventDefault(); dockMore = !dockMore; refresh(); return; }
     var b = e.target.closest("button"); if (!b) return;
     e.stopPropagation(); e.preventDefault();
-    if (b.dataset.docktab) { dockTab = b.dataset.docktab; refresh(); return; }
     var a = b.dataset.a;
     if (a === "sign") { M.wallet.signIn(); refresh(); }
     if (a === "gift") { M.wallet.claimGift(b.dataset.gift).then(refresh); return; }

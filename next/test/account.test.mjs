@@ -88,13 +88,19 @@ test('names and addresses are those of the first game', () => {
   assert.equal(emailFor('Ab_1'), 'p-ab_005f1@bigbraindevbros.github.io');
   assert.notEqual(emailFor('张三'), emailFor('张四'));
   assert.equal(nameError('对枪玩家_01'), null);
-  for (const bad of ['a', 'has space', 'a'.repeat(17)]) assert.ok(nameError(bad).zh && nameError(bad).en);
+  assert.equal(nameError('a'), null);
+  assert.equal(nameError('Big Brain Bro'), null);
+  assert.equal(emailFor('Big  Brain'), emailFor('big brain'));
+  const long = '对'.repeat(13), addr = emailFor(long);
+  assert.ok(addr.startsWith('q-') && addr.split('@')[0].length <= 64);
+  assert.equal(emailFor('对'.repeat(12)).split('@')[0].length, 62);
+  for (const bad of ['', '_bad name!', 'a'.repeat(25), 'a..b', '-a']) assert.ok(nameError(bad).zh && nameError(bad).en);
 });
 
 test('register, sign in, wrong password, second address domain, sign out', async () => {
   const srv = fakeServer(), A = device(srv);
   assert.equal(A.account.signedIn(), false);
-  let r = await A.account.register('x', '123456'); assert.equal(r.ok, false); assert.equal(srv.log.length, 0);
+  let r = await A.account.register('', '123456'); assert.equal(r.ok, false); assert.equal(srv.log.length, 0);
   r = await A.account.register('Neo', '12345'); assert.equal(r.ok, false); assert.equal(srv.log.length, 0);
   const seen = []; A.account.on((s, e) => seen.push(e.type));
   r = await A.account.register('Neo', 'secret1'); assert.equal(r.ok, true, r.msg.en);

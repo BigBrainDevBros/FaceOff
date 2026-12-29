@@ -49,7 +49,7 @@ export const THEME_CSS = `
 .fx-screen{position:absolute;inset:0;background:var(--fx-bg);overflow:hidden}
 .fx-row{display:flex;align-items:center;gap:var(--fx-s2);min-width:0}.fx-col{display:flex;flex-direction:column;gap:var(--fx-s2);min-width:0}
 .fx-grow{flex:1 1 0;min-width:0}.fx-gap4{gap:var(--fx-s4)}.fx-gap5{gap:var(--fx-s5)}.fx-between{justify-content:space-between}.fx-center{align-items:center;justify-content:center}
-.fx-scroll{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--fx-line-2) transparent}
+.fx-scroll{overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:var(--fx-line-2) transparent}
 .fx-title{font-size:var(--fx-t5);font-weight:600;line-height:1.2;margin:0}.fx-h2{font-size:var(--fx-t4);font-weight:600;line-height:1.3;margin:0}.fx-h3{font-size:var(--fx-t3);font-weight:600;line-height:1.35;margin:0}
 .fx-text{font-size:var(--fx-t2)}.fx-dim{color:var(--fx-dim)}.fx-over{font-size:var(--fx-t1);color:var(--fx-dim);line-height:1.3}
 .fx-num{font-variant-numeric:tabular-nums}.fx-accent-t{color:var(--fx-accent)}.fx-good-t{color:var(--fx-good)}.fx-bad-t{color:var(--fx-bad)}
@@ -113,6 +113,8 @@ export const THEME_CSS = `
 .fx-in{animation:fx-in .18s var(--fx-ease)}
 @keyframes fx-spin{to{transform:rotate(1turn)}}@keyframes fx-in{from{opacity:0;transform:translateY(6px)}}
 @media (prefers-reduced-motion:reduce){.fx-in{animation:none}.fx-root *{transition-duration:.01ms!important}}
+.fx-btn,.fx-tab,.fx-side-item,.fx-card,.fx-seg>button{touch-action:manipulation}
+@media (pointer:coarse){.fx-btn,.fx-tab,.fx-side-item,.fx-seg>button{min-height:44px}.fx-btn.is-icon{min-width:44px}.fx-input,.fx-select,.fx-textarea{font-size:max(16px,var(--fx-t3))}}
 `;
 export function injectTheme(doc = globalThis.document) {
   if (!doc || doc.getElementById('fx-theme')) return;

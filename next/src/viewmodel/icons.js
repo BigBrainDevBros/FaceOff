@@ -16,5 +16,7 @@ export function renderIcon(id, { w = 256, h = 96, silhouette = false } = {}) {
     S.cam.left = -w * k; S.cam.right = w * k; S.cam.top = h * k; S.cam.bottom = -h * k; S.cam.position.set(c.x - 5, c.y, c.z); S.cam.lookAt(c.x, c.y, c.z); S.cam.updateProjectionMatrix(); S.gl.setSize(w * 2, h * 2, false); S.gl.render(S.scene, S.cam); S.scene.remove(g);
     const out = document.createElement('canvas'); out.width = w; out.height = h; const x = out.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(S.cv, 0, 0, w, h); if (silhouette) { x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); } url = out.toDataURL('image/png');
   } catch { url = ''; }
-  CACHE.set(key, url); return url;
+  CACHE.set(key, url);
+  if (typeof setTimeout === 'function') { clearTimeout(renderIcon._t); renderIcon._t = setTimeout(releaseIconRenderer, 1500); }
+  return url;
 }

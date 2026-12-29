@@ -19,11 +19,12 @@ const DYN = 1024, TILE = 150;
 
 export function createRenderer(canvas, settings) {
   const get = (k, d) => { const v = settings && settings.get && settings.get(k); return v === undefined || v === null ? d : v; };
-  const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(59, 1, 1, 8192), vmScene = new THREE.Scene(), vmCamera = new THREE.PerspectiveCamera(45, 1, 0.01, 10);
+  const mobile = (typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '')) || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+  const gl = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: mobile ? 'default' : 'high-performance', stencil: false }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(59, 1, 1, 8192), vmScene = new THREE.Scene(), vmCamera = new THREE.PerspectiveCamera(45, 1, 0.01, 10);
   gl.toneMapping = THREE.CustomToneMapping; gl.autoClear = false; gl.info.autoReset = false; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.shadowMap.autoUpdate = false; camera.rotation.order = 'YXZ';
   let shown = MAPS[DEFAULT_MAP], def = shown.sun, look = lookOf(shown); const sunDir = new THREE.Vector3(...def.dir).normalize();
   const gpu = (() => { try { const x = gl.getContext().getExtension('WEBGL_debug_renderer_info'); return x ? String(gl.getContext().getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; } catch { return ''; } })();
-  const soft = /swiftshader|llvmpipe|software/i.test(gpu), weak = soft || /intel.*(hd|uhd) graphics|mali|adreno|powervr/i.test(gpu), strong = /nvidia|geforce|rtx|radeon (rx|pro)|apple m[1-9]/i.test(gpu);
+  const soft = /swiftshader|llvmpipe|software/i.test(gpu), weak = mobile || soft || /intel.*(hd|uhd) graphics|mali|adreno|powervr/i.test(gpu), strong = !mobile && /nvidia|geforce|rtx|radeon (rx|pro)|apple m[1-9]/i.test(gpu);
   const pick = (q) => (LEVEL[q] ? q : weak ? 'low' : strong ? 'high' : 'medium');
   let quality = pick(get('quality', 'auto')), scale = 1, view = null, menuView = null, menuMode = null, menuT = 0, w = 1, h = 1, post = null, lost = false, needShadow = false, aux = 0, skip = 0;
 
@@ -80,7 +81,13 @@ export function createRenderer(canvas, settings) {
 
   const R = {
     gl, scene, camera, vmScene, vmCamera, shared, sunDir, soft, get low() { return quality === 'low'; }, get quality() { return quality; },
-    resize() { w = Math.max(1, innerWidth); h = Math.max(1, innerHeight); gl.setPixelRatio(Math.min(devicePixelRatio || 1, LEVEL[quality].ratio) * scale * get('renderScale', 1)); gl.setSize(w, h, false); camera.aspect = vmCamera.aspect = w / h; camera.updateProjectionMatrix(); vmCamera.updateProjectionMatrix(); },
+    resize() {
+      const vv = typeof window !== 'undefined' && window.visualViewport;
+      const isCoarse = (() => { try { return matchMedia('(pointer: coarse)').matches; } catch { return false; } })();
+      w = Math.max(1, vv ? vv.width : innerWidth); h = Math.max(1, vv ? vv.height : innerHeight);
+      const maxDpr = isCoarse ? Math.min(2, LEVEL[quality].ratio) : LEVEL[quality].ratio;
+      gl.setPixelRatio(Math.min(devicePixelRatio || 1, maxDpr) * scale * get('renderScale', 1)); gl.setSize(w, h, false); camera.aspect = vmCamera.aspect = w / h; camera.updateProjectionMatrix(); vmCamera.updateProjectionMatrix();
+    },
     // takes the horizontal field of view of a 4:3 picture (90 = default) as shooters quote it; wider screens see more at the sides
     setFov(h43) { const f = 2 * Math.atan(Math.tan((h43 * Math.PI) / 360) * 0.75) * 180 / Math.PI; if (Math.abs(f - camera.fov) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); } },
     setQuality(q) { const n = pick(q); if (n === quality) return; const was = quality; quality = n; scale = 1; dy.ups = dy.good = 0; if ((was === 'low') !== (n === 'low')) for (const v of R.views ? R.views.values() : []) v.setLow(n === 'low'); needShadow = true; if (post && n !== 'high') { post.dispose(); post = null; } R.resize(); },

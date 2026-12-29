@@ -850,3 +850,259 @@ peercheat:()=>"\u5BF9\u624B\u4F5C\u5F0A \xB7 \u5BF9\u5C40\u4F5C\u5E9F\uFF0C\u4E0
 ```
 
 Why: src/meta/anticheat.js ends a match on hard evidence against the other side and enters it with the reason "peercheat": no points lost. View only.
+
+### P50. Names up to 24 characters: renaming a rank save
+
+Before:
+
+```js
+Yg=n=>qg(n,12)
+```
+
+After:
+
+```js
+Yg=n=>qg(n,24)
+```
+
+Why: The user name is the name in the game, and it may have 24 characters now (src/meta/account.js). An older version on the other side cuts it at 16; nothing signed contains a name.
+
+### P51. ... the profile the other player sends
+
+Before:
+
+```js
+name:qg(n.name,16)||
+```
+
+After:
+
+```js
+name:qg(n.name,24)||
+```
+
+Why: As P50.
+
+### P52. ... repairing a damaged rank save
+
+Before:
+
+```js
+r.name.slice(0,16):t||
+```
+
+After:
+
+```js
+r.name.slice(0,24):t||
+```
+
+Why: As P50.
+
+### P53. ... the opponent in the match history
+
+Before:
+
+```js
+name:String(d||"").slice(0,16),rp:u|0
+```
+
+After:
+
+```js
+name:String(d||"").slice(0,24),rp:u|0
+```
+
+Why: As P50.
+
+### P54. ... reading a save code
+
+Before:
+
+```js
+data:{name:String(i.n||"").slice(0,16)
+```
+
+After:
+
+```js
+data:{name:String(i.n||"").slice(0,24)
+```
+
+Why: As P50.
+
+### P55. ... the guest entering a room
+
+Before:
+
+```js
+o.peer={name:String(f.name||"\u73A9\u5BB6").slice(0,16)
+```
+
+After:
+
+```js
+o.peer={name:String(f.name||"\u73A9\u5BB6").slice(0,24)
+```
+
+Why: As P50.
+
+### P56. ... a changed name in the lobby
+
+Before:
+
+```js
+o.peer.name=String(f.name||"\u73A9\u5BB6").slice(0,16)
+```
+
+After:
+
+```js
+o.peer.name=String(f.name||"\u73A9\u5BB6").slice(0,24)
+```
+
+Why: As P50.
+
+### P57. ... the host of a room
+
+Before:
+
+```js
+{name:String(f.host.name||"\u623F\u4E3B").slice(0,16)
+```
+
+After:
+
+```js
+{name:String(f.host.name||"\u623F\u4E3B").slice(0,24)
+```
+
+Why: As P50.
+
+### P58. ... the own name in the lobby
+
+Before:
+
+```js
+o.me.name=String(h||"").trim().slice(0,16)
+```
+
+After:
+
+```js
+o.me.name=String(h||"").trim().slice(0,24)
+```
+
+Why: As P50.
+
+### P59. ... matchmaking, the own name
+
+Before:
+
+```js
+name:String(le.name||"").slice(0,16)
+```
+
+After:
+
+```js
+name:String(le.name||"").slice(0,24)
+```
+
+Why: As P50.
+
+### P60. ... matchmaking, the opponent
+
+Before:
+
+```js
+name:String(se.opp&&se.opp.name||"").slice(0,16)
+```
+
+After:
+
+```js
+name:String(se.opp&&se.opp.name||"").slice(0,24)
+```
+
+Why: As P50.
+
+### P61. ... matchmaking, the players in the queue
+
+Before:
+
+```js
+se.name=String(ue.name||"").slice(0,16)
+```
+
+After:
+
+```js
+se.name=String(ue.name||"").slice(0,24)
+```
+
+Why: As P50.
+
+### P62. ... the name kept in the settings
+
+Before:
+
+```js
+"netName",r.target.value.trim().slice(0,12)
+```
+
+After:
+
+```js
+"netName",r.target.value.trim().slice(0,24)
+```
+
+Why: As P50.
+
+### P63. ... reading that name
+
+Before:
+
+```js
+m.netName.trim().slice(0,12)
+```
+
+After:
+
+```js
+m.netName.trim().slice(0,24)
+```
+
+Why: As P50.
+
+### P64. ... the rename box
+
+Before:
+
+```js
+data-ra-in="rename" maxlength="12"
+```
+
+After:
+
+```js
+data-ra-in="rename" maxlength="24"
+```
+
+Why: As P50.
+
+### P65. ... the name box in the online menu
+
+Before:
+
+```js
+data-k="name" maxlength="12"
+```
+
+After:
+
+```js
+data-k="name" maxlength="24"
+```
+
+Why: As P50.

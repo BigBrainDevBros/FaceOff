@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- carry.html: hands this browser's FaceOff data over to bbarcade.fun/faceoff, once.
+     A browser keeps saved data per address, so the copy of the game at the other address cannot read
+     what was played here. It sends the player to this page; the page collects the data and goes straight
+     back with it in the part of the address after "#", which is never sent to a server.
+     Rules: nothing here is changed or deleted; it goes back to that one fixed address only; the sign-in
+     tokens are never included (only whose data it is), so nobody can be signed in with it. -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>对枪 FACEOFF</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0B1220; }
+  body { display: grid; place-content: center; }
+  .mk { display: flex; gap: 8px; }
+  .mk i { display: block; width: 28px; height: 56px; }
+  .mk i:first-child { background: #2FE0CF; border-radius: 56px 0 0 56px; }
+  .mk i:last-child { background: #E8553D; border-radius: 0 56px 56px 0; }
+</style>
+</head>
+<body>
+<a class="mk" href="https://bbarcade.fun/faceoff/" aria-label="FACEOFF"><i></i><i></i></a>
+<script>
+(function () {
+  "use strict";
+  var TO = "https://bbarcade.fun/faceoff/", AUTH = "faceoff.auth.v1";
+  var nonce = (/[?&]n=([A-Za-z0-9]{8,64})(?:&|$)/.exec(location.search) || [])[1];
+  function back(tag, text) { location.replace(TO + "#fo=" + nonce + "." + tag + (text || "")); }
+  function b64(bytes) {
+    var s = "", i;
+    for (i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  // opened by hand: just go to the game
+  if (!nonce) { location.replace(TO); return; }
+  try {
+    var out = { v: 1, uid: "", name: "", keys: {} }, n = 0, i, k;
+    for (i = 0; i < localStorage.length; i++) {
+      k = localStorage.key(i);
+      if (k === AUTH || !/^(?:faceoff\.|fo\.|fo_)/.test(k) || /\.ba[kd]$/.test(k)) continue;
+      out.keys[k] = localStorage.getItem(k); n++;
+    }
+    var s = null; try { s = JSON.parse(localStorage.getItem(AUTH) || "null"); } catch (e) { s = null; }
+    if (s && s.uid) { out.uid = String(s.uid); out.name = String(s.name || ""); }
+    if (!n) { back("0"); return; }
+    var raw = new TextEncoder().encode(JSON.stringify(out));
+    if (typeof CompressionStream !== "function") { back("p", b64(raw)); return; }
+    new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer()
+      .then(function (z) { back("z", b64(new Uint8Array(z))); }, function () { back("p", b64(raw)); });
+  } catch (e) { back("e"); }
+})();
+</script>
+</body>
+</html>

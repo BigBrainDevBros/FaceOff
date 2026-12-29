@@ -37,3 +37,18 @@ test('bogus mouse jumps are dropped, real flicks are kept whole', () => {
 test('the middle button marks a place, once per press, until it is given to something else', async () => {
   const { doc, I, settings } = await make(); let marks = 0; I.on('mark', () => marks++); for (let i = 0; i < 2; i++) { doc.fire('mousedown', { button: 1 }); doc.fire('mouseup', { button: 1 }); } assert.equal(marks, 2); settings.bind('last', 'Mouse1'); doc.fire('mousedown', { button: 1 }); assert.equal(marks, 2);
 });
+
+test('buttons on a touch screen act like keys and never ask for the mouse', async () => {
+  const { win, I, canvas, tick } = await make(); I.setAction('forward', true); I.setAction('jump', true); I.setAction('jump', false); assert.equal(tick().buttons, BTN.FWD | BTN.JUMP); assert.equal(tick().buttons, BTN.FWD);
+  win.fire('keydown', { code: 'KeyW' }); I.setAction('forward', false); assert.equal(tick().buttons, BTN.FWD, 'the key is still down'); win.fire('keyup', { code: 'KeyW' }); assert.equal(tick().buttons, 0);
+  I.setAction('fire', true); I.setAction('fire', false); const c = tick(); assert.ok(c.buttons & BTN.FIRE && c.fireFrac >= 0, 'a short press still fires'); I.selectSlot(3); assert.equal(tick().slot, 3);
+  const yaw = I.yaw; I.addLook(100, 0); assert.ok(I.yaw < yaw); const asked = canvas.asked.length; I.touchMode = true; assert.equal(await I.lock(), true); assert.equal(canvas.asked.length, asked);
+});
+
+test('the developer auto mode turns to an enemy it knows of, fires and reloads', async () => {
+  const { stepDevAuto } = await import('../src/client/devauto.js'), { I } = await make(), me = { id: 1, team: 0, alive: true, pos: [0, 0, 0], slot: 1, weapons: { 1: { mag: 0 } } }, foe = { id: 2, team: 1, alive: true, pos: [100, 0, 0] };
+  const run = (list) => { let shots = 0; for (let i = 0; i < 90; i++) { stepDevAuto(I, me, list, 1 / 60); if (I.held('fire')) shots++; } return shots; };
+  I.yaw = 0; assert.equal(run([foe]), 0); assert.equal(I.yaw, 0, 'off unless the site switched it on');
+  globalThis.BB = { dev: { isAutoActive: () => true } };
+  try { assert.equal(run([{ ...foe, hidden: true }]), 0); assert.ok(run([foe]) > 0); assert.ok(Math.abs(I.yaw + Math.PI / 2) < 0.01, 'looks along +x'); assert.ok(I.held('reload')); } finally { delete globalThis.BB; }
+});

@@ -90,6 +90,8 @@ jobs:
           node tools/zombie-models.js --check
           node tools/knife-check.js
           node tools/account-test.js
+          node tools/cloudsave-test.js
+          node tools/signal-test.js
           node tools/wallet-test.js
           node tools/anticheat-meta-test.js --game "$tmp/assets/game.js"
           node tools/anticheat-loop-test.js --game "$tmp/assets/game.js"

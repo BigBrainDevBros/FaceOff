@@ -3,6 +3,8 @@
 import { createRenderer } from './render/renderer.js';
 import { buildMapView } from './render/mapview.js';
 import { createInput } from './client/input.js';
+import { mountDevAutoButton, stepDevAuto } from './client/devauto.js';
+import { createTouchControls } from './client/touch.js';
 import { createCameraFeel } from './view/camera.js';
 import { createViewmodel } from './viewmodel/viewmodel.js';
 import { createCharacter } from './viewmodel/character.js';
@@ -49,9 +51,9 @@ const app = {
   resume() { paused = false; buyMenu.close(); menu.hide(); audio.unlock(); input.lock(); },
   buy(item) { return match ? match.session.buy(item) : { ok: false }; },
 };
-const viewmodel = createViewmodel(renderer, settings), hud = createHud(root, settings), menu = createMenu(root, app), buyMenu = createBuyMenu(root, app);
+const viewmodel = createViewmodel(renderer, settings), hud = createHud(root, settings), menu = createMenu(root, app), buyMenu = createBuyMenu(root, app), touch = createTouchControls(root, input, app);
 Object.assign(app, { hud, menu, buyMenu });
-hud.setVisible(false); menu.show();
+hud.setVisible(false); menu.show(); mountDevAutoButton();
 
 async function open(opt) {
   const map = MAPS[opt.map] || MAPS[DEFAULT_MAP];
@@ -80,7 +82,8 @@ addEventListener('keydown', (e) => {
 // ---- frames ----
 let last = performance.now(), fps = 60;
 function step(dt, now) {
-  input.enabled = app.layer === 'play' && (input.locked || auto);
+  const playing = app.layer === 'play'; input.enabled = playing && (input.locked || input.touchMode || auto); touch.setActive(playing);
+  if (playing && match.session.kind === 'local') stepDevAuto(input, match.session.predicted, match.session.remotes().values(), dt);
   if (match) match.frame(dt, now, fps); else menu.update(dt); // the pages out of a match cover the whole window: nothing to draw behind them
 }
 function frame(now) {

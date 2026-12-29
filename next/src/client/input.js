@@ -7,7 +7,7 @@ const DEFAULTS = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', j
 // used as long as nothing else is bound there. C: in most browsers Ctrl + W closes the tab, so there must be a crouch key without Ctrl.
 const SPARE = { duck: 'KeyC', next: 'WheelDown', prev: 'WheelUp', drop: 'KeyG', mark: 'Mouse1' };
 const BITS = { forward: BTN.FWD, back: BTN.BACK, left: BTN.LEFT, right: BTN.RIGHT, jump: BTN.JUMP, duck: BTN.DUCK, walk: BTN.WALK, fire: BTN.FIRE, alt: BTN.ALT, reload: BTN.RELOAD, inspect: BTN.INSPECT, use: BTN.USE };
-const SLOTS = { primary: 1, secondary: 2, knife: 3, grenade: 4 }, MAX_PITCH = 89 * Math.PI / 180, COUNT = 0.022 * Math.PI / 180;
+const SLOTS = { primary: 1, secondary: 2, knife: 3, grenade: 4 }, MAX_PITCH = 89 * Math.PI / 180, COUNT = 0.022 * Math.PI / 180, TOUCH = 0.0052; // radians per count of the mouse, and per pixel of a finger
 const typing = (e) => { const t = e.target; return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '')); };
 
 /**
@@ -41,18 +41,27 @@ export function createInput(canvas, settings) {
   function clear() { for (const a of new Set(held.values())) emit('action', { id: a, down: false }); held.clear(); taps.clear(); gaps.clear(); clicks = []; slot = 0; last = false; cycle = 0; mouseCode.length = 0; }
 
   function press(code, at, repeat) {
-    const a = codes.get(code); if (!a || held.has(code)) return a; const was = isDown(a); held.set(code, a); if (was || repeat) return a; // key repeat only restores a key that was held through a menu
+    const a = codes.get(code); return a ? engage(code, a, at, repeat) : a;
+  }
+  function engage(code, a, at, repeat) {
+    if (held.has(code)) return a; const was = isDown(a); held.set(code, a); if (was || repeat) return a; // key repeat only restores a key that was held through a menu
     if (BITS[a]) { if (taps.has(a) || gaps.has('up:' + a)) gaps.add(a); taps.add(a); if (a === 'fire') { clicks.push({ at, yaw: I.yaw, pitch: I.pitch }); if (clicks.length > 2) clicks.shift(); } }
     else if (SLOTS[a]) { slot = SLOTS[a]; last = false; cycle = 0; } else if (a === 'last') { last = true; slot = 0; cycle = 0; } else if (a === 'next' || a === 'prev') { cycle = a === 'next' ? 1 : -1; slot = 0; last = false; }
     emit('action', { id: a, down: true }); if (a === 'mark') emit('mark'); return a;
   }
+  function turn(dx, dy, unit) { const k = (settings.get('sensitivity') || 1) * unit * I.scale; I.yaw -= dx * k; I.pitch = clamp(I.pitch - dy * k * (settings.get('invertY') ? -1 : 1), -MAX_PITCH, MAX_PITCH); }
   function release(code) { const a = held.get(code); if (!a) return; held.delete(code); if (isDown(a)) return; if (BITS[a] && !taps.has(a)) gaps.add('up:' + a); emit('action', { id: a, down: false }); }
 
   const I = {
-    yaw: 0, pitch: 0, scale: 1, enabled: false, raw: false, get locked() { return document.pointerLockElement === canvas; }, get wantsLock() { return want; }, binds: () => Object.fromEntries([...codes].map(([c, a]) => [a, c])), actionOf: (code) => codes.get(code) || null, held: isDown, clear,
+    yaw: 0, pitch: 0, scale: 1, enabled: false, raw: false, touchMode: false, get locked() { return document.pointerLockElement === canvas; }, get wantsLock() { return want; }, binds: () => Object.fromEntries([...codes].map(([c, a]) => [a, c])), actionOf: (code) => codes.get(code) || null, held: isDown, clear,
+    // for the buttons on a touch screen and other things without a key
+    setAction(action, down) { const code = 'V:' + action; if (!BITS[action]) return; if (down) engage(code, action, performance.now(), false); else release(code); },
+    addLook(dx, dy) { turn(dx, dy, TOUCH); },
+    selectSlot(n) { slot = n; last = false; cycle = 0; },
     on(name, fn) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name).delete(fn); }, // 'action' { id, down }, 'lock' bool, 'mark'
     /** Captures the mouse; needs a click or key press shortly before. If the browser refuses (it does for a second after Esc), the next click on the picture tries again. */
     async lock() {
+      if (I.touchMode) return true; // nothing to capture
       want = true; clearTimeout(retry); if (I.locked) return true; const raw = !plain && settings.get('rawInput') !== false;
       try { const r = raw ? canvas.requestPointerLock({ unadjustedMovement: true }) : canvas.requestPointerLock(); if (r && r.then) await r; I.raw = raw && !!(r && r.then); return true; } catch (e) {
         if (raw && e && e.name === 'NotSupportedError') { plain = true; return I.lock(); } if (want) retry = setTimeout(() => { if (want && !I.locked && document.hasFocus()) I.lock(); }, 1300); return false;
@@ -89,7 +98,7 @@ export function createInput(canvas, settings) {
   }, { passive: false });
   listen(document, 'mousemove', (e) => {
     if (!I.locked) return; const [dx, dy] = filter.push(e.movementX || 0, e.movementY || 0, performance.now()); if (!dx && !dy) return;
-    const k = (settings.get('sensitivity') || 1) * COUNT * I.scale; I.yaw -= dx * k; I.pitch = clamp(I.pitch - dy * k * (settings.get('invertY') ? -1 : 1), -MAX_PITCH, MAX_PITCH);
+    turn(dx, dy, COUNT);
   });
   listen(document, 'pointerlockchange', () => { clear(); filter.reset(performance.now()); if (I.locked) want = true; emit('lock', I.locked); });
   listen(window, 'blur', clear); listen(document, 'visibilitychange', () => { if (document.hidden) clear(); }); listen(document, 'contextmenu', (e) => { if (I.locked || e.target === canvas) e.preventDefault(); });

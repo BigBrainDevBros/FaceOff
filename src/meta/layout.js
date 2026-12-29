@@ -66,7 +66,8 @@
     "html.fo-vp-sm .fm-box h2{font-size:20px!important}",
     "html.fo-vp-sm .fm-ld-grid,html.fo-vp-sm .fm-xh-grid,html.fo-vp-sm .fm-av-grid{grid-template-columns:1fr!important}",
     "html.fo-vp-sm .fm-cgrid{grid-template-columns:repeat(2,1fr)!important}",
-    "html.fo-vp-sm .fm-kf-row:nth-child(n+4){display:none}"
+    "html.fo-vp-sm .fm-kf-row:nth-child(n+4){display:none}",
+    "@media (pointer:coarse){.fm-btn,.nvb,.fm-box button{touch-action:manipulation;min-height:44px}.fm-box input,.fm-box select,.fm-box textarea{font-size:max(16px,1em)}.fm-box{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}}"
   ].join("");
 
   var VP_CLASSES = ["fo-vp-sm", "fo-vp-md", "fo-vp-lg", "fo-vp-ultra", "fo-vp-short", "fo-vp-portrait"];
