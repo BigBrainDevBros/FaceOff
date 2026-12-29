@@ -33,14 +33,15 @@
     // small landscape screens: shrink the logo so all menu rows clear the footer, enlarge the dock
     "@media (max-height:560px){html.fm-touch .fo-menu .pg-main .logo{zoom:.62}html.fm-touch .fo-menu .pg-main nav.mm{transform:translateY(-64px)}html.fm-touch .fm-dock{zoom:.95;right:calc(48px + env(safe-area-inset-right,0px));top:calc(56px + env(safe-area-inset-top,0px));width:390px}html.fm-touch .fm-box{padding:14px 16px;max-height:94dvh}html.fm-touch .fm-box h2{font-size:18px}html.fm-touch .fm-box p{font-size:12px;margin:5px 0}html.fm-touch .fm-btn{padding:9px 12px;font-size:12px}}",
     "#fm-pad{position:fixed;inset:0;z-index:55;display:none;pointer-events:auto;touch-action:none;font:800 12px/1 system-ui,sans-serif;color:#F2EBDC}",
-    "#fm-pad .b{position:absolute;display:grid;place-items:center;border-radius:50%;background:rgba(8,13,22,.42);border:2px solid rgba(242,235,220,.55);letter-spacing:.06em;text-align:center}",
-    "#fm-pad .b.on{background:rgba(47,224,207,.5);border-color:#2FE0CF}#fm-pad .b.fire{background:rgba(232,85,61,.42);border-color:rgba(255,190,170,.8)}#fm-pad .b.fire.on{background:rgba(232,85,61,.8)}",
-    "#fm-pad .b.sq{border-radius:6px}#fm-pad .b.cur{border-color:#FFD166;color:#FFD166}",
+    "#fm-pad .b{position:absolute;display:grid;place-items:center;border-radius:50%;background:rgba(11,14,17,.52);border:1.5px solid rgba(242,235,220,.42);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);letter-spacing:.06em;text-align:center;transition:transform .08s}",
+    "#fm-pad .b:active{transform:scale(.95)}",
+    "#fm-pad .b.on{background:rgba(47,224,207,.5);border-color:#2FE0CF}#fm-pad .b.fire{background:rgba(232,85,61,.46);border-color:rgba(255,190,170,.75)}#fm-pad .b.fire.on{background:rgba(232,85,61,.85)}",
+    "#fm-pad .b.sq{border-radius:8px}#fm-pad .b.cur{border-color:#FFD166;color:#FFD166}",
     "#fm-pad .stick{position:absolute;border-radius:50%;border:2px solid rgba(242,235,220,.4);background:rgba(8,13,22,.25);display:none;pointer-events:none}",
     "#fm-pad .stick i{position:absolute;left:50%;top:50%;border-radius:50%;background:rgba(242,235,220,.6);transform:translate(-50%,-50%)}",
     "#fm-pad .tip{position:absolute;left:calc(4% + env(safe-area-inset-left,0px));bottom:calc(16% + env(safe-area-inset-bottom,0px));width:30%;text-align:center;opacity:.5;pointer-events:none;letter-spacing:.1em}",
     "#fm-rot{position:fixed;inset:0;z-index:9800;display:none;place-items:center;background:#080D16;color:#F2EBDC;font:700 18px/1.6 system-ui,sans-serif;text-align:center;padding:max(24px,env(safe-area-inset-top,0px)) max(24px,env(safe-area-inset-right,0px)) max(24px,env(safe-area-inset-bottom,0px)) max(24px,env(safe-area-inset-left,0px))}",
-    "@media (orientation:portrait){html.fm-touch #fm-rot{display:grid}}",
+    "@media (orientation:portrait){html.fm-touch.fm-inmatch #fm-rot{display:grid}}",
     // tutorial box: under the scoreboard, compact, tappable; the radar is shrunk so both fit a phone
     "html.fm-touch .fm-tut{left:50%;top:auto;bottom:2vh;transform:translateX(-50%);width:min(360px,35vw);padding:6px 10px 5px;font-size:12px;pointer-events:auto;background:rgba(8,13,22,.8);z-index:70}html.fm-touch .fm-tut .hd b{font-size:13px}html.fm-touch .fm-tut p{margin:3px 0 5px;line-height:1.4}",
     "html.fm-touch .fm-tut.side{left:4px;top:24vh;bottom:auto;transform:none;width:19vw;font-size:11px;z-index:9100}html.fm-touch .fm-tut.side .ft{display:none}html.fm-touch .fm-tut.side .hd{flex-direction:column;gap:2px}",
@@ -72,7 +73,7 @@
     var h = "<div class='stick'><i></i></div><div class='tip'>" + T("左边拖动移动 · 右边拖动转视角", "drag left to move · drag right to look") + "</div>";
     BTN.forEach(function (b) { h += "<div class='b " + b[6] + "' data-k='" + b[0] + "'>" + T(b[1], b[2]) + "</div>"; });
     for (var i = 1; i <= 4; i++) h += "<div class='b sq' data-k='slot" + i + "'>" + i + "</div>";
-    h += "<div class='b sq' data-k='buy'>" + T("商店", "SHOP") + "</div><div class='b sq' data-k='pause'>II</div>";
+    h += "<div class='b sq' data-k='buy'>" + T("商店", "SHOP") + "</div><div class='b sq' data-k='devauto' style='display:none'>AUTO</div><div class='b sq' data-k='pause'>II</div>";
     p.innerHTML = h;
     document.body.appendChild(p);
     var r = M.el("div"); r.id = "fm-rot"; r.innerHTML = T("请把手机横过来玩<br><small style='opacity:.6'>对枪需要横屏</small>", "Rotate your phone to landscape");
@@ -91,6 +92,8 @@
     for (var i = 1; i <= 4; i++) K.el.querySelector("[data-k=slot" + i + "]").style.cssText = "width:" + Math.max(44, 10 * u) + "px;height:" + Math.max(44, 9 * u) + "px;right:calc(" + (2 + (4 - i) * 11) * u + "px + env(safe-area-inset-right,0px));top:calc(" + 21 * u + "px + env(safe-area-inset-top,0px));font-size:" + 3.6 * u + "px";
     K.el.querySelector("[data-k=buy]").style.cssText = "width:" + Math.max(44, 17 * u) + "px;height:" + Math.max(44, 9 * u) + "px;right:calc(" + 2 * u + "px + env(safe-area-inset-right,0px));top:calc(" + 32 * u + "px + env(safe-area-inset-top,0px));font-size:" + 3.2 * u + "px";
     K.el.querySelector("[data-k=pause]").style.cssText = "width:" + Math.max(44, 10 * u) + "px;height:" + Math.max(44, 9 * u) + "px;right:calc(" + 2 * u + "px + env(safe-area-inset-right,0px));top:calc(" + 2 * u + "px + env(safe-area-inset-top,0px));font-size:" + 3.6 * u + "px";
+    var ab = K.el.querySelector("[data-k=devauto]");
+    if (ab) ab.style.cssText = "width:" + Math.max(52, 13 * u) + "px;height:" + Math.max(44, 9 * u) + "px;right:calc(" + 14 * u + "px + env(safe-area-inset-right,0px));top:calc(" + 2 * u + "px + env(safe-area-inset-top,0px));font-size:" + Math.max(10, 3 * u) + "px;display:" + (ab.dataset.vis === "1" ? "grid" : "none");
     var st = K.el.querySelector(".stick"); st.style.width = st.style.height = 30 * u + "px";
     var kn = st.firstChild; kn.style.width = kn.style.height = 12 * u + "px";
   }
@@ -112,6 +115,7 @@
       else inp.queueSelect(want);
     }
     else if (k === "buy") tapKey("buy");
+    else if (k === "devauto") { if (root.FODevAuto) { var on = root.FODevAuto.toggle(); el.classList.toggle("on", on); } }
     else if (k === "pause") { releaseAll(); try { K.ctx.modules.menu.showPause(true); } catch (e) {} }
   }
   function stickSet(t, x, y) {
@@ -178,9 +182,18 @@
   function update(dt, ctx) {
     if (!K.on) return;
     K.ctx = ctx;
+    document.documentElement.classList.toggle("fm-inmatch", !!(ctx.game && ctx.game.inMatch));
     var v = playing(ctx);
     if (v !== K.vis) { K.vis = v; K.el.style.display = v ? "block" : "none"; if (!v) releaseAll(); }
     if (!v) return;
+    var ab = K.el.querySelector("[data-k=devauto]");
+    if (ab) {
+      var allowAuto = !!(root.FODevAuto && root.FODevAuto.isEnabled() && !(ctx.net && ctx.net.online));
+      var autoOn = allowAuto && root.FODevAuto.isActive();
+      ab.dataset.vis = allowAuto ? "1" : "0";
+      ab.style.display = allowAuto ? "grid" : "none";
+      ab.classList.toggle("on", autoOn);
+    }
     ctx.input.state.locked = true; // there is no pointer lock on a phone; this only hides the "click to continue" hint
     var me = M.me(), slot = me && me.slot, order = ["primary", "secondary", "knife", "utility"];
     if (slot !== K.lastSlot) { K.lastSlot = slot; for (var i = 1; i <= 4; i++) K.el.querySelector("[data-k=slot" + i + "]").classList.toggle("cur", order[i - 1] === slot); }

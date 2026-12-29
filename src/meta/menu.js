@@ -9,12 +9,12 @@
   "use strict";
   var M = root._foM, T = M.T;
   var BLURB = {
-    ranked: ["1v1 排位对战 · 先赢 9 回合 · 段位计分", "Competitive 1v1 · First to 9 rounds · Ranked"],
-    lobby: ["人机练习 · 1v1 / 3v3 · 四档战术 AI", "Solo vs Tactical AI · 1v1 or 3v3 · 4 tiers"],
-    net: ["联机房间 · 房间码约朋友 · 1v1 / 3v3", "Online Rooms · Invite friends · 1v1 or 3v3"],
-    zombie: ["僵尸列车生存 · 15 波 + 无尽 · 单人或双人", "Zombie Train Survival · 15 waves · Solo or Duo"],
-    settings: ["灵敏度 · 画质 · 音频 · 语言", "Controls · Video · Audio · Language"],
-    help: ["键位与模式规则", "Keys & Mode Rules"]
+    ranked: ["1v1 · 先赢 9 回合", "1v1 · First to 9"],
+    lobby: ["人机 · 1v1 / 3v3", "Solo vs AI · 1v1 / 3v3"],
+    net: ["联机房间 · 邀请好友", "Rooms · Invite Friends"],
+    zombie: ["僵尸列车 · 15 波", "Zombie · 15 Waves"],
+    settings: ["灵敏度 · 画质 · 语言", "Controls · Video · Lang"],
+    help: ["键位与规则", "Keys & Rules"]
   };
   var asked = false, dockMore = false;
 
@@ -84,29 +84,17 @@
     }
     if (mgrid && zbBtn && zbBtn.parentNode !== mgrid) mgrid.appendChild(zbBtn);
 
-    // 4. Dedicated 5v5 Beta Section (separate from existing Play Modes)
-    var betaTxt = T("实验测试 · BETA", "BETA MODE"), betaHead = nav.querySelector(".fm-sec.beta");
-    var betaHeadHtml = M.esc(betaTxt) + "<span class='fm-pill'>BETA</span>";
-    if (!betaHead) {
-      betaHead = M.el("div", "fm-sec beta", betaHeadHtml);
-      var sysRef = nav.querySelector(".fm-sec.sys") || nav.querySelector(".nvb[data-act='settings']");
-      if (sysRef) nav.insertBefore(betaHead, sysRef); else nav.appendChild(betaHead);
-    } else if (betaHead.innerHTML !== betaHeadHtml) betaHead.innerHTML = betaHeadHtml;
-
+    // 4. Unified 5v5 Tactical card inside .fm-mgrid (2x2 grid alongside Practice, Rooms, Zombie)
     var betaCard = nav.querySelector(".fm-beta-card");
     var betaHtml =
-      "<div class='fm-beta-main'>" +
-        "<div class='fm-beta-top'><b>" + T("5v5 团队对战", "5v5 TACTICAL") + "</b><em>AIRFIELD · 10P</em></div>" +
-        "<div class='fm-beta-desc'>" + T("专属开阔地图停机坪 · 宽阔跑道与双侧翼 · 10 人战术协作", "Exclusive open Airfield arena · Wide lanes & strategic cover · 10-player team combat") + "</div>" +
-      "</div>" +
-      "<span class='fm-beta-cta'>" + T("进入测试", "PLAY 5V5") + "</span>";
+      "<span class='nb'><b>" + T("5v5 团队对战", "5v5 TACTICAL") + "</b></span>" +
+      "<i class='fm-d'>" + T("停机坪 · 10 人对战", "Airfield · 10P") + "</i>";
     if (!betaCard) {
-      betaCard = M.el("button", "fm-beta-card clickable", betaHtml);
+      betaCard = M.el("button", "nvb fm-beta-card clickable", betaHtml);
       betaCard.dataset.act = "beta5v5";
       betaCard.addEventListener("click", function (e) { e.stopPropagation(); e.preventDefault(); open5v5(); });
-      if (betaHead.nextSibling) nav.insertBefore(betaCard, betaHead.nextSibling);
-      else nav.appendChild(betaCard);
     } else if (betaCard._html !== betaHtml) { betaCard.innerHTML = betaHtml; betaCard._html = betaHtml; }
+    if (mgrid && betaCard.parentNode !== mgrid) mgrid.appendChild(betaCard);
 
     // 5. Group Settings & How To Play into a neat 2-column System row at the bottom
     var setBtn = nav.querySelector(".nvb[data-act='settings']"), helpBtn = nav.querySelector(".nvb[data-act='help']");
@@ -136,6 +124,7 @@
           "<div class='fm-who'><b>" + acct + "</b><span>" + T("玩家档案", "PLAYER PROFILE") + "</span></div>" +
           "<div class='fm-head-r'>" +
             "<div class='fm-bal'><b>" + M.data.shells + "</b><span>" + T("弹壳", "SHELLS") + "</span></div>" +
+            ((root.BB && root.BB.dev && typeof root.BB.dev.isAutoEnabled === "function" && root.BB.dev.isAutoEnabled("faceoff")) ? "<button class='fm-acct-btn" + (root.BB.dev.isAutoActive("faceoff") ? " pri" : "") + "' data-a='devauto' aria-pressed='" + (root.BB.dev.isAutoActive("faceoff") ? "true" : "false") + "'>AUTO</button>" : "") +
             "<button class='fm-acct-btn' data-a='account'>" + (M.account && M.account.signedIn() ? T("账号", "ACCOUNT") : T("登录", "SIGN IN")) + "</button>" +
           "</div>" +
         "</div>" +
@@ -152,6 +141,10 @@
           "<span>" + (can ? M.fmt(T("每日签到 +{n} 弹壳", "DAILY CHECK-IN +{n}"), { n: r.amount }) : M.fmt(T("今日已签到 · 连续 {n} 天", "CHECKED IN · DAY {n}"), { n: M.data.sign.streak })) + "</span>" +
           "<i>" + (can ? T("领取", "CLAIM") : T("已完成", "DONE")) + "</i>" +
         "</button>" +
+        "<div class='fm-feel' role='group' aria-label='" + T("手感", "Duel feel") + "'>" +
+          "<button class='fm-acct-btn" + (getDuelFeel() === "casual" ? " pri" : "") + "' data-a='feel' data-feel='casual'>" + T("休闲手感", "CASUAL") + "</button>" +
+          "<button class='fm-acct-btn" + (getDuelFeel() === "competitive" ? " pri" : "") + "' data-a='feel' data-feel='competitive'>" + T("竞技手感", "COMPETITIVE") + "</button>" +
+        "</div>" +
       "</div>" +
       "<div class='fm-card sub'>" +
         "<div class='fm-grid'>" +
@@ -177,12 +170,27 @@
       "</div>";
     if (d._html !== html) { d.innerHTML = html; d._html = html; }
   }
+  function getDuelFeel() {
+    return M.data.duelFeel === "competitive" ? "competitive" : "casual";
+  }
+  function setDuelFeel(mode) {
+    var m = mode === "competitive" ? "competitive" : "casual";
+    M.data.duelFeel = m;
+    M.save();
+    var s = M.ctx && M.ctx.settings;
+    if (s && s.set) {
+      s.set("crosshairStyle", m === "competitive" ? "classic" : "dynamic");
+      try { s.set("aimAssist", m === "casual"); } catch (err) {}
+    }
+    refresh();
+  }
   function click(e) {
     var sum = e.target.closest("summary[data-dockmore]");
     if (sum) { e.stopPropagation(); e.preventDefault(); dockMore = !dockMore; refresh(); return; }
     var b = e.target.closest("button"); if (!b) return;
     e.stopPropagation(); e.preventDefault();
     var a = b.dataset.a;
+    if (a === "feel") { setDuelFeel(b.dataset.feel); return; }
     if (a === "sign") { M.wallet.signIn(); refresh(); }
     if (a === "gift") { M.wallet.claimGift(b.dataset.gift).then(refresh); return; }
     if (a === "wardrobe") M.skins.open();
