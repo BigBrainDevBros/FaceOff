@@ -37,6 +37,8 @@
     "#fm-pad .b:active{transform:scale(.95)}",
     "#fm-pad .b.on{background:rgba(47,224,207,.5);border-color:#2FE0CF}#fm-pad .b.fire{background:rgba(232,85,61,.46);border-color:rgba(255,190,170,.75)}#fm-pad .b.fire.on{background:rgba(232,85,61,.85)}",
     "#fm-pad .b.sq{border-radius:8px}#fm-pad .b.cur{border-color:#FFD166;color:#FFD166}",
+    "#fm-pad .fm-slots{display:none}#fm-pad .fm-slots.open{display:block}",
+    "#fm-pad .tip.gone{opacity:0;transition:opacity .3s}",
     "#fm-pad .stick{position:absolute;border-radius:50%;border:2px solid rgba(242,235,220,.4);background:rgba(8,13,22,.25);display:none;pointer-events:none}",
     "#fm-pad .stick i{position:absolute;left:50%;top:50%;border-radius:50%;background:rgba(242,235,220,.6);transform:translate(-50%,-50%)}",
     "#fm-pad .tip{position:absolute;left:calc(4% + env(safe-area-inset-left,0px));bottom:calc(16% + env(safe-area-inset-bottom,0px));width:30%;text-align:center;opacity:.5;pointer-events:none;letter-spacing:.1em}",
@@ -72,8 +74,9 @@
     var p = M.el("div"); p.id = "fm-pad";
     var h = "<div class='stick'><i></i></div><div class='tip'>" + T("左边拖动移动 · 右边拖动转视角", "drag left to move · drag right to look") + "</div>";
     BTN.forEach(function (b) { h += "<div class='b " + b[6] + "' data-k='" + b[0] + "'>" + T(b[1], b[2]) + "</div>"; });
+    h += "<div class='b sq' data-k='wep'>1</div><div class='fm-slots'>";
     for (var i = 1; i <= 4; i++) h += "<div class='b sq' data-k='slot" + i + "'>" + i + "</div>";
-    h += "<div class='b sq' data-k='buy'>" + T("商店", "SHOP") + "</div><div class='b sq' data-k='devauto' style='display:none'>AUTO</div><div class='b sq' data-k='pause'>II</div>";
+    h += "</div><div class='b sq' data-k='buy'>" + T("商店", "SHOP") + "</div><div class='b sq' data-k='devauto' style='display:none'>AUTO</div><div class='b sq' data-k='pause'>II</div>";
     p.innerHTML = h;
     document.body.appendChild(p);
     var r = M.el("div"); r.id = "fm-rot"; r.innerHTML = T("请把手机横过来玩<br><small style='opacity:.6'>对枪需要横屏</small>", "Rotate your phone to landscape");
@@ -89,7 +92,9 @@
       var e = K.el.querySelector("[data-k=" + b[0] + "]"), sz = Math.max(44, b[3] * u);
       e.style.cssText = "width:" + sz + "px;height:" + sz + "px;right:calc(" + b[4] * u + "px + env(safe-area-inset-right,0px));bottom:calc(" + b[5] * u + "px + env(safe-area-inset-bottom,0px));font-size:" + Math.max(9, 3.1 * u) + "px";
     });
-    for (var i = 1; i <= 4; i++) K.el.querySelector("[data-k=slot" + i + "]").style.cssText = "width:" + Math.max(44, 10 * u) + "px;height:" + Math.max(44, 9 * u) + "px;right:calc(" + (2 + (4 - i) * 11) * u + "px + env(safe-area-inset-right,0px));top:calc(" + 21 * u + "px + env(safe-area-inset-top,0px));font-size:" + 3.6 * u + "px";
+    var wb = K.el.querySelector("[data-k=wep]");
+    if (wb) wb.style.cssText = "width:" + Math.max(44, 11 * u) + "px;height:" + Math.max(44, 9 * u) + "px;right:calc(" + 2 * u + "px + env(safe-area-inset-right,0px));top:calc(" + 21 * u + "px + env(safe-area-inset-top,0px));font-size:" + 3.6 * u + "px";
+    for (var i = 1; i <= 4; i++) K.el.querySelector("[data-k=slot" + i + "]").style.cssText = "width:" + Math.max(44, 10 * u) + "px;height:" + Math.max(44, 9 * u) + "px;right:calc(" + (14 + (4 - i) * 11) * u + "px + env(safe-area-inset-right,0px));top:calc(" + 21 * u + "px + env(safe-area-inset-top,0px));font-size:" + 3.6 * u + "px";
     K.el.querySelector("[data-k=buy]").style.cssText = "width:" + Math.max(44, 17 * u) + "px;height:" + Math.max(44, 9 * u) + "px;right:calc(" + 2 * u + "px + env(safe-area-inset-right,0px));top:calc(" + 32 * u + "px + env(safe-area-inset-top,0px));font-size:" + 3.2 * u + "px";
     K.el.querySelector("[data-k=pause]").style.cssText = "width:" + Math.max(44, 10 * u) + "px;height:" + Math.max(44, 9 * u) + "px;right:calc(" + 2 * u + "px + env(safe-area-inset-right,0px));top:calc(" + 2 * u + "px + env(safe-area-inset-top,0px));font-size:" + 3.6 * u + "px";
     var ab = K.el.querySelector("[data-k=devauto]");
@@ -100,10 +105,18 @@
 
   // ---- touches -----------------------------------------------------------------------
   function press(k, el, down) {
+    var tip = K.el && K.el.querySelector(".tip"); if (tip) tip.classList.add("gone");
     var inp = K.ctx.input;
     if (k === "fire") { hold("fire", down); el.classList.toggle("on", down); return; }
     if (k === "use") { hold("use", down); el.classList.toggle("on", down); return; }
     if (!down) return;
+    if (k === "wep") {
+      var cur = el.textContent === "1" ? "2" : "1";
+      var slotName = cur === "1" ? "primary" : "secondary";
+      inp.queueSelect(slotName);
+      el.textContent = cur;
+      return;
+    }
     if (k === "jump") tapKey("jump");
     else if (k === "reload") tapKey("reload");
     else if (k === "crouch") { K.tog.crouch = !K.tog.crouch; hold("crouch", K.tog.crouch); el.classList.toggle("on", K.tog.crouch); }
@@ -113,6 +126,8 @@
       try { me = K.ctx.sim.state.players.filter(function (p) { return p.id === K.ctx.localId; })[0]; } catch (e) {}
       if (me && me.slot === want && M.knife) M.knife.inspect(); // tapping the weapon that is already out inspects it
       else inp.queueSelect(want);
+      var wb2 = K.el.querySelector("[data-k=wep]"); if (wb2) wb2.textContent = k.slice(4);
+      var dr2 = K.el.querySelector(".fm-slots"); if (dr2) dr2.classList.remove("open");
     }
     else if (k === "buy") tapKey("buy");
     else if (k === "devauto") { if (root.FODevAuto) { var on = root.FODevAuto.toggle(); el.classList.toggle("on", on); } }
