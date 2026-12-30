@@ -167,10 +167,15 @@
     if (typeof inp.queueSelect === 'function') inp.queueSelect('primary');
   }
 
+  var lastPos = null;
+  var stuckJumpTicks = 0;
+
   function onUpdate(ctx) {
     if (!ctx || !ctx.input) return;
-    if (!isActive() || (ctx.net && ctx.net.online) || (ctx.game && !ctx.game.inMatch)) {
+    if (!isActive() || (ctx.net && ctx.net.online) || (ctx.game && (ctx.game.ranked || !ctx.game.inMatch))) {
       releaseAll(ctx);
+      lastPos = null;
+      stuckJumpTicks = 0;
       return;
     }
 
@@ -184,6 +189,8 @@
     if (!me) me = (ctx.sim && ctx.sim.local) || ctx.me;
     if (!me || !me.alive) {
       releaseAll(ctx);
+      lastPos = null;
+      stuckJumpTicks = 0;
       return;
     }
 
@@ -193,6 +200,14 @@
     if (strafeTick % 40 === 0) strafeDir = -strafeDir;
 
     var myPos = posOf(me);
+    if (myPos && strafeTick % 24 === 0) {
+      if (lastPos && Math.hypot(myPos.x - lastPos.x, myPos.z - lastPos.z) < 0.35) {
+        strafeDir = -strafeDir;
+        stuckJumpTicks = 6;
+      }
+      lastPos = myPos;
+    }
+
     var bestVis = null, bestVisDist = Infinity;
     var bestAny = null, bestAnyDist = Infinity;
     if (myPos && Array.isArray(players)) {
@@ -224,18 +239,28 @@
       setHold(ctx, 'left', strafeDir < 0);
       setHold(ctx, 'right', strafeDir > 0);
       setHold(ctx, 'forward', bestVis.d > 12);
-      setHold(ctx, 'back', false);
-      setHold(ctx, 'fire', (strafeTick % 10) < 5);
+      setHold(ctx, 'back', bestVis.d < 4.5);
+      setHold(ctx, 'alt', bestVis.d > 14);
+      var fireOn = bestVis.d <= 9 ? true : (bestVis.d > 16 ? (strafeTick % 8) < 4 : (strafeTick % 10) < 6);
+      setHold(ctx, 'fire', fireOn);
     } else {
       setHold(ctx, 'fire', false);
+      setHold(ctx, 'alt', false);
       setHold(ctx, 'forward', true);
       setHold(ctx, 'back', false);
       setHold(ctx, 'left', (strafeTick % 90) < 18 && strafeDir < 0);
       setHold(ctx, 'right', (strafeTick % 90) < 18 && strafeDir > 0);
     }
 
+    if (stuckJumpTicks > 0) {
+      stuckJumpTicks--;
+      setHold(ctx, 'jump', stuckJumpTicks > 2);
+    } else {
+      setHold(ctx, 'jump', false);
+    }
+
     var ammo = typeof me.ammo === 'number' ? me.ammo : (typeof me.mag === 'number' ? me.mag : 1);
-    setHold(ctx, 'reload', ammo === 0);
+    setHold(ctx, 'reload', ammo === 0 || (!bestVis && ammo > 0 && ammo <= 6));
   }
 
   var wired = false;

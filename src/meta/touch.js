@@ -39,6 +39,7 @@
     "#fm-pad .b.sq{border-radius:8px}#fm-pad .b.cur{border-color:#FFD166;color:#FFD166}",
     "#fm-pad .fm-slots{display:none}#fm-pad .fm-slots.open{display:block}",
     "#fm-pad .tip.gone{opacity:0;transition:opacity .3s}",
+    "#fm-pad .b[data-k=devauto].on{background:rgba(47,224,207,.65);border-color:#2FE0CF;color:#081216}",
     "#fm-pad .stick{position:absolute;border-radius:50%;border:2px solid rgba(242,235,220,.4);background:rgba(8,13,22,.25);display:none;pointer-events:none}",
     "#fm-pad .stick i{position:absolute;left:50%;top:50%;border-radius:50%;background:rgba(242,235,220,.6);transform:translate(-50%,-50%)}",
     "#fm-pad .tip{position:absolute;left:calc(4% + env(safe-area-inset-left,0px));bottom:calc(16% + env(safe-area-inset-bottom,0px));width:30%;text-align:center;opacity:.5;pointer-events:none;letter-spacing:.1em}",
