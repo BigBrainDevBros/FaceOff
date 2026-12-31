@@ -15,3 +15,9 @@ python3 tools/pack.py verify --check-roundtrip
 node tools/regression.mjs --static
 node tools/smoke-test.mjs
 ```
+
+## Diagnostics, Issue Triage, And Changelog
+
+- Use BBArcade's centralized `BB.diag` (`site-kit/bb-diag.js`, introduced by Even) when running on `bbarcade.fun`, and never log secrets or credentials.
+- Route bug reports and feedback through structured GitHub issue labels (`game:faceoff`, `type:*`, `severity:*`, `priority:*`) with deduplication fingerprints.
+- Record verified user-facing releases in `BBArcade/site-kit/changelog/changelog.json` with accurate contributor attribution.
