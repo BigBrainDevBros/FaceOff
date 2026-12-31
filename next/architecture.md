@@ -119,6 +119,8 @@ remotes: Map id -> interpolated { ...Player fields } , ping, fps, profile, sessi
 `team.js` is the plan of one side: together, split over two routes or alone, then tasks (set up, take, cover, help, look at a mark). Mates tell each other what they see after a short delay that depends on the level. A bot knows nothing a person in its place would not.
 
 ## Tests and tools
+`test/page.kit.mjs` is a page without a browser: `test/page.test.mjs` plays the bundle in it from the menu to the result, which finds crashes but cannot judge pictures or shaders. `src/trial/**` is what a trial build has in place of accounts.
+
 `npm test` (needs `npm ci`; build, contract, models and mapgeo use the packages, everything else runs on bare Node 22.15 or newer); `node tools/soak.mjs --rules duo --maps <file> --seconds 60` plays bots against bots and checks every event and state; `node tools/mapstats.mjs` measures who wins a map and when the sides meet, `node tools/drawstats.mjs` triangles and draw calls; `tools/smoke.mjs` and `tools/shot.mjs` need a browser and skip without one. `?auto=<level>&rules=duo&map=<id>` starts a bot match without a mouse.
 
 ## Look

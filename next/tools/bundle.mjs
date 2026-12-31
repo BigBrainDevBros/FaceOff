@@ -18,8 +18,14 @@ function notice(name) {
 /** Makes the script safe to sit inside an HTML <script> element too. */
 export const htmlSafe = (js) => js.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
 
-export async function bundle({ dev = false } = {}) {
-  const r = await build({ absWorkingDir: root, entryPoints: ['src/app.js'], bundle: true, format: 'iife', target: 'es2022', minify: !dev, sourcemap: false, legalComments: 'none', charset: 'utf8', outfile: 'app.js', write: false, metafile: true, loader: LOADERS, logLevel: 'error' });
+// a trial build takes src/trial/account.js for every import of the account module; plain constants let the minifier drop what a trial has not (see src/trial/trial.js)
+const trialParts = (kind) => ({ name: 'trial', setup(b) {
+  b.onResolve({ filter: /account\/account\.js$/ }, () => ({ path: path.join(root, 'src/trial/account.js') }));
+  b.onLoad({ filter: /trial[\\/]trial\.js$/ }, () => ({ contents: `export const TRIAL = true; export const ROOMS = ${kind !== 'page'};` }));
+} });
+
+export async function bundle({ dev = false, trial = '' } = {}) {
+  const r = await build({ absWorkingDir: root, entryPoints: ['src/app.js'], bundle: true, format: 'iife', target: 'es2022', minify: !dev, sourcemap: false, legalComments: 'none', charset: 'utf8', outfile: 'app.js', write: false, metafile: true, loader: LOADERS, logLevel: 'error', ...(trial ? { plugins: [trialParts(trial)] } : {}) });
   const used = new Set(ALWAYS_LICENSED); for (const i of Object.keys(r.metafile.inputs)) { const p = packageOf(i); if (p) used.add(p); }
   const banner = [`/*! ${DISCLAIMER} */`, ...[...used].sort().map(notice)].join('\n');
   const js = htmlSafe(`${banner}\n${r.outputFiles[0].text}`);

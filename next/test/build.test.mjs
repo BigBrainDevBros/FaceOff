@@ -53,3 +53,13 @@ test('zip.mjs packs exactly index.html and app.js, the same bytes every time', (
   assert.deepEqual(Object.keys(files).sort(), ['app.js', 'index.html']);
   assert.ok(files['index.html'].includes('app.js?v='));
 });
+
+test('the trial build is one file, has no account server in it and no way out to the first game', async () => {
+  const { trialHtml } = await import('../tools/trial.mjs');
+  for (const kind of ['file', 'page']) {
+    const html = await trialHtml(kind);
+    for (const bad of [/supabase/i, /faceoff\.auth\.v1/, /auth\/v1/, /href="\.\.\/"/, /src="app\.js/]) assert.ok(!bad.test(html), `${kind}: ${bad}`); // the message must not print the whole game
+    assert.equal((html.match(/<\/script>/g) || []).length, 2);
+  }
+  assert.ok(/auth\/v1/.test((await bundle()).js)); // the real one keeps its accounts
+});

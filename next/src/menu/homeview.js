@@ -1,5 +1,6 @@
 // The home page, the loading page and the small print. One button starts a match with the last set-up; everything else is an icon or a row.
 import { t, tt, esc, ico, cls } from './dom.js';
+import { TRIAL, ROOMS } from '../trial/trial.js';
 import { accountState, progressData, avatar, XP_PER_LEVEL } from './accountview.js';
 
 export const LEVELS = [['新手', 'Beginner'], ['普通', 'Casual'], ['熟练', 'Regular'], ['高手', 'Expert']];
@@ -38,6 +39,10 @@ function playerCard(app) {
   return `<button type="button" class="fxm-me" data-act="go" data-id="profile" data-f="profile" title="${esc(label)}" aria-label="${esc(label)}">${inside}</button>`;
 }
 
+// a trial stands alone: there is no first game next to it, and in a sandboxed page no rooms either
+const roomRows = (state, need, lock) => `<button type="button" class="fxm-line" data-act="host" data-f="host" ${need}>${ico('door')}<b>${esc(t('开房间', 'Open a room'))}</b><span class="fxm-tri">${lock}</span></button>
+      <form class="fxm-line" data-form="join" ${need}>${ico('enter')}<input data-field="code" data-f="code" maxlength="200" spellcheck="false" autocomplete="off" placeholder="${esc(t('输入房间号', 'Room code'))}" value="${esc(state.code)}" aria-label="${esc(t('朋友的房间号', "A friend's room code"))}"><button type="submit" class="fxm-tri" data-f="join" title="${esc(t('加入', 'Join'))}" aria-label="${esc(t('加入', 'Join'))}">${lock}</button></form>`;
+
 export function homeHtml(app, state) {
   const a = accountState(app), lock = !a.signedIn ? ico('lock') : ico('play'), need = a.signedIn ? '' : `title="${esc(t('需要登录', 'Sign-in needed'))}"`;
   return `<div class="fxm-page fxm-home">
@@ -45,10 +50,9 @@ export function homeHtml(app, state) {
     <main class="fxm-lead">${logo()}
       ${state.rejoin ? goBtn('rejoin', 'refresh', t('回到刚才那局', 'Back to the match')) : goBtn('bots', state.rules === 'duo' ? 'duo' : 'duel', t('开打', 'Play'))}
       <div class="fxm-setup">${modeControl(state.rules)}${levelControl(state.level)}${mapControl(app, state)}</div>
-      <button type="button" class="fxm-line" data-act="host" data-f="host" ${need}>${ico('door')}<b>${esc(t('开房间', 'Open a room'))}</b><span class="fxm-tri">${lock}</span></button>
-      <form class="fxm-line" data-form="join" ${need}>${ico('enter')}<input data-field="code" data-f="code" maxlength="200" spellcheck="false" autocomplete="off" placeholder="${esc(t('输入房间号', 'Room code'))}" value="${esc(state.code)}" aria-label="${esc(t('朋友的房间号', "A friend's room code"))}"><button type="submit" class="fxm-tri" data-f="join" title="${esc(t('加入', 'Join'))}" aria-label="${esc(t('加入', 'Join'))}">${lock}</button></form>
+      ${ROOMS ? roomRows(state, need, lock) : ''}
       <div class="fxm-err" role="alert">${esc(state.joinError)}</div></main>
-    <footer class="fxm-foot">${playerCard(app)}<span class="fx-row"><a class="fxm-ib" href="../" data-f="classic" title="${esc(t('旧版和僵尸模式', 'Classic version and zombies'))}" aria-label="${esc(t('旧版和僵尸模式', 'Classic version and zombies'))}">${ico('classic')}</a>${iconBtn('go:about', 'info', t('关于', 'About'))}</span></footer></div>`;
+    <footer class="fxm-foot">${playerCard(app)}<span class="fx-row">${TRIAL ? '' : `<a class="fxm-ib" href="../" data-f="classic" title="${esc(t('旧版和僵尸模式', 'Classic version and zombies'))}" aria-label="${esc(t('旧版和僵尸模式', 'Classic version and zombies'))}">${ico('classic')}</a>`}${iconBtn('go:about', 'info', t('关于', 'About'))}</span></footer></div>`;
 }
 
 export const loadHtml = (app, state, load) => {
@@ -56,4 +60,4 @@ export const loadHtml = (app, state, load) => {
   return `<div class="fxm-page fxm-load" role="status"><main class="fxm-lead"><span class="fxm-loadicon">${ico(load.icon || (state.rules === 'duo' ? 'duo' : 'duel'))}</span><h2 class="fxm-big">${esc(load.text ? t(...load.text) : map ? tt(map.name) : '')}</h2><div class="fxm-run"><i></i></div>
     ${load.cancel ? `<button type="button" class="fx-btn is-ghost" data-act="back" data-f="cancel" data-auto="1">${ico('close')}${esc(t('取消', 'Cancel'))}</button>` : ''}</main></div>`;
 };
-export const aboutHtml = () => `<div class="fxm-about">${logo()}<p>${esc(t(...DISCLAIMER))}</p><a class="fxm-line" href="../" data-f="classic">${ico('classic')}<b>${esc(t('旧版和僵尸模式', 'Classic version and zombies'))}</b><span class="fxm-tri">${ico('play')}</span></a></div>`;
+export const aboutHtml = () => `<div class="fxm-about">${logo()}<p>${esc(t(...DISCLAIMER))}</p>${TRIAL ? '' : `<a class="fxm-line" href="../" data-f="classic">${ico('classic')}<b>${esc(t('旧版和僵尸模式', 'Classic version and zombies'))}</b><span class="fxm-tri">${ico('play')}</span></a>`}</div>`;

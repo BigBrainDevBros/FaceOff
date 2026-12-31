@@ -31,6 +31,7 @@ The game needs WebGL2. `?auto=1` starts a bot match at once (`?auto=2` and highe
 | `node tools/smoke.mjs` | real browser: plays, checks page errors, draw calls, triangles and leaks |
 | `node tools/shot.mjs --name x --q auto=1` | screenshot into `shots/`; one browser at a time |
 | `node tools/zip.mjs --out file.zip` | upload for a static host such as Bilibili Toy: `index.html` + `app.js`, relative paths |
+| `node tools/trial.mjs` | `dist/trial/`: the game in one HTML file, without accounts or live saves, to try before a release |
 
 The browser tools look for Playwright and Chrome; set `PLAYWRIGHT` and `CHROME` to override. Without a browser they
 print `SKIP` and succeed. The CI job is `next` in `.github/workflows/ci.yml`.

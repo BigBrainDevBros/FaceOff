@@ -6,6 +6,7 @@
 import { setLang, getLang } from '../i18n.js';
 import { readCode } from '../net/transport.js';
 import { lastRoom } from '../net/room.js';
+import { TRIAL } from '../trial/trial.js';
 import { createMotion } from './motion.js';
 import { injectStyles } from './styles.js';
 import { t, tt, esc, ico, paint } from './dom.js';
@@ -49,7 +50,8 @@ export function createMenu(root, app) {
   const session = () => app.session;
   const rulesState = () => app.sim && app.sim.rules.state;
   const roomCode = () => session()?.code || '';
-  const roomLink = () => session()?.link || (roomCode() ? `${location.origin}${location.pathname}?room=${encodeURIComponent(roomCode())}` : '');
+  // a game opened from a file has no address a friend could open: the code is shared instead
+  const roomLink = () => (!/^http/.test(location.protocol) ? '' : session()?.link || (roomCode() ? `${location.origin}${location.pathname}?room=${encodeURIComponent(roomCode())}` : ''));
   const isOnline = () => !!session() && session().kind !== 'local';
   const inLobby = () => { const s = session(), r = rulesState(); return isOnline() && !!r && (!!r.wait || s.status?.state === 'lobby' || (s.kind === 'host' && r.phase === 'warmup')); };
   const reconnecting = () => { const st = session()?.status; return st && st.state === 'reconnecting' ? t('连接断了，正在重连 {n}', 'Reconnecting {n}', { n: st.left }) : ''; };
@@ -57,7 +59,7 @@ export function createMenu(root, app) {
   // ---- pages ----
   function subpage(id, body) {
     const [i, label] = SUB[id], a = accountState(app), title = id === 'profile' && !a.signedIn ? ['登录', 'Sign in'] : label;
-    const tools = id === 'profile' && a.signedIn ? iconBtn('signout', 'exit', t('退出登录', 'Sign out')) : id === 'settings' ? settingsView.tools() : '';
+    const tools = id === 'profile' && a.signedIn && !TRIAL ? iconBtn('signout', 'exit', t('退出登录', 'Sign out')) : id === 'settings' ? settingsView.tools() : '';
     return `<div class="fxm-page fxm-sub is-${id}"><header class="fxm-head">${iconBtn('back', 'back', t('返回', 'Back'))}<h2>${ico(i)}${esc(t(...title))}</h2><span class="fx-grow"></span>${tools}</header><main class="fxm-body" data-scroll="${id}">${body}</main></div>`;
   }
   const PAGE = {
@@ -215,7 +217,7 @@ export function createMenu(root, app) {
     unsaved: () => { const run = form.run; pop(); run?.(); },
     resume: () => app.resume(), leave: askLeave,
     begin: () => { session()?.begin?.(); }, sit: (b) => { session()?.sit?.(+b.dataset.id); },
-    copylink: () => copy(roomLink(), t('链接复制好了', 'Link copied')), copycode: () => copy(roomCode(), t('房间号复制好了', 'Code copied')),
+    copylink: () => (roomLink() ? copy(roomLink(), t('链接复制好了', 'Link copied')) : acts.copycode()), copycode: () => copy(roomCode(), t('房间号复制好了', 'Code copied')),
     again: () => { if (!isOnline()) { if (lastOpt) start(lastOpt); else leave(); } else { rematchSent = true; app.buy('rematch'); } },
   };
   el.addEventListener('click', (e) => {

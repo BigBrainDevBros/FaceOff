@@ -30,6 +30,7 @@ python3 -m http.server # 或任意静态服务器，然后打开 http://localhos
 | `node tools/smoke.mjs` | 真实浏览器冒烟：试玩，检查页面报错、绘制调用、三角形数和内存泄漏 |
 | `node tools/shot.mjs --name x --q auto=1` | 截图到 `shots/`，同一时间只开一个浏览器 |
 | `node tools/zip.mjs --out file.zip` | 打包上传到 Bilibili Toy 等静态托管：只有 `index.html` 和 `app.js`，相对路径 |
+| `node tools/trial.mjs` | 生成 `dist/trial/`：单个 HTML 文件的试玩版，没有账号，不碰线上存档，上线前试玩用 |
 
 浏览器工具会自动寻找 Playwright 和 Chrome，可用环境变量 `PLAYWRIGHT`、`CHROME` 指定；没有浏览器时打印 `SKIP`
 并正常退出。CI 任务是 `.github/workflows/ci.yml` 里的 `next`。

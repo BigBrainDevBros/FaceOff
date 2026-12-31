@@ -20,3 +20,5 @@ export function renderIcon(id, { w = 256, h = 96, silhouette = false } = {}) {
   if (typeof setTimeout === 'function') { clearTimeout(renderIcon._t); renderIcon._t = setTimeout(releaseIconRenderer, 1500); }
   return url;
 }
+// frees the extra WebGL context once every icon has been drawn
+function releaseIconRenderer() { if (R) { R.gl.dispose(); R.gl.forceContextLoss(); R.mat.dispose(); R = null; } }
