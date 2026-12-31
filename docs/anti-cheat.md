@@ -226,6 +226,8 @@ node tools/anticheat-move-test.js     # hours of random honest movement on every
 node tools/anticheat-loop-test.js     # a whole online match in memory: real sim, real host and client engines
 node tools/wallet-test.js             # the client side of the server wallet
 node tools/wallet-sql-test.mjs        # the SQL in a real Postgres (needs @electric-sql/pglite; skipped without it)
+node tools/rank-test.js               # the client side of the server rank
+node tools/rank-sql-test.mjs          # its SQL in a real Postgres (needs --psql "<psql options>"; skipped without it)
 ```
 
 The loop test plays fair rounds (no finding on either side), then: the guest walks behind

@@ -162,6 +162,8 @@ node tools/anticheat-move-test.js     # 每张地图长时间随机正常移动�
 node tools/anticheat-loop-test.js     # 在内存里跑一整局联机：真实 sim、真实的房主和客机引擎
 node tools/wallet-test.js             # 服务器钱包的客户端部分
 node tools/wallet-sql-test.mjs        # 在真正的 Postgres 里跑 SQL（需要 @electric-sql/pglite，没有就跳过）
+node tools/rank-test.js               # 服务器段位的客户端部分
+node tools/rank-sql-test.mjs          # 它的 SQL，在真正的 Postgres 里跑（要给 --psql "<psql 参数>"，没有就跳过）
 ```
 
 loop 测试先打几个公平回合（双方都没有记录），然后：客机走到掩体后面，快照里就不再有房主位置；房主改
