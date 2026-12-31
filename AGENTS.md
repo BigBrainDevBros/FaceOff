@@ -18,6 +18,6 @@ node tools/smoke-test.mjs
 
 ## Diagnostics, Issue Triage, And Changelog
 
-- Use BBArcade's centralized `BB.diag` (`site-kit/bb-diag.js`, introduced by Even) when running on `bbarcade.fun`, and never log secrets or credentials.
+- Use BBArcade's centralized `BB.diag` (`site-kit/bb-diag.js`, introduced by `AMFI-Disable`) when running on `bbarcade.fun`, and never log secrets or credentials.
 - Route bug reports and feedback through structured GitHub issue labels (`game:faceoff`, `type:*`, `severity:*`, `priority:*`) with deduplication fingerprints.
-- Record verified user-facing releases in `BBArcade/site-kit/changelog/changelog.json` with accurate contributor attribution.
+- Record verified user-facing releases in `BBArcade/site-kit/changelog/changelog.json` under the unified `v1.0.0` baseline with chronological `blocks[]`, consolidated summaries, and color-coded GitHub usernames (e.g., `AMFI-Disable`, `LuffyXing55`).

@@ -33,7 +33,7 @@ Browser-based 3D tactical arena shooter built with Three.js — featuring 1v1, 3
 
 FaceOff is part of the [Big Brain Arcade](https://bbarcade.fun/) web gaming ecosystem alongside **ZhapiVille** and **BladeShadow**.
 
-You can play FaceOff directly inside [Big Brain Arcade](https://bbarcade.fun/faceoff/) with single sign-on across the platform, or standalone at [bigbraindevbros.github.io/FaceOff](https://bigbraindevbros.github.io/FaceOff/). Using the same account keeps your rank, career statistics, shells, weapon paints, knives, and zombie records synchronized across devices.
+You can play FaceOff directly inside [Big Brain Arcade](https://bbarcade.fun/faceoff/) with single sign-on across the platform, or standalone at [bigbraindevbros.github.io/FaceOff](https://bigbraindevbros.github.io/FaceOff/). Using the same account keeps your rank, career statistics, shells, weapon paints, knives, and zombie records synchronized across devices. Platform releases start from the unified `v1.0.0` baseline — see the [BBArcade Changelog](https://bbarcade.fun/changelog/?game=faceoff).
 
 ---
 

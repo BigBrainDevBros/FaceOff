@@ -39,7 +39,7 @@
 
 FaceOff 是 [Big Brain Arcade](https://bbarcade.fun/) 网页游戏生态的一部分，与 **ZhapiVille** 和 **BladeShadow** 共同隶属于同一平台。
 
-玩家既可以在 [Big Brain Arcade](https://bbarcade.fun/faceoff/) 内使用平台统一登录游玩，也可以通过 [bigbraindevbros.github.io/FaceOff](https://bigbraindevbros.github.io/FaceOff/) 独立游玩。同一个账号会在各端之间同步段位、生涯战绩、弹壳、武器涂装、刀具和僵尸模式纪录。
+玩家既可以在 [Big Brain Arcade](https://bbarcade.fun/faceoff/) 内使用平台统一登录游玩，也可以通过 [bigbraindevbros.github.io/FaceOff](https://bigbraindevbros.github.io/FaceOff/) 独立游玩。同一个账号会在各端之间同步段位、生涯战绩、弹壳、武器涂装、刀具和僵尸模式纪录。平台版本从统一的 `v1.0.0` 基线开始，详见 [BBArcade 更新日志](https://bbarcade.fun/changelog/?game=faceoff)。
 
 ---
 
