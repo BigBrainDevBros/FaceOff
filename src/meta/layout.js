@@ -31,9 +31,14 @@
     // the "play modes" heading was drawn on top of the logo's tag line: drop it, start the list below the tag line
     ".pg-main nav.mm .fm-sec.play{display:none!important}.pg-main nav.mm{top:304px!important}",
 
-    // Ultrawide displays (>= 2200px or aspect >= 2.15): keep homepage rails centered within 1920px safe frame
-    "html.fo-vp-ultra .pg-main .logo,html.fo-vp-ultra .pg-main nav.mm{left:max(96px,calc((100vw - 1728px) / 2))!important}",
-    "html.fo-vp-ultra .pg-main .fm-dock{right:max(96px,calc((100vw - 1728px) / 2))!important}",
+    // Ultrawide displays (>= 2200px or aspect >= 2.15): expand safe frame cleanly
+    "html.fo-vp-ultra .pg-main .logo,html.fo-vp-ultra .pg-main nav.mm{left:max(72px,calc((100vw - 2040px) / 2))!important}",
+    "html.fo-vp-ultra .pg-main .fm-dock{right:max(72px,calc((100vw - 2040px) / 2))!important}",
+    "html.fo-vp-ultra .fm-box{width:min(860px,calc(100vw - 28px))!important}",
+    // Desktop (lg: 1440px..2199px): fluid rails eliminating excess center void
+    "html.fo-vp-lg .pg-main .logo{left:clamp(28px,3.6vw,72px)!important}",
+    "html.fo-vp-lg .pg-main nav.mm{left:clamp(28px,3.6vw,72px)!important;top:clamp(210px,26vh,286px)!important;width:min(620px,47vw)!important}",
+    "html.fo-vp-lg .pg-main .fm-dock{right:clamp(28px,3.6vw,72px)!important;width:min(440px,34vw)!important}",
 
     // Medium laptops & tablets (900px..1439px): fluid column widths with guaranteed center gap
     "html.fo-vp-md .pg-main .logo{left:clamp(24px,3.2vw,56px)!important;top:24px!important;transform:scale(.56)!important}",
