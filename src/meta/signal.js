@@ -84,7 +84,8 @@
     function finish() { if (closed) return; stop(); if (S.onclose) S.onclose({ code: 1006, reason: "", wasClean: false }); }
     function stop() {
       closed = true; S.readyState = 3; [supTimer, peerTimer, peerDead, openTimer].forEach(function (t) { root.clearTimeout(t); });
-      Object.keys(out).forEach(function (d) { flush(d); }); Object.keys(asked).forEach(function (d) { root.clearTimeout(asked[d].timer); }); asked = {};
+      Object.keys(out).forEach(function (d) { if (out[d] && out[d].timer) root.clearTimeout(out[d].timer); }); out = {};
+      Object.keys(asked).forEach(function (d) { root.clearTimeout(asked[d].timer); }); asked = {};
       if (sup) sup.close(); if (peer) shutPeer();
     }
     function shutPeer() { var p = peer; peer = null; root.clearTimeout(peerDead); if (!p) return; p.onopen = p.onmessage = p.onclose = p.onerror = null; try { p.close(); } catch (e) { /* closed */ } }

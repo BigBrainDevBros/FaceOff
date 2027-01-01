@@ -71,11 +71,47 @@
     });
     draw();
   }
-  M.gfx = { open: open, apply: apply };
+  var contextLost = false;
+  var contextWired = false;
+  function wireWebGLRecovery(ctx) {
+    if (contextWired || typeof document === "undefined") return;
+    var renderer = ctx && ctx.renderer;
+    var canvas = (renderer && renderer.domElement) || document.querySelector("canvas");
+    if (!canvas || typeof canvas.addEventListener !== "function") return;
+    contextWired = true;
+    canvas.addEventListener("webglcontextlost", function (e) {
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
+      contextLost = true;
+      try { M.toast(T("画面上下文中断，正在恢复…", "Graphics context lost, restoring..."), 3200); } catch (err) {}
+    }, false);
+    canvas.addEventListener("webglcontextrestored", function () {
+      contextLost = false;
+      try {
+        if (renderer && typeof renderer.setSize === "function") {
+          var w = Math.max(1, root.innerWidth || canvas.clientWidth || 1);
+          var h = Math.max(1, root.innerHeight || canvas.clientHeight || 1);
+          renderer.setSize(w, h, false);
+        }
+      } catch (err) {}
+      try { apply(); } catch (err) {}
+      try { M.toast(T("画面已恢复", "Graphics restored"), 2000); } catch (err) {}
+    }, false);
+    if (renderer && typeof renderer.setSize === "function" && !renderer._foSafeSize) {
+      var origSetSize = renderer.setSize.bind(renderer);
+      renderer.setSize = function (w, h, updateStyle) {
+        if (contextLost) return;
+        var sw = Number.isFinite(w) && w > 0 ? w : 1;
+        var sh = Number.isFinite(h) && h > 0 ? h : 1;
+        return origSetSize(sw, sh, updateStyle);
+      };
+      renderer._foSafeSize = true;
+    }
+  }
+  M.gfx = { open: open, apply: apply, isContextLost: function () { return contextLost; } };
   M.register({
-    install: function () { setTimeout(apply, 0); },
-    onMatchStart: function () { last = 0; apply(); },
+    install: function (ctx) { wireWebGLRecovery(ctx); setTimeout(apply, 0); },
+    onMatchStart: function (ctx) { wireWebGLRecovery(ctx); last = 0; apply(); },
     // new characters, drops and map pieces appear during a match: look again now and then
-    update: function (dt) { if (!M.data.ink || M.data.ink === "full") return; last += dt; if (last > 2.5) { last = 0; apply(); } }
+    update: function (dt) { if (contextLost || !M.data.ink || M.data.ink === "full") return; last += dt; if (last > 2.5) { last = 0; apply(); } }
   });
 })(typeof globalThis !== "undefined" ? globalThis : window);

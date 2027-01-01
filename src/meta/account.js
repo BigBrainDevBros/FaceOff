@@ -694,8 +694,8 @@
         }
       } else if (S.session) resumeSession(); // standalone returning player
       else if (M.wallet && M.wallet.peek) M.wallet.peek(); // signed out: is there a gift worth signing in for?
-      if (!S.timer && root.setInterval) S.timer = root.setInterval(function () { if (!S.session) return; if (!S.dirty && C.zombie.raw() !== S.zraw) S.dirty = true; if (S.dirty && Date.now() - S.lastPush > S.wait) push(); }, 2000);
-      if (root.addEventListener) root.addEventListener("pagehide", function () { if (S.session && unsent()) push(true); });
+      if (!S.timer && root.setInterval) S.timer = root.setInterval(function () { if (!S.session || (root.document && root.document.hidden)) return; if (!S.dirty && C.zombie.raw() !== S.zraw) S.dirty = true; if (S.dirty && Date.now() - S.lastPush > S.wait) push(); }, 2000);
+      if (root.addEventListener) root.addEventListener("pagehide", function () { if (S.timer && root.clearInterval) { root.clearInterval(S.timer); S.timer = null; } if (S.session && unsent()) push(true); });
       // back to this window after a while: another device may have been used meanwhile
       if (root.document && root.document.addEventListener) root.document.addEventListener("visibilitychange", function () {
         if (!S.session) return; if (root.document.visibilityState === "hidden") { if (unsent()) push(); return; }
