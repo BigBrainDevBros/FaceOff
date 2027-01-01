@@ -337,4 +337,53 @@ module.exports = [
     after: 'data-k="name" maxlength="24"',
     why: 'As P50.',
   },
+  {
+    id: 'P66', title: 'Support 3v3_escalation combined mode',
+    marker: 'function _foIsEsc(',
+    before: 'function _foMode(m){return m==="zombie"&&_foModeCfg(m)?m:m==="mirror"||m==="escalation"||m==="3v3"||m==="5v5"||m==="100v100"?m:"classic"}',
+    after: 'function _foIsEsc(m){return m==="escalation"||m==="3v3_escalation"}function _foTeamOf(m){return m==="3v3"||m==="3v3_escalation"?"3v3":"1v1"}function _foCombineMode(tm,rl){return tm==="3v3"?(rl==="escalation"?"3v3_escalation":"3v3"):(rl==="escalation"?"escalation":"classic")}function _foMode(m){return m==="zombie"&&_foModeCfg(m)?m:m==="mirror"||m==="escalation"||m==="3v3"||m==="3v3_escalation"||m==="5v5"||m==="100v100"?m:"classic"}',
+    why: 'Allows combining Team Format (1v1 / 3v3) and Gameplay Mode (Normal / Weapon Upgrade) freely on every map while remaining backward compatible with classic, mirror, escalation, 3v3, 5v5, 100v100, and zombie.',
+  },
+  {
+    id: 'P67', title: 'Use 3v3 roster for 3v3_escalation',
+    before: 'gm==="3v3"?sv3v3(Bi,{',
+    after: '(gm==="3v3"||gm==="3v3_escalation")?sv3v3(Bi,{',
+    why: 'Spawns 3v3 teams when playing 3v3 Weapon Upgrade.',
+  },
+  {
+    id: 'P68', title: 'Escalation loadout applies to 3v3_escalation',
+    before: '}else if(gm==="escalation"){let ti=Math.max(0,Math.min(_FO_ESC.length-1,(escTier&&escTier[pl.team])|0));',
+    after: '}else if(_foIsEsc(gm)){let ti=Math.max(0,Math.min(_FO_ESC.length-1,(escTier&&escTier[pl.team])|0));',
+    why: 'Gives escalation weapon tiers in both 1v1 and 3v3 Weapon Upgrade.',
+  },
+  {
+    id: 'P69', title: 'Escalation win target and round scoring apply to 3v3_escalation',
+    before: 'winTarget:gm==="escalation"?_FO_ESC.length:n.rules.winRounds',
+    after: 'winTarget:_foIsEsc(gm)?_FO_ESC.length:n.rules.winRounds',
+    why: 'Sets winTarget to the escalation ladder length in both 1v1 and 3v3 Weapon Upgrade.',
+  },
+  {
+    id: 'P70', title: 'Escalation tier increment on round win applies to 3v3_escalation',
+    before: 'n.gameMode==="escalation"&&n.escTier&&(n.escTier[t]=Math.min(_FO_ESC.length,(n.escTier[t]|0)+1))',
+    after: '_foIsEsc(n.gameMode)&&n.escTier&&(n.escTier[t]=Math.min(_FO_ESC.length,(n.escTier[t]|0)+1))',
+    why: 'Advances team weapon tier on round win in both 1v1 and 3v3 Weapon Upgrade.',
+  },
+  {
+    id: 'P71', title: 'Escalation timeout check applies to 3v3_escalation',
+    before: 'let r=n.gameMode==="escalation"&&n.escTier?(n.escTier[0]>=_FO_ESC.length?0:n.escTier[1]>=_FO_ESC.length?1:null)',
+    after: 'let r=_foIsEsc(n.gameMode)&&n.escTier?(n.escTier[0]>=_FO_ESC.length?0:n.escTier[1]>=_FO_ESC.length?1:null)',
+    why: 'Resolves timeout winner by escalation tier in both 1v1 and 3v3 Weapon Upgrade.',
+  },
+  {
+    id: 'P72', title: 'Local lobby two-category mode selectors',
+    before: 'data-k="gmodes" style="margin-bottom:10px;display:flex;gap:6px">${[["classic","\\u7ECF\\u5178\\u5BF9\\u67AA"],["mirror","\\u955C\\u50CF\\u5BF9\\u51B3"],["escalation","\\u6B66\\u5668\\u5347\\u7EA7"],["3v3","3v3 \\u56E2\\u961F"]].map(([id,zh])=>{let cur=_foMode(t.gameMode||"classic");return`<button class="btn${id===cur?" pri sel":""}" data-gmode="${id}" data-sfx="select" style="flex:1;padding:6px 4px;font-size:12px">${Le(k(zh))}</button>`}).join("")}</div>',
+    after: 'data-k="gmodes" style="margin-bottom:10px;display:flex;flex-direction:column;gap:8px">${(()=>{let cur=_foMode(t.gameMode||"classic"),tm=_foTeamOf(cur),rl=_foIsEsc(cur)?"escalation":"normal";return`<div class="fo-mode-cat" style="display:flex;align-items:center;gap:6px"><span style="font-size:11px;opacity:.72;min-width:44px;white-space:nowrap">${Le(k("\\u4EBA\\u6570"))}</span><div style="display:flex;gap:6px;flex:1">${[["1v1","1v1"],["3v3","3v3"]].map(([id,lb])=>`<button class="btn${id===tm?" pri sel":""}" data-gteam="${id}" data-sfx="select" style="flex:1;padding:6px 8px;font-size:12px;white-space:nowrap">${lb}</button>`).join("")}</div></div><div class="fo-mode-cat" style="display:flex;align-items:center;gap:6px"><span style="font-size:11px;opacity:.72;min-width:44px;white-space:nowrap">${Le(k("\\u73A9\\u6CD5"))}</span><div style="display:flex;gap:6px;flex:1">${[["normal","\\u6807\\u51C6"],["escalation","\\u6B66\\u5668\\u5347\\u7EA7"]].map(([id,zh])=>`<button class="btn${id===rl?" pri sel":""}" data-grule="${id}" data-sfx="select" style="flex:1;padding:6px 8px;font-size:12px;white-space:nowrap">${Le(k(zh))}</button>`).join("")}</div></div>`})()}</div>',
+    why: 'Replaces four separate mode buttons with two independent selection categories: Team Format (1v1 / 3v3) and Gameplay Mode (Normal / Weapon Upgrade).',
+  },
+  {
+    id: 'P73', title: 'Local lobby two-category click handler',
+    before: 'let gmEl=t.closest("[data-gmode]");if(gmEl){let gm=_foMode(gmEl.dataset.gmode);X.pick.gameMode=gm,e.settings.set("gameMode",gm);let pr=gmEl.parentElement;for(let ch of pr.children)ch.hasAttribute("data-gmode")&&(ch.classList.toggle("sel",ch===gmEl),ch.classList.toggle("pri",ch===gmEl));return}',
+    after: 'let gtEl=t.closest("[data-gteam]"),grEl=t.closest("[data-grule]");if(gtEl||grEl){let prev=_foMode(X.pick.gameMode||e.settings.get("gameMode")||"classic"),tm=gtEl?gtEl.dataset.gteam:_foTeamOf(prev),rl=grEl?grEl.dataset.grule:(_foIsEsc(prev)?"escalation":"normal"),gm=_foCombineMode(tm,rl);X.pick.gameMode=gm,e.settings.set("gameMode",gm);let box=t.closest("[data-k=gmodes]");if(box){for(let b of box.querySelectorAll("[data-gteam]")){let on=b.dataset.gteam===tm;b.classList.toggle("sel",on),b.classList.toggle("pri",on)}for(let b of box.querySelectorAll("[data-grule]")){let on=b.dataset.grule===rl;b.classList.toggle("sel",on),b.classList.toggle("pri",on)}}return}let gmEl=t.closest("[data-gmode]");if(gmEl){let gm=_foMode(gmEl.dataset.gmode);X.pick.gameMode=gm,e.settings.set("gameMode",gm);let pr=gmEl.parentElement;for(let ch of pr.children)ch.hasAttribute("data-gmode")&&(ch.classList.toggle("sel",ch===gmEl),ch.classList.toggle("pri",ch===gmEl));return}',
+    why: 'Combines independent Team Format and Gameplay Mode selections into the active gameMode.',
+  },
 ];

@@ -127,6 +127,18 @@
   M.register({
     install: function () {
       M.css(CSS);
+      M.css([
+        ".pg-main .nvb .nb b,.pg-main .nvb .nb em,.fm-chip span,.fm-chip i,.fm-acct-btn,.fm-beta-cta,.fm-kpi span,.fo-mode-cat button,.fo-mode-cat span,.tabs button{white-space:nowrap;word-break:keep-all}",
+        ".pg-main .nvb,.fm-chip,.fm-card,.fm-beta-main,.fm-who{min-width:0}",
+        ".pg-main .nvb .fm-d,.fm-beta-desc{word-break:keep-all;overflow-wrap:break-word}",
+        ".fo-mode-cat{display:flex;align-items:center;gap:6px;width:100%}",
+        ".fo-mode-cat .btn{min-height:36px;border-radius:8px;font-weight:700;letter-spacing:.03em;transition:background .15s,border-color .15s,color .15s}",
+        ".pg-set .set{max-width:1180px;margin:0 auto}",
+        ".pg-set .tabs{gap:6px}",
+        ".pg-set .tabs button{border-radius:8px;min-height:42px;text-align:left;padding:0 14px}",
+        "@media (max-width:900px){.pg-set .set{flex-direction:column;left:16px;right:16px;top:96px;bottom:16px;gap:12px}.pg-set .tabs{width:100%;flex-direction:row;overflow-x:auto;padding-bottom:4px}.pg-set .tabs button{flex:none;text-align:center}.fo-mode-cat .btn{min-height:44px}}",
+        "@media (pointer:coarse){.fm-acct-btn,.fm-chip,.fo-mode-cat .btn{min-height:44px}}"
+      ].join(""));
       apply();
       if (typeof root.addEventListener === "function") {
         root.addEventListener("resize", scheduleApply);

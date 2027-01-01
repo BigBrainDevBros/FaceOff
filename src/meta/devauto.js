@@ -94,15 +94,34 @@
     return next;
   }
 
+  function currentMode() {
+    var ctx = M && M.ctx;
+    var gm = (ctx && ctx.sim && ctx.sim.state && ctx.sim.state.match && ctx.sim.state.match.gameMode)
+      || (ctx && ctx.gameMode)
+      || (ctx && ctx.settings && typeof ctx.settings.get === 'function' && ctx.settings.get('gameMode'))
+      || 'classic';
+    if (gm === '1v1') return 'classic';
+    return gm;
+  }
+
+  function isBuyMode(gm) {
+    return gm === 'classic' || gm === '3v3' || gm === '5v5' || gm === '100v100';
+  }
+
   function startLocalBotMatch() {
     var ctx = M && M.ctx;
+    var gm = currentMode();
+    var mapId = (ctx && ctx.settings && typeof ctx.settings.get === 'function' && ctx.settings.get('mapId')) || undefined;
+    var diff = (ctx && ctx.settings && typeof ctx.settings.get === 'function' && ctx.settings.get('difficulty')) || 'normal';
+    var opts = { gameMode: gm, difficulty: diff, ranked: false };
+    if (mapId) opts.mapId = mapId;
     try {
       if (ctx && ctx.modules && ctx.modules.menu && typeof ctx.modules.menu.start === 'function') {
-        ctx.modules.menu.start({ gameMode: '1v1', difficulty: 'normal', ranked: false });
+        ctx.modules.menu.start(opts);
         return true;
       }
       if (ctx && ctx.game && typeof ctx.game.startMatch === 'function') {
-        ctx.game.startMatch({ gameMode: '1v1', difficulty: 'normal', ranked: false });
+        ctx.game.startMatch(opts);
         return true;
       }
     } catch (e) { /* keep loop safe */ }
@@ -151,6 +170,7 @@
   function autoBuy(ctx, me) {
     var sim = ctx && ctx.sim;
     var inp = ctx && ctx.input;
+    if (!isBuyMode(currentMode())) return;
     if (!sim || !inp || typeof inp.queueBuy !== 'function') return;
     if (typeof sim.canShop === 'function' && !sim.canShop(me)) return;
     var round = (sim.state && typeof sim.state.round === 'number') ? sim.state.round : 0;
@@ -167,8 +187,26 @@
     if (typeof inp.queueSelect === 'function') inp.queueSelect('primary');
   }
 
+  function readMagAmmo(me) {
+    if (!me) return { mag: 1, reserve: 1 };
+    if (typeof me.ammo === 'number') return { mag: me.ammo, reserve: 1 };
+    if (me.ammo && typeof me.ammo === 'object' && me.inv && me.slot) {
+      var w = me.inv[me.slot];
+      if (w && me.ammo[w]) {
+        return {
+          mag: typeof me.ammo[w].mag === 'number' ? me.ammo[w].mag : 1,
+          reserve: typeof me.ammo[w].reserve === 'number' ? me.ammo[w].reserve : 1
+        };
+      }
+    }
+    if (typeof me.mag === 'number') return { mag: me.mag, reserve: 1 };
+    return { mag: 1, reserve: 1 };
+  }
+
   var lastPos = null;
   var stuckJumpTicks = 0;
+  var detourTicks = 0;
+  var detourSign = 1;
 
   function onUpdate(ctx) {
     if (!ctx || !ctx.input) return;
@@ -200,23 +238,33 @@
     if (strafeTick % 40 === 0) strafeDir = -strafeDir;
 
     var myPos = posOf(me);
-    if (myPos && strafeTick % 24 === 0) {
+    if (myPos && strafeTick % 20 === 0) {
       if (lastPos && Math.hypot(myPos.x - lastPos.x, myPos.z - lastPos.z) < 0.35) {
         strafeDir = -strafeDir;
+        detourSign = -detourSign;
         stuckJumpTicks = 6;
+        detourTicks = 28;
       }
       lastPos = myPos;
     }
 
     var bestVis = null, bestVisDist = Infinity;
     var bestAny = null, bestAnyDist = Infinity;
-    if (myPos && Array.isArray(players)) {
-      for (var i = 0; i < players.length; i++) {
-        var p = players[i];
-        if (!p || !p.alive || p.team === me.team || p === me || p.id === me.id) continue;
+    var targets = Array.isArray(players) ? players.slice() : [];
+    var zmList = ctx.sim && ctx.sim.state && ctx.sim.state.zm && ctx.sim.state.zm.zombies;
+    if (Array.isArray(zmList)) {
+      for (var z = 0; z < zmList.length; z++) {
+        if (zmList[z] && zmList[z].alive !== false && (zmList[z].hp == null || zmList[z].hp > 0)) targets.push(zmList[z]);
+      }
+    }
+    if (myPos && targets.length) {
+      for (var i = 0; i < targets.length; i++) {
+        var p = targets[i];
+        if (!p || !p.alive || p === me || p.id === me.id) continue;
+        if (p.team !== undefined && p.team === me.team) continue;
         var pp = posOf(p);
         if (!pp) continue;
-        var dx = pp.x - myPos.x, dy = pp.y - myPos.y, dz = pp.z - myPos.z;
+        var dx = pp.x - myPos.x, dy = (pp.y - myPos.y) + 0.12, dz = pp.z - myPos.z;
         var d = Math.hypot(dx, dy, dz);
         var info = { dx: dx, dy: dy, dz: dz, d: d };
         var vis = !(ctx.sim && typeof ctx.sim.canSee === 'function') || !!ctx.sim.canSee(me, p);
@@ -229,6 +277,10 @@
     var inp = ctx.input;
     if (tgt) {
       var yaw = Math.atan2(tgt.dx, tgt.dz);
+      if (!bestVis && detourTicks > 0) {
+        detourTicks--;
+        yaw += detourSign * 1.13;
+      }
       var pitch = Math.max(-1.2, Math.min(1.2, Math.atan2(tgt.dy, Math.max(0.1, Math.hypot(tgt.dx, tgt.dz)))));
       if (typeof inp.setView === 'function') inp.setView(yaw, pitch);
       if (inp.state) { inp.state.yaw = yaw; inp.state.pitch = pitch; }
@@ -259,8 +311,11 @@
       setHold(ctx, 'jump', false);
     }
 
-    var ammo = typeof me.ammo === 'number' ? me.ammo : (typeof me.mag === 'number' ? me.mag : 1);
-    setHold(ctx, 'reload', ammo === 0 || (!bestVis && ammo > 0 && ammo <= 6));
+    var ammoInfo = readMagAmmo(me);
+    if (ammoInfo.mag === 0 && ammoInfo.reserve === 0 && me.inv && me.slot === 'primary' && me.inv.secondary && typeof inp.queueSelect === 'function') {
+      inp.queueSelect('secondary');
+    }
+    setHold(ctx, 'reload', (ammoInfo.mag === 0 && ammoInfo.reserve > 0) || (!bestVis && ammoInfo.mag > 0 && ammoInfo.mag <= 6 && ammoInfo.reserve > 0));
   }
 
   var wired = false;
