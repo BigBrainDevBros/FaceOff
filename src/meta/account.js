@@ -589,7 +589,7 @@
       var p = S.profile, html = "<h2>" + (gate ? T("登录后开始游戏", "Sign in to play") : T("账号", "Account")) + "<small>ACCOUNT</small></h2>";
       if (S.session) {
         html += "<p>" + T("已登录：", "Signed in as ") + "<b class='fm-acname'>" + M.esc((p && p.username) || S.session.name || "") + "</b>" + (naming ? "" : " <button class='fm-pen' data-a='pen' title='" + T("改用户名", "Change the user name") + "' aria-label='" + T("改用户名", "Change the user name") + "'>" + PEN + "</button>") +
-          (p && p.is_dev ? " <b style='color:#FFD166'>DEV</b> · " + T("所有涂装和刀都可以直接使用", "every paint and knife can be used") : "") + "</p>" +
+          ((p && p.is_dev) || (M.dev && M.dev.on()) ? " <b style='color:#FFD166'>DEV</b> · " + T("所有涂装和刀都可以直接使用", "every paint and knife can be used") : "") + "</p>" +
           (naming ? "<div class='fm-row fm-rename'><input data-f='rename' maxlength='24' value='" + M.esc((p && p.username) || S.session.name || "") + "' autocomplete='off' spellcheck='false' aria-label='" + T("新用户名", "New user name") + "' style='" + INPUT + "'><button class='fm-btn pri' data-a='name'" + (busy ? " disabled" : "") + ">" + (busy ? T("请稍候…", "Please wait…") : T("改名", "Rename")) + "</button><button class='fm-btn' data-a='unpen'>" + T("取消", "Cancel") + "</button></div>" +
             "<p style='opacity:.8'>" + T("所有 BB 游戏一起改，进度和密码不变。以后用新名字登录。30 天最多改 3 次。", "Changes in every BB game; progress and password stay. Sign in with the new name from then on. 3 times in 30 days.") + "</p>" + (msg ? "<p style='color:#ff7a6b'>" + M.esc(msg) + "</p>" : "") : "") +
           "<p>" + T("段位、战绩、弹壳、涂装、刀、教程和僵尸模式的纪录都保存在这个账号里，换电脑登录同一个账号就能接着玩。两台都玩过也不会互相盖掉。", "Rank, statistics, shells, paints, knives, tutorials and zombie records are saved to this account and follow you to other devices. Progress made on two devices is joined.") + "</p>" +
@@ -660,10 +660,18 @@
   loadSession();
   M.account = { open: open, register: register, signIn: signIn, signOut: signOut, push: push, rename: rename, touch: function () { if (S.session) S.dirty = true; }, name: function () { return S.session ? ((S.profile && S.profile.username) || S.session.name) : ""; },
     signedIn: function () { return !!S.session; }, uid: function () { return S.session ? S.session.uid : ""; }, rpc: rpc, emailFor: emailFor, nameError: nameError, state: S, config: CFG };
-  // skins.js and knife.js ask this: the developer account owns every paint and knife
-  M.dev = { on: function () { return !!(S.session && S.profile && S.profile.is_dev); }, open: open };
+  function bbDevUnlockAll() {
+    var d = root.BB && root.BB.dev;
+    if (!d) return false;
+    return typeof d.isUnlockAllActive === "function" ? !!d.isUnlockAllActive() : !!(typeof d.isAuthorized === "function" && d.isAuthorized());
+  }
+  // skins.js and knife.js ask this: developer accounts and active Developer Mode sessions own every paint and knife
+  M.dev = { on: function () { return !!(S.session && S.profile && S.profile.is_dev) || bbDevUnlockAll(); }, open: open };
   M.register({
     install: function () {
+      if (root.BB && root.BB.dev && typeof root.BB.dev.onChange === "function") {
+        root.BB.dev.onChange(function () { changed(); notifyDialogs(); });
+      }
       var bb = bbAuth();
       if (bb && !bbWired) {
         bbWired = true;
