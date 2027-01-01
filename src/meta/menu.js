@@ -165,6 +165,7 @@
             "<button class='fm-chip' data-a='gfx'><span>" + T("画面风格", "GRAPHICS") + "</span><i>" + (M.data.gfx === "toon" ? T("卡通", "FLAT") : T("写实", "PHOTO")) + "</i></button>" +
             (M.palette ? "<button class='fm-chip' data-a='palette'><span>" + T("命令面板", "COMMANDS") + "</span><i>Ctrl+K · F10</i></button>" : "") +
             "<button class='fm-chip' data-a='feedback'><span>" + T("反馈", "FEEDBACK") + "</span><i>F9</i></button>" +
+            ((root.BB && root.BB.shell && typeof root.BB.shell.isOnArcade === "function" && root.BB.shell.isOnArcade()) ? "<button class='fm-chip' data-a='arcade'><span>" + T("返回大厅", "ARCADE") + "</span><i>←</i></button>" : "") +
           "</div>" +
         "</details>" +
       "</div>";
@@ -204,6 +205,7 @@
     else if (a === "palette" && M.palette) M.palette.open();
     else if (a === "anticheat" && M.anticheat) M.anticheat.open();
     if (a === "feedback") M.feedback.open();
+    if (a === "arcade" && root.BB && root.BB.shell && typeof root.BB.shell.returnToArcade === "function") root.BB.shell.returnToArcade();
     if (a === "gfx" && M.gfx) M.gfx.open();
     if (a === "account" && M.account) M.account.open();
     if (a === "tutorial") offer(true);

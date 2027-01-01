@@ -25,6 +25,7 @@
     var q = null; try { q = new URLSearchParams(location.search); } catch (e) {}
     if (q && q.get("touch") === "0") return false;
     if (q && q.has("touch")) return true;
+    if (root.BB && root.BB.env && typeof root.BB.env.isTouch === "function") return root.BB.env.isTouch();
     var coarse = false; try { coarse = root.matchMedia("(pointer: coarse)").matches && !root.matchMedia("(any-pointer: fine)").matches; } catch (e) {}
     return coarse && (navigator.maxTouchPoints || 0) > 0;
   }
@@ -216,20 +217,42 @@
     var canBuy = false; try { canBuy = ctx.sim.canShop ? !!ctx.sim.canShop(me) : ctx.sim.state.match.phase === "buy"; } catch (e) {}
     if (canBuy !== K.canBuy) { K.canBuy = canBuy; K.el.querySelector("[data-k=buy]").style.visibility = canBuy ? "visible" : "hidden"; }
   }
-  function install(ctx) {
-    K.ctx = ctx; K.on = detect();
-    if (!K.on) return;
+  function enableTouch(ctx) {
+    if (K.wired) return;
+    K.wired = true;
     document.documentElement.classList.add("fm-touch");
-    M.css(CSS); build();
-    // first run on a phone: start on the lightest graphics preset (the player can raise it in settings)
+    if (!K.cssAdded) { K.cssAdded = true; M.css(CSS); }
+    if (!K.el) build();
     if (!M.data.seen.touchQuality) { M.data.seen.touchQuality = 1; M.save(); try { if (ctx.settings.get("quality") !== "low") ctx.settings.set("quality", "low"); } catch (e) {} }
-    // full screen and landscape lock where the browser allows it (needs a user gesture, fails quietly elsewhere)
     document.addEventListener("touchend", function once() {
       document.removeEventListener("touchend", once, true);
       try { var d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if (f && !document.fullscreenElement) { var r = f.call(d); if (r && r.catch) r.catch(function () {}); } } catch (e) {}
       try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(function () {}); } catch (e) {}
     }, true);
     document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+  }
+  function syncMode(on) {
+    K.on = !!on;
+    document.documentElement.classList.toggle("fm-touch", K.on);
+    if (K.on) enableTouch(K.ctx);
+    else if (K.vis) { K.vis = false; if (K.el) K.el.style.display = "none"; releaseAll(); }
+  }
+  function install(ctx) {
+    K.ctx = ctx;
+    // Inherit BBArcade language preference when player has no local FaceOff setting yet
+    try {
+      var savedSet = JSON.parse(localStorage.getItem("faceoff.settings.v1") || "{}");
+      if ((!savedSet || !savedSet.lang) && root.BB && root.BB.prefs && typeof root.BB.prefs.get === "function") {
+        var prefLang = root.BB.prefs.get("lang");
+        if (prefLang === "en" || prefLang === "zh") {
+          if (ctx.settings && typeof ctx.settings.set === "function") ctx.settings.set("lang", prefLang);
+        }
+      }
+    } catch (e) {}
+    syncMode(detect());
+    if (root.BB && root.BB.env && typeof root.BB.env.onChange === "function") {
+      root.BB.env.onChange(function () { syncMode(detect()); });
+    }
   }
   M.touch = { state: K, active: function () { return K.on; }, releaseAll: releaseAll };
   M.register({ install: install, update: update, onMatchEnd: releaseAll });
