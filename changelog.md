@@ -33,6 +33,28 @@ The format follows Keep a Changelog, and this project uses Semantic Versioning.
 - A match in which the anti-cheat found edits on the player's own client no longer adds rank points: a tainted win or draw is entered as unscored (`src/meta/anticheat.js`, bundle patch P42). It already paid no shells. A tainted loss still counts.
 - `tools/apply-patches.js` no longer applies P35 a second time when run on an already patched bundle (new `marker` field).
 
+## [10.3.0] - 2027-01-01
+
+Contributors: AMFI-Quiet, AMFI-Disable, Antigravity.
+
+### Added
+
+- Reorganised the four game modes into two independent selection categories combinable freely on every map: **Team Format** (`1v1` / `3v3`) and **Gameplay Mode** (`Normal` / `Weapon Upgrade`), adding full `3v3_escalation` support in both offline and online rooms (`tools/bundle-patches.js` P66–P73, P76).
+- Added **ArrowLeft / ArrowRight** keyboard camera switching between alive teammates in 3v3, 3v3 Weapon Upgrade, 5v5, and spectator mode (`tools/bundle-patches.js` P74–P75).
+- Added live active game mode display (`1v1 · Normal`, `1v1 · Weapon Upgrade`, `3v3 · Normal`, `3v3 · Weapon Upgrade`, `1v1 · Mirror`) directly on the Practice card in the homepage menu (`src/meta/menu.js`).
+
+### Changed
+
+- Redesigned the **5v5 Tactical Arena** panel with a structured 3-stat mode strip (`5v5`, `Airfield`, `Buy`), concise overview, segmented AI difficulty selector, and clear `Launch 5v5` CTA (`src/meta/menu.js`).
+- Upgraded default graphics quality to **`high`** with expanded pixel budget (`64e5`), real-time shadow updates, refined shadow bias (`-0.00035` / `normalBias = 0.024`), stronger hemisphere bounce lighting (`0.56`), and `toneMappingExposure = 1.08` (`tools/bundle-patches.js` P77–P79).
+- Enabled both `castShadow` and `receiveShadow` on all dressed `VIS_env` and `VIS_cont` meshes with maximum supported anisotropic filtering (`src/meta/maptex.js`), and defaulted comic ink outlines to `off` in photo-textured mode (`src/meta/gfx.js`).
+- Added responsive anti-wrap typography (`white-space: nowrap; word-break: keep-all`) and mobile settings panel stacking with `44px` minimum touch targets (`src/meta/layout.js`).
+
+### Fixed
+
+- Fixed camera switching getting stuck on dead bodies when only 1 alive teammate remains or `viewId` is invalid, and snapped `eyeH` immediately on target switch (`tools/bundle-patches.js` P74).
+- Fixed Developer AUTO Mode to respect active `mapId` and `gameMode`, inspect `me.ammo[weaponId]` (`mag` / `reserve`) accurately with secondary fallback, skip `autoBuy()` in non-buy modes, support local `zombie` targets, and steer around obstacles using alternating ±65° detours (`src/meta/devauto.js`).
+
 ## [10.2.0] - 2026-12-15
 
 ### Added
