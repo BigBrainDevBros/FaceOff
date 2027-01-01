@@ -6,7 +6,7 @@
 
 Browser-based 3D tactical arena shooter built with Three.js — featuring 1v1, 3v3, 5v5 Beta, and Zombie Co-op modes across 5 maps.
 
-[![Version: V10.2](https://img.shields.io/badge/Version-V10.2-informational.svg?style=flat-square)](changelog.md)
+[![Version: V10.3](https://img.shields.io/badge/Version-V10.3-informational.svg?style=flat-square)](changelog.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](license)
 [![Engine: Three.js](https://img.shields.io/badge/Engine-Three.js-black.svg?style=flat-square)](https://threejs.org)
 [![UI: EN / 中文](https://img.shields.io/badge/UI-EN%20%2F%20%E4%B8%AD%E6%96%87-success.svg?style=flat-square)](#features)
@@ -31,7 +31,7 @@ Browser-based 3D tactical arena shooter built with Three.js — featuring 1v1, 3
 
 ## Big Brain Arcade
 
-FaceOff is part of the [Big Brain Arcade](https://bbarcade.fun/) web gaming ecosystem alongside **ZhapiVille** and **BladeShadow**.
+FaceOff is part of the [Big Brain Arcade](https://bbarcade.fun/) web gaming ecosystem alongside **ZhapiVille**, **BladeShadow**, and **ChangMing**.
 
 You can play FaceOff directly inside [Big Brain Arcade](https://bbarcade.fun/faceoff/) with single sign-on across the platform, or standalone at [bigbraindevbros.github.io/FaceOff](https://bigbraindevbros.github.io/FaceOff/). Using the same account keeps your rank, career statistics, shells, weapon paints, knives, and zombie records synchronized across devices. Platform releases start from the unified `v1.0.0` baseline — see the [BBArcade Changelog](https://bbarcade.fun/changelog/?game=faceoff).
 

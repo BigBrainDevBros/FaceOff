@@ -6,7 +6,7 @@
 
 基于 Three.js 构建的浏览器 3D 战术竞技射击游戏，支持 1v1、3v3、5v5 Beta 与僵尸合作模式，包含 5 张地图。
 
-[![Version](https://img.shields.io/badge/Version-V10.2-blue.svg?style=flat-square)](changelog.md)
+[![Version](https://img.shields.io/badge/Version-V10.3-blue.svg?style=flat-square)](changelog.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](license)
 [![Engine: Three.js](https://img.shields.io/badge/Engine-Three.js-black.svg?style=flat-square)](https://threejs.org)
 [![UI: EN / 中文](https://img.shields.io/badge/UI-EN%20%2F%20%E4%B8%AD%E6%96%87-success.svg?style=flat-square)](#核心特性)
@@ -37,7 +37,7 @@
 
 ## Big Brain Arcade 生态
 
-FaceOff 是 [Big Brain Arcade](https://bbarcade.fun/) 网页游戏生态的一部分，与 **ZhapiVille** 和 **BladeShadow** 共同隶属于同一平台。
+FaceOff 是 [Big Brain Arcade](https://bbarcade.fun/) 网页游戏生态的一部分，与 **ZhapiVille**、**BladeShadow** 和 **ChangMing** 共同隶属于同一平台。
 
 玩家既可以在 [Big Brain Arcade](https://bbarcade.fun/faceoff/) 内使用平台统一登录游玩，也可以通过 [bigbraindevbros.github.io/FaceOff](https://bigbraindevbros.github.io/FaceOff/) 独立游玩。同一个账号会在各端之间同步段位、生涯战绩、弹壳、武器涂装、刀具和僵尸模式纪录。平台版本从统一的 `v1.0.0` 基线开始，详见 [BBArcade 更新日志](https://bbarcade.fun/changelog/?game=faceoff)。
 

@@ -55,6 +55,10 @@ Contributors: AMFI-Quiet, AMFI-Disable, Antigravity.
 - Fixed camera switching getting stuck on dead bodies when only 1 alive teammate remains or `viewId` is invalid, and snapped `eyeH` immediately on target switch (`tools/bundle-patches.js` P74).
 - Fixed Developer AUTO Mode to respect active `mapId` and `gameMode`, inspect `me.ammo[weaponId]` (`mag` / `reserve`) accurately with secondary fallback, skip `autoBuy()` in non-buy modes, support local `zombie` targets, and steer around obstacles using alternating ±65° detours (`src/meta/devauto.js`).
 
+### Documentation
+
+- Standardised release workflow guidelines in `AGENTS.md` (daily release limit, continuous changelog updates, and contributor/agent attribution) and updated `readme.md` / `readme.zh-cn.md` to `V10.3` with full four-game Big Brain Arcade ecosystem parity (including **ChangMing**).
+
 ## [10.2.0] - 2026-12-15
 
 ### Added
