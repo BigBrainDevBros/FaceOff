@@ -19,6 +19,11 @@
   #ui { position: fixed; inset: 0; pointer-events: none; user-select: none; }
   #ui > * { pointer-events: none; }
   #ui .clickable, #ui .clickable * { pointer-events: auto; }
+  #ui :is(button, input, select, a, [tabindex]):focus-visible {
+    outline: 2px solid #2FE0CF;
+    outline-offset: 2px;
+  }
+  #ui :is(button, select, .clickable[role="button"]) { touch-action: manipulation; }
   /* 载入页（v7 深色）：标志（两个相对的半圆：我方亮青 / 敌方砖红）+ 一条来回走的亮线。只动 transform */
   #boot { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 24px; background: radial-gradient(90% 80% at 50% 45%, #16233A 0, #0B1220 55%, #070B13 100%); color: #B3BAC4; font-size: 14px; font-weight: 700; letter-spacing: .6em; text-indent: .6em; }
   #boot .mk { display: flex; gap: 8px; }
