@@ -386,4 +386,41 @@ module.exports = [
     after: 'let gtEl=t.closest("[data-gteam]"),grEl=t.closest("[data-grule]");if(gtEl||grEl){let prev=_foMode(X.pick.gameMode||e.settings.get("gameMode")||"classic"),tm=gtEl?gtEl.dataset.gteam:_foTeamOf(prev),rl=grEl?grEl.dataset.grule:(_foIsEsc(prev)?"escalation":"normal"),gm=_foCombineMode(tm,rl);X.pick.gameMode=gm,e.settings.set("gameMode",gm);let box=t.closest("[data-k=gmodes]");if(box){for(let b of box.querySelectorAll("[data-gteam]")){let on=b.dataset.gteam===tm;b.classList.toggle("sel",on),b.classList.toggle("pri",on)}for(let b of box.querySelectorAll("[data-grule]")){let on=b.dataset.grule===rl;b.classList.toggle("sel",on),b.classList.toggle("pri",on)}}return}let gmEl=t.closest("[data-gmode]");if(gmEl){let gm=_foMode(gmEl.dataset.gmode);X.pick.gameMode=gm,e.settings.set("gameMode",gm);let pr=gmEl.parentElement;for(let ch of pr.children)ch.hasAttribute("data-gmode")&&(ch.classList.toggle("sel",ch===gmEl),ch.classList.toggle("pri",ch===gmEl));return}',
     why: 'Combines independent Team Format and Gameplay Mode selections into the active gameMode.',
   },
+  {
+    id: 'P74', title: 'Spectate arrow-key switching and camera transition fixes',
+    marker: 'function _foCycleSpec(',
+    before: '    let st2=n.sim.state;if(st2.players.length<=2)return;\n    let loc=n.local();if(!n.spectate&&loc&&loc.alive)return;\n    let pool=n.spectate?st2.players.filter(p=>p.alive):st2.players.filter(p=>p.team===n.myTeam()&&p.alive);\n    if(pool.length<2)return;\n    let idx=pool.findIndex(p=>p.id===n.viewId);\n    let step=e.button===2?-1:1;\n    let next=pool[(idx+step+pool.length)%pool.length];\n    if(next){n.viewId=next.id;_foTeamHud.acc=1}\n  });',
+    after: '    let st2=n.sim.state;if(st2.players.length<=2)return;\n    let loc=n.local();if(!n.spectate&&loc&&loc.alive)return;\n    let pool=n.spectate?st2.players.filter(p=>p.alive):st2.players.filter(p=>p.team===n.myTeam()&&p.alive);\n    if(!pool.length)return;\n    let step=e.button===2?-1:1;\n    if(pool.length===1){if(n.viewId!==pool[0].id){n.viewId=pool[0].id;n.view&&(n.view.eyeH=void 0);_foTeamHud.acc=1}return}\n    let idx=pool.findIndex(p=>p.id===n.viewId);\n    let next=idx<0?(step>0?pool[0]:pool[pool.length-1]):pool[(idx+step+pool.length)%pool.length];\n    if(next){n.viewId=next.id;n.view&&(n.view.eyeH=void 0);_foTeamHud.acc=1}\n  });\n  function _foCycleSpec(step){\n    if(!n.game.inMatch||!n.sim||n.hud.buyOpen||n.hud.paused||_foTyping())return;\n    let st2=n.sim.state;if(st2.players.length<=2)return;\n    let loc=n.local();if(!n.spectate&&loc&&loc.alive)return;\n    let pool=n.spectate?st2.players.filter(p=>p.alive):st2.players.filter(p=>p.team===n.myTeam()&&p.alive);\n    if(!pool.length)return;\n    if(pool.length===1){if(n.viewId!==pool[0].id){n.viewId=pool[0].id;n.view&&(n.view.eyeH=void 0);_foTeamHud.acc=1}return}\n    let idx=pool.findIndex(p=>p.id===n.viewId);\n    let next=idx<0?(step>0?pool[0]:pool[pool.length-1]):pool[(idx+step+pool.length)%pool.length];\n    if(next){n.viewId=next.id;n.view&&(n.view.eyeH=void 0);_foTeamHud.acc=1}\n  }\n  window.addEventListener("keydown",e=>{\n    if(e.code==="ArrowLeft"){_foCycleSpec(-1);e.preventDefault()}\n    else if(e.code==="ArrowRight"){_foCycleSpec(1);e.preventDefault()}\n  });',
+    why: 'Allows left/right arrow keys to cycle directly between alive teammates in 3v3/5v5/spectate, fixes dead-camera stuck bug when pool has 1 alive teammate or invalid viewId, and snaps eyeH cleanly on transition.',
+  },
+  {
+    id: 'P75', title: 'Update spectate cycle hint text',
+    before: '"\\u5DE6/\\u53F3\\u952E\\u5207\\u6362\\u961F\\u53CB":"LMB/RMB cycle"',
+    after: '"\\u5DE6/\\u53F3\\u952E\\u5207\\u6362\\u961F\\u53CB":"\\u2190/\\u2192 or LMB/RMB cycle"',
+    why: 'Reflects new arrow-key teammate camera switching in the spectate banner.',
+  },
+  {
+    id: 'P76', title: 'Fix remoteId for 3v3_escalation online rooms',
+    before: 'remoteId:gm==="5v5"?5:gm==="3v3"?3:1',
+    after: 'remoteId:gm==="5v5"?5:(gm==="3v3"||gm==="3v3_escalation")?3:1',
+    why: 'Assigns the correct remote player slot in 3v3 Weapon Upgrade online rooms.',
+  },
+  {
+    id: 'P77', title: 'Default graphics quality to high',
+    before: 'volume:.7,quality:"medium",fov:73.74',
+    after: 'volume:.7,quality:"high",fov:73.74',
+    why: 'Defaults new sessions to the highest graphics quality supported by the device while keeping Low/Medium/High configurable.',
+  },
+  {
+    id: 'P78', title: 'Upgrade high quality tier pixel budget and fallback',
+    before: 'high:{scale:1,maxRatio:2,budget:46e5,shadow:4096,ink:2,inkFade:[38,54]}',
+    after: 'high:{scale:1,maxRatio:2,budget:64e5,shadow:4096,ink:2,inkFade:[38,54]}',
+    why: 'Supports sharper native-DPI rendering on modern desktops and mobile displays in High quality mode.',
+  },
+  {
+    id: 'P79', title: 'Default render pipe fallback to high and enhance 3D lighting',
+    before: 'e.toneMappingExposure=1.04,e.shadowMap.enabled=!0,e.shadowMap.type=sa,e.shadowMap.autoUpdate=!1,Ae.sun=new cr(16777215,Math.PI),Ae.sun.name="look.sun",Ae.sun.castShadow=!0,Ae.sun.shadow.bias=-45e-5,Ae.sun.shadow.normalBias=.028,n.scene.add(Ae.sun,Ae.sun.target),Ae.ambient=new mo(16777215,Math.PI*.86),Ae.ambient.name="look.ambient",n.scene.add(Ae.ambient),Ae.hemi=new _p(15134972,8946042,.42)',
+    after: 'e.toneMappingExposure=1.08,e.shadowMap.enabled=!0,e.shadowMap.type=sa,e.shadowMap.autoUpdate=!0,Ae.sun=new cr(16777215,Math.PI),Ae.sun.name="look.sun",Ae.sun.castShadow=!0,Ae.sun.shadow.bias=-35e-5,Ae.sun.shadow.normalBias=.024,n.scene.add(Ae.sun,Ae.sun.target),Ae.ambient=new mo(16777215,Math.PI*.82),Ae.ambient.name="look.ambient",n.scene.add(Ae.ambient),Ae.hemi=new _p(15134972,8946042,.56)',
+    why: 'Enhances 3D depth, lighting contrast, bounce fill, and real-time shadow accuracy.',
+  },
 ];

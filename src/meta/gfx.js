@@ -27,7 +27,8 @@
     });
   }
   function apply() {
-    var k = SCALE[M.data.ink] == null ? 1 : SCALE[M.data.ink];
+    var defInk = M.data.gfx === "toon" ? 1 : 0;
+    var k = M.data.ink ? (SCALE[M.data.ink] == null ? defInk : SCALE[M.data.ink]) : defInk;
     eachInk(function (o, m, kind) {
       if (o.userData._fmVis == null) o.userData._fmVis = o.visible;
       if (kind === "line") {

@@ -30,13 +30,18 @@
     function draw() {
       dlg.box.innerHTML =
         "<h2>" + T("5v5 团队对战", "5v5 Tactical Arena") + "<small>BETA · AIRFIELD</small></h2>" +
-        "<p>" + T("专属开阔地图「停机坪」：宽阔跑道、西侧机库、东侧货场与中央控制岛，专为 10 人战术团战打造，无通道拥堵。", "Exclusive open map Airfield: wide central runway, West Hangar, East Cargo yard, and Control Island built for 10-player tactical team combat with zero choke congestion.") + "</p>" +
-        "<p><b>" + T("选择 AI 难度：", "Select AI Difficulty:") + "</b></p>" +
+        "<div class='fm-kpis' style='margin:10px 0 12px'>" +
+          "<div class='fm-kpi'><b>5v5</b><span>" + T("队伍人数", "FORMAT") + "</span></div>" +
+          "<div class='fm-kpi'><b>" + T("停机坪", "Airfield") + "</b><span>" + T("专属地图", "MAP") + "</span></div>" +
+          "<div class='fm-kpi'><b>" + T("经济", "BUY") + "</b><span>" + T("标准规则", "RULES") + "</span></div>" +
+        "</div>" +
+        "<p style='margin:0 0 12px;opacity:.82'>" + T("宽阔跑道、西侧机库、东侧货场与中央控制岛，专为 10 人战术团战打造。", "Wide central runway, West Hangar, East Cargo yard, and Control Island built for 10-player tactical combat.") + "</p>" +
+        "<p style='margin:0 0 8px'><b>" + T("AI 难度", "AI Difficulty") + "</b></p>" +
         "<div class='fm-row'>" + opts.map(function (o) {
           var sel = diff === o[0];
           return "<button class='fm-btn" + (sel ? " pri" : "") + "' data-d='" + o[0] + "'>" + o[1] + "</button>";
         }).join("") + "</div>" +
-        "<div class='fm-row' style='margin-top:22px'><button class='fm-btn pri' data-go='1'>" + T("开始 5v5 对战（停机坪）", "Launch 5v5 on Airfield") + "</button><button class='fm-btn' data-close='1'>" + T("取消", "Cancel") + "</button></div>";
+        "<div class='fm-row' style='margin-top:20px'><button class='fm-btn pri' data-go='1'>" + T("开始 5v5 对战（停机坪）", "Launch 5v5 on Airfield") + "</button><button class='fm-btn' data-close='1'>" + T("取消", "Cancel") + "</button></div>";
     }
     dlg.box.addEventListener("click", function (e) {
       var b = e.target.closest("button"); if (!b) return;
@@ -62,11 +67,17 @@
     if (!playEl) nav.insertBefore(M.el("div", "fm-sec play", M.esc(playTxt)), nav.firstChild);
     else if (playEl.textContent !== playTxt) playEl.textContent = playTxt;
 
-    // 2. Inject crisp descriptions onto every mode/system card
+    // 2. Inject crisp descriptions onto every mode/system card (with live active mode on Practice)
+    var curGm = (M.ctx && M.ctx.settings && typeof M.ctx.settings.get === "function" && M.ctx.settings.get("gameMode")) || "classic";
+    var gmLabel = curGm === "3v3_escalation" ? T("3v3 · 武器升级", "3v3 · Weapon Upgrade")
+      : curGm === "escalation" ? T("1v1 · 武器升级", "1v1 · Weapon Upgrade")
+      : curGm === "3v3" ? T("3v3 · 标准", "3v3 · Normal")
+      : curGm === "mirror" ? T("1v1 · 镜像", "1v1 · Mirror")
+      : T("1v1 · 标准", "1v1 · Normal");
     Array.prototype.forEach.call(nav.querySelectorAll(".nvb"), function (b) {
       var key = b.classList.contains("zb-nvb") ? "zombie" : b.dataset.act, t = BLURB[key], nb = b.querySelector(".nb");
       if (!t || !nb) return;
-      var txt = M.esc(T(t[0], t[1])), el = b.querySelector(".fm-d");
+      var txt = key === "lobby" ? M.esc(T("当前：", "Active: ") + gmLabel) : M.esc(T(t[0], t[1])), el = b.querySelector(".fm-d");
       if (!el) b.appendChild(M.el("i", "fm-d", txt));
       else if (el.innerHTML !== txt) el.innerHTML = txt;
     });

@@ -103,7 +103,16 @@
     if (!out.boundingSphere) out.computeBoundingSphere();
     mesh.userData.fmFlat = { geometry: src, material: mesh.material };
     mesh.geometry = out; mesh.material = mats; mesh.receiveShadow = true;
-    if (cont) mesh.castShadow = true;
+    mesh.castShadow = true;
+    var maxAniso = (ctx.renderer && ctx.renderer.capabilities && typeof ctx.renderer.capabilities.getMaxAnisotropy === "function") ? ctx.renderer.capabilities.getMaxAnisotropy() : 0;
+    if (maxAniso > 1) {
+      mats.forEach(function (mt) {
+        if (!mt) return;
+        ["map", "normalMap", "roughnessMap", "bumpMap"].forEach(function (k) {
+          if (mt[k] && mt[k].anisotropy !== maxAniso) { mt[k].anisotropy = maxAniso; mt[k].needsUpdate = true; }
+        });
+      });
+    }
     g.dispose();
     return true;
   }
